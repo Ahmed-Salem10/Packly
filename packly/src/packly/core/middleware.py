@@ -27,7 +27,9 @@ class RequestIdMiddleware:
 
         async def send_with_id(message):
             if message["type"] == "http.response.start":
-                message.setdefault("headers", []).append((b"x-request-id", rid.encode()))
+                message.setdefault("headers", []).append(
+                    (b"x-request-id", rid.encode())
+                )
             await send(message)
 
         await self.app(scope, receive, send_with_id)

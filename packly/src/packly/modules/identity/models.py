@@ -1,6 +1,7 @@
 import enum
 import uuid
 from datetime import datetime
+
 from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 

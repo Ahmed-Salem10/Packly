@@ -151,6 +151,7 @@ class CurrentUserResponse(BaseModel):
     organization_id: uuid.UUID | None
     role: str | None
 
+
 class RegisterRequest(UserCreate):
     model_config = ConfigDict(extra="forbid")
 

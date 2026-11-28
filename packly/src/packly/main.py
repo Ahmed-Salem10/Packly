@@ -1,11 +1,11 @@
 from fastapi import FastAPI
-from packly.core.errors import register_exception_handlers
-from packly.core.middleware import RequestIdMiddleware, access_log_middleware 
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from packly.core.errors import register_exception_handlers
 from packly.core.logging import setup_logging
+from packly.core.middleware import RequestIdMiddleware, access_log_middleware
 from packly.core.ratelimit import limiter
 from packly.modules.identity.router import auth_router, me_router, router
 

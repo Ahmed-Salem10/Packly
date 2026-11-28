@@ -31,21 +31,15 @@ class UserRepository:
         return new_user
 
     async def get_user_by_phone(self, phone: str) -> Users | None:
-        result = await self.session.execute(
-            select(Users).where(Users.phone == phone)
-        )
+        result = await self.session.execute(select(Users).where(Users.phone == phone))
         return result.scalar_one_or_none()
 
     async def get_user_by_id(self, user_id: uuid.UUID) -> Users | None:
-        result = await self.session.execute(
-            select(Users).where(Users.id == user_id)
-        )
+        result = await self.session.execute(select(Users).where(Users.id == user_id))
         return result.scalar_one_or_none()
 
     async def get_user_by_email(self, email: str) -> Users | None:
-        result = await self.session.execute(
-            select(Users).where(Users.email == email)
-        )
+        result = await self.session.execute(select(Users).where(Users.email == email))
         return result.scalar_one_or_none()
 
     async def update_user(
@@ -60,18 +54,14 @@ class UserRepository:
 
         if kwargs:
             await self.session.execute(
-                update(Users)
-                .where(Users.id == user_id)
-                .values(**kwargs)
+                update(Users).where(Users.id == user_id).values(**kwargs)
             )
             await self.session.flush()
 
         return await self.get_user_by_id(user_id)
 
     async def delete_user(self, user_id: uuid.UUID) -> None:
-        await self.session.execute(
-            delete(Users).where(Users.id == user_id)
-        )
+        await self.session.execute(delete(Users).where(Users.id == user_id))
         await self.session.flush()
 
 
@@ -109,9 +99,7 @@ class OrganizationRepository:
     ) -> Organizations | None:
         """Lock the organization row until the current transaction completes."""
         result = await self.session.execute(
-            select(Organizations)
-            .where(Organizations.id == org_id)
-            .with_for_update()
+            select(Organizations).where(Organizations.id == org_id).with_for_update()
         )
         return result.scalar_one_or_none()
 
@@ -137,8 +125,7 @@ class OrganizationRepository:
             .where(Memberships.user_id == user_id)
         )
         return [
-            (organization, MembershipType(role))
-            for organization, role in result.all()
+            (organization, MembershipType(role)) for organization, role in result.all()
         ]
 
     async def update_organization(
@@ -153,9 +140,7 @@ class OrganizationRepository:
 
         if kwargs:
             await self.session.execute(
-                update(Organizations)
-                .where(Organizations.id == org_id)
-                .values(**kwargs)
+                update(Organizations).where(Organizations.id == org_id).values(**kwargs)
             )
             await self.session.flush()
 
@@ -214,9 +199,7 @@ class MembershipRepository:
         organization_id: uuid.UUID,
     ) -> list[Memberships]:
         result = await self.session.execute(
-            select(Memberships).where(
-                Memberships.organization_id == organization_id
-            )
+            select(Memberships).where(Memberships.organization_id == organization_id)
         )
         return list(result.scalars().all())
 
@@ -308,9 +291,7 @@ class SessionRepository:
 
     async def get_by_token_hash(self, token_hash: str) -> Sessions | None:
         result = await self.session.execute(
-            select(Sessions).where(
-                Sessions.refresh_token_hash == token_hash
-            )
+            select(Sessions).where(Sessions.refresh_token_hash == token_hash)
         )
         return result.scalar_one_or_none()
 

@@ -150,9 +150,7 @@ class IdentityService:
                 )
 
             if await self.orgs.get_organization_by_name(data.name):
-                raise OrganizationAlreadyExistsError(
-                    "Organization name already taken."
-                )
+                raise OrganizationAlreadyExistsError("Organization name already taken.")
 
             org = await self.orgs.create_organization(
                 name=data.name,
@@ -220,9 +218,7 @@ class IdentityService:
                 raise UserNotFoundError("No user with this phone number.")
 
             if await self.memberships.get_membership(target.id, org_id):
-                raise MembershipAlreadyExistsError(
-                    "User is already a member."
-                )
+                raise MembershipAlreadyExistsError("User is already a member.")
 
             membership = await self.memberships.create_membership(
                 user_id=target.id,
@@ -325,9 +321,7 @@ class IdentityService:
         await self._require_org(org_id)
 
         if await self.memberships.get_membership(actor_id, org_id) is None:
-            raise PermissionDeniedError(
-                "Only members can view the member list."
-            )
+            raise PermissionDeniedError("Only members can view the member list.")
 
         return await self.memberships.get_organization_memberships(org_id)
 
@@ -421,9 +415,7 @@ class IdentityService:
                 # Reuse of a previously consumed token: revoke all user's sessions.
                 await self.sessions.revoke_all_for_user(stored.user_id)
                 await self.session.commit()
-                raise InvalidRefreshTokenError(
-                    "Refresh token reuse detected."
-                )
+                raise InvalidRefreshTokenError("Refresh token reuse detected.")
 
             if stored.expires_at <= datetime.now(UTC):
                 raise InvalidRefreshTokenError("Refresh token expired.")
@@ -441,9 +433,7 @@ class IdentityService:
                     await self.sessions.revoke_all_for_user(latest.user_id)
                     await self.session.commit()
 
-                raise InvalidRefreshTokenError(
-                    "Refresh token already used."
-                )
+                raise InvalidRefreshTokenError("Refresh token already used.")
 
             membership = None
             if stored.organization_id is not None:
@@ -488,11 +478,7 @@ class IdentityService:
     ) -> TokenPair:
         settings = get_settings()
         org_id = membership.organization_id if membership else None
-        role = (
-            MembershipType(membership.role).value
-            if membership is not None
-            else None
-        )
+        role = MembershipType(membership.role).value if membership is not None else None
 
         refresh = create_refresh_token()
         await self.sessions.create_session(
