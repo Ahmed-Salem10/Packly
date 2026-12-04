@@ -47,10 +47,17 @@ def make_app() -> FastAPI:
             after=p.after,
             limit=p.limit,
         )
-        return {"items": [str(o.id) for o in page.items], "next_cursor": page.next_cursor}
+        return {
+            "items": [str(o.id) for o in page.items],
+            "next_cursor": page.next_cursor,
+        }
 
     @app.post("/orgs", status_code=201)
-    async def create(payload: OrgIn, idem: IdemContext = Depends(idempotency), session=Depends(get_db)):
+    async def create(
+        payload: OrgIn,
+        idem: IdemContext = Depends(idempotency),
+        session=Depends(get_db),
+    ):
         if hit := await idem.begin(scope="test"):
             return hit
         org = make_org(payload.name)
@@ -63,7 +70,9 @@ def make_app() -> FastAPI:
 
 async def cleanup():
     async for s in get_db():
-        await s.execute(delete(Organizations).where(Organizations.name.like("pgtest-%")))
+        await s.execute(
+            delete(Organizations).where(Organizations.name.like("pgtest-%"))
+        )
         await s.execute(delete(IdempotencyKey).where(IdempotencyKey.scope == "test"))
         await s.commit()
 
@@ -71,7 +80,11 @@ async def cleanup():
 async def count_orgs(name: str) -> int:
     async for s in get_db():
         return (
-            await s.execute(select(func.count()).select_from(Organizations).where(Organizations.name == name))
+            await s.execute(
+                select(func.count())
+                .select_from(Organizations)
+                .where(Organizations.name == name)
+            )
         ).scalar_one()
 
 
@@ -95,9 +108,15 @@ async def test_all_errors_same_shape(client):
     assert r.json()["code"] == "internal_error" and "secret" not in r.text
 
     r = await client.get("/nope")
-    assert r.status_code == 404 and r.json()["code"] == "not_found" and set(r.json()) == keys
+    assert (
+        r.status_code == 404
+        and r.json()["code"] == "not_found"
+        and set(r.json()) == keys
+    )
 
-    r = await client.post("/orgs", json={}, headers={"Idempotency-Key": uuid.uuid4().hex})
+    r = await client.post(
+        "/orgs", json={}, headers={"Idempotency-Key": uuid.uuid4().hex}
+    )
     assert r.status_code == 422 and r.json()["code"] == "validation_error"
 
 
@@ -130,8 +149,12 @@ async def test_idempotency_replay_and_concurrency(client):
 
     name2 = f"pgtest-{uuid.uuid4().hex[:8]}"
     h2 = {"Idempotency-Key": uuid.uuid4().hex}
-    rs = await asyncio.gather(*[client.post("/orgs", json={"name": name2}, headers=h2) for _ in range(5)])
-    assert {r.status_code for r in rs} == {201} and len({r.json()["id"] for r in rs}) == 1
+    rs = await asyncio.gather(
+        *[client.post("/orgs", json={"name": name2}, headers=h2) for _ in range(5)]
+    )
+    assert {r.status_code for r in rs} == {201} and len(
+        {r.json()["id"] for r in rs}
+    ) == 1
     assert await count_orgs(name2) == 1
 
 

@@ -1,4 +1,3 @@
-
 import uuid
 
 import pytest
@@ -14,7 +13,6 @@ from packly.modules.identity.service import (
     IdentityService,
     LastOwnerError,
     MembershipAlreadyExistsError,
-    MembershipNotFoundError,
     OrganizationAlreadyExistsError,
     OrganizationNotFoundError,
     PermissionDeniedError,
@@ -28,6 +26,7 @@ def unique_name():
 
 
 # ==================== USER TESTS ====================
+
 
 @pytest.mark.asyncio
 async def test_register_user_success(db_session):
@@ -84,6 +83,7 @@ async def test_get_user_missing(db_session):
 
 # ================= ORGANIZATION TESTS =================
 
+
 @pytest.mark.asyncio
 async def test_create_organization_success(db_session, make_user):
     user = await make_user()
@@ -98,9 +98,7 @@ async def test_create_organization_success(db_session, make_user):
         ),
     )
 
-    membership = await service.memberships.get_membership(
-        user.id, org.id
-    )
+    membership = await service.memberships.get_membership(user.id, org.id)
 
     assert membership is not None
     assert membership.role == MembershipType.owner
@@ -180,6 +178,7 @@ async def test_get_organization_missing(db_session):
 
 
 # ================= MEMBERSHIP TESTS =================
+
 
 @pytest.mark.asyncio
 async def test_add_member_success(db_session, make_user):
@@ -402,9 +401,7 @@ async def test_remove_member_success(db_session, make_user):
 
     await service.remove_member(owner.id, org.id, target.id)
 
-    assert await service.memberships.get_membership(
-        target.id, org.id
-    ) is None
+    assert await service.memberships.get_membership(target.id, org.id) is None
 
 
 @pytest.mark.asyncio

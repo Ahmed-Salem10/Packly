@@ -7,6 +7,7 @@ from packly.core.errors import register_exception_handlers
 from packly.core.logging import setup_logging
 from packly.core.middleware import RequestIdMiddleware, access_log_middleware
 from packly.core.ratelimit import limiter
+from packly.modules.catalog.router import router as catalog_router
 from packly.modules.identity.router import auth_router, me_router, router
 
 
@@ -25,6 +26,7 @@ def create_app() -> FastAPI:
     app.include_router(router)
     app.include_router(auth_router)
     app.include_router(me_router)
+    app.include_router(catalog_router)
 
     @app.get("/healthz")
     def read_health():

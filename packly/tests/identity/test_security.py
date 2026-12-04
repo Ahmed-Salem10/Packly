@@ -42,7 +42,9 @@ def test_garbage_token_rejected(bad):
 
 def test_token_signed_with_other_key_rejected():
     forged = jwt.encode(
-        {"sub": str(uuid.uuid4()), "type": "access", "exp": 9999999999}, "x" * 40, algorithm="HS256"
+        {"sub": str(uuid.uuid4()), "type": "access", "exp": 9999999999},
+        "x" * 40,
+        algorithm="HS256",
     )
     with pytest.raises(TokenError):
         decode_token(forged)
@@ -50,7 +52,9 @@ def test_token_signed_with_other_key_rejected():
 
 def test_alg_none_rejected():
     forged = jwt.encode(
-        {"sub": str(uuid.uuid4()), "type": "access", "exp": 9999999999}, None, algorithm="none"
+        {"sub": str(uuid.uuid4()), "type": "access", "exp": 9999999999},
+        None,
+        algorithm="none",
     )
     with pytest.raises(TokenError):
         decode_token(forged)
@@ -59,7 +63,9 @@ def test_alg_none_rejected():
 def test_wrong_token_type_rejected():
     secret = get_settings().jwt_secret_key.get_secret_value()
     token = jwt.encode(
-        {"sub": str(uuid.uuid4()), "type": "refresh", "exp": 9999999999}, secret, algorithm="HS256"
+        {"sub": str(uuid.uuid4()), "type": "refresh", "exp": 9999999999},
+        secret,
+        algorithm="HS256",
     )
     with pytest.raises(TokenError, match="type"):
         decode_token(token)

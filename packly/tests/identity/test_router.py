@@ -1,4 +1,3 @@
-
 from unittest.mock import AsyncMock
 
 import pytest
@@ -124,9 +123,7 @@ async def test_otp_verify_rejects_invalid_code(client, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_otp_verify_rejects_locked_attempts(client, monkeypatch):
-    verify_mock = AsyncMock(
-        side_effect=router_module.OTPLocked()
-    )
+    verify_mock = AsyncMock(side_effect=router_module.OTPLocked())
     monkeypatch.setattr(router_module, "verify_otp", verify_mock)
 
     response = await client.post(

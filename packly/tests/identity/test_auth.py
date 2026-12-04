@@ -22,7 +22,9 @@ async def test_me_returns_user_and_role(client, db_session, make_user):
     service = IdentityService(db_session)
     org = await service.create_organization(
         user.id,
-        OrganizationCreate(name=f"Org {uuid.uuid4().hex[:8]}", org_type=OrgType.buyer, address="Cairo"),
+        OrganizationCreate(
+            name=f"Org {uuid.uuid4().hex[:8]}", org_type=OrgType.buyer, address="Cairo"
+        ),
     )
     tokens = await service.login(user)
 
@@ -58,7 +60,9 @@ async def test_refresh_rotates_tokens(client, db_session, make_user):
     user = await make_user()
     tokens = await IdentityService(db_session).login(user)
 
-    r = await client.post("/v1/auth/refresh", json={"refresh_token": tokens.refresh_token})
+    r = await client.post(
+        "/v1/auth/refresh", json={"refresh_token": tokens.refresh_token}
+    )
 
     assert r.status_code == 200
     new = r.json()
@@ -67,15 +71,21 @@ async def test_refresh_rotates_tokens(client, db_session, make_user):
 
 
 @pytest.mark.asyncio
-async def test_reused_refresh_token_is_401_and_revokes_family(client, db_session, make_user):
+async def test_reused_refresh_token_is_401_and_revokes_family(
+    client, db_session, make_user
+):
     user = await make_user()
     tokens = await IdentityService(db_session).login(user)
 
-    first = await client.post("/v1/auth/refresh", json={"refresh_token": tokens.refresh_token})
+    first = await client.post(
+        "/v1/auth/refresh", json={"refresh_token": tokens.refresh_token}
+    )
     assert first.status_code == 200
     newer = first.json()["refresh_token"]
 
-    replay = await client.post("/v1/auth/refresh", json={"refresh_token": tokens.refresh_token})
+    replay = await client.post(
+        "/v1/auth/refresh", json={"refresh_token": tokens.refresh_token}
+    )
     assert replay.status_code == 401
 
     # The replay also killed the newer token (theft response).
@@ -94,13 +104,19 @@ async def test_logout_revokes_refresh_token(client, db_session, make_user):
     user = await make_user()
     tokens = await IdentityService(db_session).login(user)
 
-    out = await client.post("/v1/auth/logout", json={"refresh_token": tokens.refresh_token})
+    out = await client.post(
+        "/v1/auth/logout", json={"refresh_token": tokens.refresh_token}
+    )
     assert out.status_code == 204
 
-    r = await client.post("/v1/auth/refresh", json={"refresh_token": tokens.refresh_token})
+    r = await client.post(
+        "/v1/auth/refresh", json={"refresh_token": tokens.refresh_token}
+    )
     assert r.status_code == 401
 
-    again = await client.post("/v1/auth/logout", json={"refresh_token": tokens.refresh_token})
+    again = await client.post(
+        "/v1/auth/logout", json={"refresh_token": tokens.refresh_token}
+    )
     assert again.status_code == 204  # logging out twice is harmless
 
 
@@ -112,7 +128,9 @@ async def test_wrong_role_is_403():
     async def admin():
         return {"ok": True}
 
-    async with AsyncClient(transport=ASGITransport(app=mini), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=mini), base_url="http://test"
+    ) as c:
         viewer = create_access_token(uuid.uuid4(), uuid.uuid4(), "viewer")
         owner = create_access_token(uuid.uuid4(), uuid.uuid4(), "owner")
 
@@ -126,7 +144,9 @@ async def test_otp_verify_issues_tokens(client, make_user):
     user = await make_user()
     await store_otp(user.phone, "123456")
 
-    r = await client.post("/v1/auth/otp/verify", json={"phone": user.phone, "code": "123456"})
+    r = await client.post(
+        "/v1/auth/otp/verify", json={"phone": user.phone, "code": "123456"}
+    )
 
     assert r.status_code == 200
     body = r.json()

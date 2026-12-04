@@ -31,7 +31,9 @@ async def client(db_session: AsyncSession):
 
     app.dependency_overrides[get_db] = _override
     limiter.enabled = False  # rate limits live in Redis and would leak between runs
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as c:
         yield c
     app.dependency_overrides.clear()
     limiter.enabled = True
@@ -44,7 +46,9 @@ async def make_user(db_session: AsyncSession):
     async def _make() -> Users:
         n = uuid.uuid4().int % 10**8
         user = await UserRepository(db_session).create_user(
-            phone=f"+2010{n:08d}", name="Test User", email=f"t{uuid.uuid4().hex[:10]}@example.com"
+            phone=f"+2010{n:08d}",
+            name="Test User",
+            email=f"t{uuid.uuid4().hex[:10]}@example.com",
         )
         await db_session.commit()
         created.append(user.id)
@@ -60,5 +64,7 @@ async def make_user(db_session: AsyncSession):
     org_ids = [r[0] for r in rows]
     await db_session.execute(delete(Users).where(Users.id.in_(created)))
     if org_ids:
-        await db_session.execute(delete(Organizations).where(Organizations.id.in_(org_ids)))
+        await db_session.execute(
+            delete(Organizations).where(Organizations.id.in_(org_ids))
+        )
     await db_session.commit()
