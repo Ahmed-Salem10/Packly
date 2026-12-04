@@ -1,8 +1,10 @@
 # Packly — Progress
 
-Status: **pre-production. Not production-ready.** Production sign-in is blocked
-until Phase 1 (Email OTP via Resend). Phase 0B is complete; completing it does
-**not** make Packly production-ready (see Known limitations).
+Status: **pre-production. Not production-ready.** Phase 1 (Email OTP via
+Resend) is implemented on branch `feat/phase-1-email-otp`, in review and not
+merged; it is not verified against the real Resend service. Phase 0B is
+complete; neither phase makes Packly production-ready (see Known
+limitations).
 
 ## Completed
 
@@ -235,7 +237,8 @@ Verification:
 ## Phase 0B closure: GitHub Actions verification (2026-12-04)
 
 - Commit verified: `b436073b56e743702e3f5aeb67c5fb1cef6fb5af` (branch
-  `chore/test-db-isolation`, PR #2 into `main`, not merged).
+  `chore/test-db-isolation`, PR #2 into `main`, not merged at the time of this
+  run; PR #2 was later merged into `main` as merge commit `261bdd7`).
 - Run: `47428348411`, event `pull_request`, attempt 1, conclusion **success**:
   https://github.com/Ahmed-Salem10/Packly/actions/runs/47428348411
 - Job "Code Quality & Tests": success. Every step succeeded, in this order:
@@ -275,10 +278,9 @@ stack.
 - `JWT_ALGORITHM` is fixed to `HS256`.
 - `FORWARDED_ALLOW_IPS` is required in production and accepts explicit IPs or
   CIDR ranges only (`*`, `0.0.0.0/0`, `::/0` rejected everywhere).
-- In production both phone OTP endpoints return `503 otp_unavailable`.
-  Phase 1: Email OTP via Resend, email as the primary identity, phone an
-  optional contact field; JWT, refresh rotation, sessions, RBAC and
-  organization isolation are preserved.
+- Phase 1: email is the primary identity, phone an optional contact field;
+  the phone OTP endpoints are removed. JWT, refresh rotation, sessions, RBAC
+  and organization isolation are preserved. See "Phase 1" below.
 - `LLM_KEY` stays optional and is unused.
 - No production Compose stack yet (hosting not decided). `docker-compose.yml`
   is for local development and disposable test services only.
@@ -301,7 +303,13 @@ stack.
 
 ## Known limitations
 
-- No production OTP delivery: production authentication is not possible yet.
+- Email OTP delivery has not been exercised against real Resend (see Phase 1).
+- Accepted risk: anyone can exhaust an address's sign-in code quota and
+  block that person's sign-in for up to 24 hours (see Phase 1, Remaining
+  issues).
+- Accounts with an unverified email (all created before Phase 1, all test
+  accounts) can never sign in or refresh a session; there is no
+  re-verification flow (see Phase 1).
 - Validation errors echo submitted input back to the client
   (`core/errors.py`); to be addressed later.
 - CI lint/format/mypy do not cover `scripts/` or `migrations/` (the
@@ -313,8 +321,6 @@ stack.
   shutdown (no documented close API); process exit releases them.
 - Startup validates configuration at import time (`core/db.py`, `core/redis.py`,
   `core/ratelimit.py`), before the lifespan runs.
-- In production, malformed JSON to the OTP endpoints returns 422, not 503
-  (body parsing precedes dependencies); nothing is sent or stored.
 - `FORWARDED_ALLOW_IPS` set only in `.env` is validated but not seen by
   uvicorn, which reads the process environment. The image never uses `.env`:
   configuration comes from container environment variables, which uvicorn
@@ -384,3 +390,131 @@ numbers refer to `b436073`.
     dependencies) on the base Python image, not "only the installed package".
 13. `PROGRESS.md`: the 0B.1 and 0B.2 rows still said "in review". Resolved by
     this closure update.
+
+## Phase 1 — Email authentication (in review, not merged)
+
+Branch `feat/phase-1-email-otp`, created from `main` at `261bdd7` (the merge
+commit of PR #2, which merged Phase 0B). The branch has not been pushed to
+`origin`.
+
+| Step | Scope | Status |
+|---|---|---|
+| 1.0 | Branch from verified `main` | done |
+| 1.1 | Identity model and migration `5f1c2a9e7d40` | implemented; verified on the test DB |
+| 1.2 | Email provider (console, Resend via httpx) and settings | implemented; Resend tested with a mocked transport only |
+| 1.3 | Email OTP endpoints, registration, sign-in | implemented; tested locally |
+| 1.4 | Tests and regression checks | 487 passed locally |
+| 1.5 | Documentation | this section, READMEs, `.env.example` |
+| 1.6 | Review (2026-12-05) and fix pass | review findings H1, M1 to M6, L1 to L8 fixed; awaiting review |
+
+### Sign-in security model
+
+- 6-digit codes from `secrets`, stored in Redis only as an HMAC
+  (`OTP_SECRET_KEY`), for `OTP_TTL` (300 s). A code works once.
+- Each code allows `MAX_ATTEMPTS` (5) wrong guesses, then it is deleted; the
+  right code is refused afterwards. There is **no address lock**: an
+  attacker's guesses never block the owner, who requests a new code. A new
+  code replaces the previous one and starts a new budget.
+- Sending is limited per address: one code every 60 s, 5 per hour, 10 per 24
+  hours (fixed windows from the first request), on keys derived from an HMAC
+  of the address. Responses do not depend on whether an account exists.
+  Together these bound guessing at 50 guesses per address per day.
+- Budget checks, guess counting and send quotas each run as one Redis Lua
+  script, so concurrent requests cannot exceed them (review finding H1).
+- A code is stored only after the provider accepted it; a delivery failure
+  returns `503 email_unavailable`, keeps any previous code valid, releases
+  the cooldown and still counts towards the quotas. Redis unavailable:
+  `503 otp_unavailable`, nothing sent.
+- Per-IP rate limits are unchanged (request 3/min, verify and register
+  5/min).
+
+### Unverified accounts (decision, 2026-12-05)
+
+- Packly has no real legacy users: every account created before Phase 1 was
+  a development test account.
+- Accounts whose `email_verified_at` is empty can never sign in (`403
+  email_not_verified`, enforced in `IdentityService.login` for every caller)
+  and cannot refresh a session (the session is revoked, `401`). Fail-closed,
+  with no exception for test accounts.
+- There is no re-verification flow, and none is planned. Only
+  `/v1/auth/register`, which consumes a code sent to the address, marks an
+  email verified. Changing a user's email clears the verification.
+
+### Schema change (`5f1c2a9e7d40`)
+
+- `users.phone` becomes nullable (still unique); `users.email_verified_at`
+  (timestamptz, nullable) is added; unique index `ix_users_lower_email` on
+  `lower(email)`. New addresses must be ASCII, so Python's and PostgreSQL's
+  `lower()` agree.
+- Upgrade refuses, before any change, if a stored email has leading or
+  trailing whitespace or if two users share an email case-insensitively
+  (counts only, never an address). Existing users are never marked
+  verified. No user is deleted, merged or modified; IDs and memberships are
+  untouched; no phone number is invented.
+- Downgrade refuses, before any change, if any user has no phone or any user
+  has a verified email (dropping `email_verified_at` would leave them unable
+  to sign in after a later upgrade). In practice, downgrade is possible only
+  before the first registration.
+- These checks are skipped in offline (`--sql`) mode, where there is no data
+  to inspect.
+
+### Verification (2026-12-05, local, after the fix pass)
+
+- Ruff, format and mypy (CI commands, `src/` and `tests/`, 56 files) clean;
+  Ruff check and format clean on the new migration.
+- Test DB only (`packly_test`, via `scripts/migrate_test_db.py`): `upgrade
+  head`, `downgrade base`, `upgrade head`, `check` (no new upgrade
+  operations), `current` = `5f1c2a9e7d40 (head)`. The development and
+  production databases were not touched.
+- Full suite: **487 passed**. DB-free selection with `-W error`: 288 passed.
+  The OTP, router and migration test files passed three further consecutive
+  runs (72 each). Afterwards the test Redis held no `otp*` keys and the test
+  `users` and `sessions` tables were empty.
+- H1 regression test: under injected per-command latency, the previous
+  implementation accepted the right code after 30 concurrent wrong guesses;
+  the new one refuses it.
+- Covered by tests: identical responses for known and unknown addresses
+  (success, limits, provider failure); expiry; single use, including
+  concurrent use; attempt budget, including concurrent guesses; the right
+  code refused after 5 wrong guesses; a new code invalidates the old one and
+  resets the budget; an attacker's guesses never block the owner; cooldown,
+  5/hour and 10/day under concurrent requests; provider non-2xx, network
+  failure and total timeout; Redis unavailable on request, verify and
+  register, and a store failure after delivery; no code, API key or address
+  in logs (with the real Resend client on a mock transport); ASCII-only
+  addresses; case-insensitive lookup and duplicates; concurrent registration;
+  unverified accounts refused at sign-in and at refresh; email change clears
+  verification; organization selection and 403 for a foreign organization;
+  refresh rotation and reuse detection; tests forced onto the console
+  provider; the migration's own `upgrade()`/`downgrade()` refusing blocking
+  data with the schema and rows left unchanged (rolled back).
+
+### Needs real Resend credentials (not verified)
+
+- Delivery through the real Resend API.
+- Sender-domain verification (SPF/DKIM) for the `EMAIL_FROM` domain.
+- Resend's actual error responses and latency.
+- Behaviour of the 5 s total timeout against the real service.
+
+### Remaining issues
+
+- **Accepted risk (decision 2026-12-05): sign-in code quota exhaustion.**
+  The per-address limits (1 code per 60 s, 5 per hour, 10 per 24 hours) apply
+  to everyone who requests a code for that address. Anyone can therefore use
+  up the quota for someone else's address and block that person's sign-in
+  until the window ends: up to 1 hour for the hourly limit, up to 24 hours
+  for the daily one. Failed deliveries also count towards the quota, and the
+  windows are fixed (from the first request), not sliding. The limits stay
+  unchanged for Phase 1; no CAPTCHA or per-IP quota is added.
+- Access tokens are stateless: one already issued to an account that becomes
+  unverified stays valid until it expires (at most 15 minutes); only refresh
+  is blocked.
+- Concurrent sign-in through the HTTP layer is not tested (the test database
+  session cannot be shared by concurrent requests); the guarantees are
+  tested at the Redis level.
+- Phase 1 has not run in CI yet.
+
+### Open decisions
+
+- Removing the phone OTP endpoints is a breaking API change for any client.
+- The sender address and domain to verify in Resend.

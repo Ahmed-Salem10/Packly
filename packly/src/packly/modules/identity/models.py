@@ -2,17 +2,43 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    String,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from packly.core.models import Base, IdMixin, TimestampMixin
 
 
 class Users(Base, IdMixin, TimestampMixin):
+    """A person. Email is the sign-in identifier; phone is optional contact data.
+
+    ``email`` is stored normalized (trimmed, lower case, ASCII) and is unique
+    case-insensitively (``ix_users_lower_email``). ``email_verified_at`` is set
+    when the user proves control of the address with an email OTP at
+    registration. NULL means never verified: such an account can never sign in
+    or refresh a session, and there is no re-verification flow.
+    """
+
     __tablename__ = "users"
-    phone: Mapped[str] = mapped_column(String(15), unique=True, nullable=False)
+    phone: Mapped[str | None] = mapped_column(String(15), unique=True, nullable=True)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     email: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    email_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+# Case-insensitive uniqueness of email (the column's own unique constraint is
+# case-sensitive and is kept).
+Index("ix_users_lower_email", func.lower(Users.email), unique=True)
 
 
 class OrgType(str, enum.Enum):

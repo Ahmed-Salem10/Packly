@@ -1,0 +1,132 @@
+"""Email providers. No network: Resend is exercised with httpx.MockTransport."""
+
+import asyncio
+import json
+import logging
+import time
+
+import httpx
+import pytest
+
+from packly.modules.identity import email_sender as email_module
+from packly.modules.identity.email_sender import (
+    RESEND_API_URL,
+    ConsoleEmailSender,
+    EmailDeliveryError,
+    ResendEmailSender,
+    get_email_sender,
+)
+
+API_KEY = "re_FAKEkey_sentinel_0123456789"  # fake, never sent anywhere
+SENDER = "Packly <no-reply@example.invalid>"
+
+
+def resend(handler) -> ResendEmailSender:
+    return ResendEmailSender(API_KEY, SENDER, transport=httpx.MockTransport(handler))
+
+
+async def test_resend_sends_one_authorized_request():
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"id": "fake-id"})
+
+    await resend(handler).send_otp("ali@example.com", "123456", 300)
+
+    assert len(seen) == 1
+    request = seen[0]
+    assert str(request.url) == RESEND_API_URL
+    assert request.method == "POST"
+    assert request.headers["Authorization"] == f"Bearer {API_KEY}"
+    body = json.loads(request.content)
+    assert body["from"] == SENDER
+    assert body["to"] == ["ali@example.com"]
+    assert "123456" in body["text"]
+    assert "5 minutes" in body["text"]
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 422, 429, 500, 503])
+async def test_resend_non_2xx_raises_a_safe_error(status):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, json={"message": f"provider says {API_KEY}"})
+
+    with pytest.raises(EmailDeliveryError) as excinfo:
+        await resend(handler).send_otp("ali@example.com", "123456", 300)
+
+    message = str(excinfo.value)
+    assert f"HTTP {status}" in message
+    assert API_KEY not in message and "123456" not in message
+    assert "provider says" not in message  # the body is never echoed
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        httpx.ConnectTimeout("timed out"),
+        httpx.ReadTimeout("timed out"),
+        httpx.ConnectError("refused"),
+    ],
+)
+async def test_resend_network_failures_raise_a_safe_error(error):
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise error
+
+    with pytest.raises(EmailDeliveryError) as excinfo:
+        await resend(handler).send_otp("ali@example.com", "123456", 300)
+
+    message = str(excinfo.value)
+    assert type(error).__name__ in message
+    assert API_KEY not in message and "123456" not in message
+    assert excinfo.value.__cause__ is None  # nothing chained that could carry details
+
+
+async def test_resend_success_log_has_no_secret_or_code(caplog):
+    caplog.set_level(logging.DEBUG)
+
+    await resend(lambda request: httpx.Response(200, json={})).send_otp(
+        "ali@example.com", "123456", 300
+    )
+
+    assert API_KEY not in caplog.text
+    assert "123456" not in caplog.text
+    assert "ali@example.com" not in caplog.text
+
+
+def test_resend_repr_hides_the_key():
+    assert API_KEY not in repr(ResendEmailSender(API_KEY, SENDER))
+
+
+def test_resend_uses_explicit_timeouts():
+    assert email_module.RESEND_TIMEOUT.read is not None
+    assert email_module.RESEND_TIMEOUT.connect is not None
+    assert email_module.RESEND_TOTAL_TIMEOUT_SECONDS == 5.0
+
+
+async def test_resend_total_timeout_bounds_a_slow_provider(monkeypatch):
+    """L1: a provider that keeps the connection busy is cut off as a whole."""
+    monkeypatch.setattr(email_module, "RESEND_TOTAL_TIMEOUT_SECONDS", 0.05)
+
+    async def slow(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(2)
+        return httpx.Response(200)
+
+    started = time.monotonic()
+    with pytest.raises(EmailDeliveryError, match="total timeout") as excinfo:
+        await resend(slow).send_otp("ali@example.com", "123456", 300)
+
+    assert time.monotonic() - started < 1.0
+    assert API_KEY not in str(excinfo.value)
+    assert excinfo.value.__cause__ is None
+
+
+async def test_console_sender_logs_the_code_for_development(caplog):
+    caplog.set_level(logging.INFO)
+    await ConsoleEmailSender().send_otp("ali@example.com", "654321", 300)
+    assert "654321" in caplog.text
+    assert "ali@example.com" not in caplog.text  # address masked
+
+
+def test_tests_use_the_console_provider_by_default():
+    # The test settings never select Resend: no real email is sent by the suite.
+    assert isinstance(get_email_sender(), ConsoleEmailSender)

@@ -6,9 +6,11 @@ organizations with packaging factories: users belong to organizations
 catalog of factories and their production capabilities (product types,
 materials, printing).
 
-**Status: pre-production. Not production-ready.** Sign-in is not possible in
-production yet (see [Current limitations](#current-limitations)). Progress and
-decisions are tracked in [`PROGRESS.md`](PROGRESS.md).
+**Status: pre-production. Not production-ready.** Phase 1 (Email OTP via
+Resend) is implemented on branch `feat/phase-1-email-otp`, in review and not
+merged; it is not verified against the real Resend service (see
+[Current limitations](#current-limitations)). Progress and decisions are
+tracked in [`PROGRESS.md`](PROGRESS.md).
 
 ## Repository layout
 
@@ -26,7 +28,7 @@ A **modular monolith**: one FastAPI application, one PostgreSQL database, one
 Redis. Code is split into feature modules with their own models, schemas,
 repositories, services and routers, on top of shared core infrastructure:
 
-- `packly.modules.identity`: phone OTP sign-in, registration, JWT access
+- `packly.modules.identity`: email OTP sign-in, registration, JWT access
   tokens, rotating refresh tokens (sessions), organizations and memberships.
 - `packly.modules.catalog`: staff-only administration of factories and their
   capabilities.
@@ -42,6 +44,7 @@ repositories, services and routers, on top of shared core infrastructure:
 | Web | FastAPI, uvicorn |
 | Database | PostgreSQL 16 with the `pgvector` extension, SQLAlchemy 2 (async) with asyncpg, Alembic |
 | Cache / state | Redis 7 (OTP codes and attempt counters, rate-limit counters) |
+| Email | Resend HTTPS API via httpx (production); console logger in development and test |
 | Auth | PyJWT (HS256 access tokens), hashed refresh tokens stored as sessions |
 | Configuration | pydantic-settings |
 | Rate limiting | slowapi (limits, Redis storage) |
@@ -199,15 +202,28 @@ the validated test database. It accepts only `upgrade head`,
 `.github/workflows/ci.yml` runs on pushes and pull requests to `main` and
 `develop`: locked dependency install, Ruff, formatting, Mypy, the migration
 sequence above, and the full test suite, against throwaway PostgreSQL and
-Redis service containers. The workflow has not run on GitHub Actions yet.
+Redis service containers. It has run successfully on GitHub Actions for
+Phase 0B (runs `47428348411` and `47428916511`); Phase 1 has not been pushed.
 
 ## Current limitations
 
-- **No production sign-in.** Phone OTP has no delivery provider: in
-  production both OTP endpoints return `503 otp_unavailable`. Email OTP (via
-  Resend) is planned for Phase 1 and is **not implemented**.
+- **Email OTP is not verified against real Resend.** The Resend client is
+  tested only with a mocked transport. Production needs `EMAIL_PROVIDER=resend`,
+  a Resend API key and a sender on a domain verified in Resend; none of this
+  has been exercised end to end.
+- **Unverified accounts can never sign in.** Accounts whose email was never
+  verified (`email_verified_at` empty, i.e. created before Phase 1) get `403
+  email_not_verified` and cannot refresh a session. There is no
+  re-verification flow: all such accounts were development test accounts.
+- **Sign-in code quota can be exhausted by others.** Each address can
+  receive 1 code per 60 s, 5 per hour and 10 per 24 hours, whoever requests
+  them (failed deliveries count too). Anyone can use up an address's quota
+  and block that person's sign-in until the window ends: up to 1 hour for
+  the hourly limit, up to 24 hours for the daily one. Accepted for Phase 1
+  (see `PROGRESS.md`, Phase 1, Remaining issues).
+- Phone OTP endpoints were removed; phone is now an optional contact field.
 - In `development` and `test`, OTP codes are written to the application log
-  instead of being sent.
+  (`EMAIL_PROVIDER=console`) instead of being sent.
 - Organization and membership management exists in the service layer but has
   no HTTP endpoints yet.
 - Capabilities have an `embedding` (vector) column, but nothing populates or

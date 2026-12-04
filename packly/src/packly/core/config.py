@@ -23,6 +23,7 @@ from pydantic_settings import (
 )
 
 AppEnv = Literal["development", "test", "production"]
+EmailProvider = Literal["console", "resend"]
 
 MIN_PRODUCTION_SECRET_LENGTH = 32
 _MIN_DISTINCT_SECRET_CHARS = 8
@@ -178,7 +179,6 @@ class Settings(BaseSettings):
     # Unused by the application today; kept optional by decision.
     llm_key: SecretStr | None = None
 
-    lock_seconds: PositiveInt = 900
     max_attempts: PositiveInt = 5
     otp_secret_key: SecretStr
     otp_ttl: PositiveInt = 300
@@ -191,6 +191,13 @@ class Settings(BaseSettings):
     # The same variable uvicorn reads for --forwarded-allow-ips. Required in
     # production; when unset elsewhere, uvicorn trusts only 127.0.0.1 and ::1.
     forwarded_allow_ips: str | None = None
+
+    # Email delivery for sign-in codes. "console" writes the code to the log
+    # (development and test only); "resend" sends it through the Resend API
+    # and is the only provider accepted in production.
+    email_provider: EmailProvider = "console"
+    resend_api_key: SecretStr | None = None
+    email_from: str | None = None  # e.g. "Packly <no-reply@your-domain>"
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -239,9 +246,30 @@ class Settings(BaseSettings):
         if proxies:
             parse_forwarded_allow_ips(proxies)
 
+        self._validate_email_provider()
+
         if self.is_production:
             self._validate_production(proxies)
         return self
+
+    def _validate_email_provider(self) -> None:
+        if self.is_production and self.email_provider != "resend":
+            raise ConfigError("EMAIL_PROVIDER must be 'resend' in production.")
+        if self.email_provider != "resend":
+            return
+        key = (
+            self.resend_api_key.get_secret_value().strip()
+            if self.resend_api_key
+            else ""
+        )
+        if not key:
+            raise ConfigError("RESEND_API_KEY is required when EMAIL_PROVIDER=resend.")
+        sender = (self.email_from or "").strip()
+        if "@" not in sender:
+            raise ConfigError(
+                "EMAIL_FROM must be a sender address (for example "
+                "'Packly <no-reply@your-domain>') when EMAIL_PROVIDER=resend."
+            )
 
     def _validate_production(self, proxies: str) -> None:
         if not proxies:

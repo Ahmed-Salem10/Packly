@@ -50,6 +50,7 @@ Verification and known limitations
 
 import os
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 # The guard already ran when the ``tests`` package was imported (tests/__init__.py),
@@ -198,12 +199,14 @@ async def client(db_session: AsyncSession):
 async def make_user(db_session: AsyncSession):
     """Users are 'committed' to a SAVEPOINT; the outer rollback removes them."""
 
-    async def _make() -> Users:
+    async def _make(*, email_verified: bool = True) -> Users:
+        """``email_verified=False`` models a legacy (pre-Phase 1) account."""
         n = uuid.uuid4().int % 10**8
         user = await UserRepository(db_session).create_user(
             phone=f"+2010{n:08d}",
             name="Test User",
             email=f"t{uuid.uuid4().hex[:10]}@example.com",
+            email_verified_at=datetime.now(UTC) if email_verified else None,
         )
         await db_session.commit()
         return user

@@ -20,6 +20,7 @@ from tests._safety import (
     load_test_env,
     validate_app_env,
     validate_db_url,
+    validate_email_provider,
     validate_redis_url,
 )
 
@@ -176,6 +177,33 @@ def test_app_env_other_values_are_rejected(value):
         validate_app_env(value)
 
 
+# ───────────────────────── EMAIL_PROVIDER rule ─────────────────────────
+@pytest.mark.parametrize("value", [None, "", "console", "Console "])
+def test_email_provider_unset_or_console_passes(value):
+    validate_email_provider(value)
+
+
+@pytest.mark.parametrize("value", ["resend", "RESEND", " resend", "smtp"])
+def test_email_provider_other_values_are_rejected(value):
+    with pytest.raises(UnsafeTestConfig, match="EMAIL_PROVIDER is set to a value"):
+        validate_email_provider(value)
+
+
+def test_tests_run_with_the_console_provider_and_no_resend_settings():
+    """Forced by tests/__init__.py; the process environment beats .env."""
+    from packly.core.config import get_settings
+    from packly.modules.identity.email_sender import (
+        ConsoleEmailSender,
+        get_email_sender,
+    )
+
+    assert os.environ["EMAIL_PROVIDER"] == "console"
+    assert os.environ["RESEND_API_KEY"] == ""
+    settings = get_settings()
+    assert settings.email_provider == "console"
+    assert isinstance(get_email_sender(), ConsoleEmailSender)
+
+
 # ───────────────────────── Real conftest, in a subprocess ─────────────────
 def _run_child(*pytest_args: str, **overrides: str) -> subprocess.CompletedProcess[str]:
     """Run a DB-free test file under the real guard with fabricated URLs.
@@ -237,6 +265,10 @@ UNSAFE_CASES = [
     ({"TEST_DATABASE_URL": ""}, "TEST_DATABASE_URL is required"),
     ({"APP_ENV": "production"}, "APP_ENV is set to a value other than 'test'"),
     ({"APP_ENV": "development"}, "APP_ENV is set to a value other than 'test'"),
+    (
+        {"EMAIL_PROVIDER": "resend"},
+        "EMAIL_PROVIDER is set to a value other than 'console'",
+    ),
 ]
 
 

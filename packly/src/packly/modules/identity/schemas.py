@@ -11,6 +11,7 @@ from pydantic import (
 )
 
 from packly.modules.identity.models import MembershipType, OrgType
+from packly.modules.identity.utils.email import MAX_EMAIL_LENGTH, normalize_email
 from packly.modules.identity.utils.phone import normalize_phone
 
 Name150 = Annotated[
@@ -24,40 +25,52 @@ Address200 = Annotated[
 ]
 
 
-class _PhoneMixin(BaseModel):
-    """Normalizes any Egyptian mobile format to +20XXXXXXXXXX.
+class _EmailMixin(BaseModel):
+    """Validates the syntax, then normalizes (trim, lower case).
+
+    Only ASCII addresses are accepted: Python's and PostgreSQL's lower() agree
+    on ASCII, so the stored form, lookups and ix_users_lower_email always
+    compare the same way.
+    """
+
+    email: EmailStr
+
+    @field_validator("email")
+    @classmethod
+    def _normalize_email(cls, v: str) -> str:
+        if not v.isascii():
+            raise ValueError("Email must contain only ASCII characters.")
+        v = normalize_email(v)
+        if len(v) > MAX_EMAIL_LENGTH:
+            raise ValueError(f"Email must be at most {MAX_EMAIL_LENGTH} characters.")
+        return v
+
+
+class _OptionalPhoneMixin(BaseModel):
+    """Optional contact phone, normalized to +20XXXXXXXXXX when given.
 
     InvalidPhoneError subclasses ValueError, so pydantic reports it as a
     normal validation error.
     """
 
-    phone: str
+    phone: str | None = None
 
     @field_validator("phone")
     @classmethod
-    def _normalize_phone(cls, v: str) -> str:
-        return normalize_phone(v)
+    def _normalize_phone(cls, v: str | None) -> str | None:
+        return None if v is None else normalize_phone(v)
 
 
 # ───────────────────────── Users ─────────────────────────
-class UserCreate(_PhoneMixin):
+class UserCreate(_EmailMixin, _OptionalPhoneMixin):
     name: Name150
-    email: EmailStr
-
-    @field_validator("email")
-    @classmethod
-    def _lower_email(cls, v: str) -> str:
-        v = v.strip().lower()
-        if len(v) > 100:
-            raise ValueError("Email must be at most 100 characters.")
-        return v
 
 
 class UserRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    phone: str
+    phone: str | None
     name: str
     email: str
 
@@ -80,7 +93,7 @@ class OrganizationRead(BaseModel):
 
 
 # ───────────────────────── Memberships ─────────────────────────
-class MemberAdd(_PhoneMixin):
+class MemberAdd(_EmailMixin):
     role: MembershipType = MembershipType.member
 
 
@@ -103,28 +116,23 @@ class UserOrganizationRead(BaseModel):
     role: MembershipType
 
 
-# ───────────────────────── OTP ─────────────────────────
-class OTPRequest(_PhoneMixin):
+# ───────────────────────── Email OTP ─────────────────────────
+OTPCode = Annotated[str, Field(min_length=6, max_length=6, pattern=r"^\d{6}$")]
+
+
+class EmailOTPRequest(_EmailMixin):
     model_config = ConfigDict(extra="forbid")
 
-    phone: str = Field(min_length=10, max_length=32, description="User phone number")
 
-
-class OTPVerify(_PhoneMixin):
+class EmailOTPVerify(_EmailMixin):
     model_config = ConfigDict(extra="forbid")
 
-    phone: str = Field(min_length=10, max_length=32)
-    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+    code: OTPCode
     organization_id: uuid.UUID | None = None
 
 
 class OTPRequestResponse(BaseModel):
     message: str
-
-
-class OTPVerifyResponse(BaseModel):
-    message: str
-    verified: bool
 
 
 class TokenResponse(BaseModel):
@@ -146,13 +154,15 @@ class LogoutRequest(RefreshRequest):
 class CurrentUserResponse(BaseModel):
     id: uuid.UUID
     name: str
-    email: str | None
-    phone: str
+    email: str
+    phone: str | None
     organization_id: uuid.UUID | None
     role: str | None
 
 
 class RegisterRequest(UserCreate):
+    """Creates an account after the email OTP proves control of the address."""
+
     model_config = ConfigDict(extra="forbid")
 
-    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+    code: OTPCode

@@ -31,6 +31,8 @@ async def test_user_create_and_get(db_session):
     assert (await repo.get_user_by_id(user.id)).id == user.id
     assert (await repo.get_user_by_phone(phone)).id == user.id
     assert (await repo.get_user_by_email(email)).id == user.id
+    # Lookups are case-insensitive and ignore surrounding spaces.
+    assert (await repo.get_user_by_email(f" {email.upper()} ")).id == user.id
 
 
 @pytest.mark.asyncio
