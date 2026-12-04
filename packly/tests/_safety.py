@@ -222,10 +222,26 @@ def validate_app_env(value: str | None) -> None:
     )
 
 
+# ───────────────────────── EMAIL_PROVIDER ─────────────────────────
+def validate_email_provider(value: str | None) -> None:
+    """Tests never send real email: only the console provider is allowed.
+
+    ``tests/__init__.py`` then forces EMAIL_PROVIDER=console and clears the
+    Resend settings, which also overrides any value in ``.env``.
+    """
+    if value is None or value.strip().lower() in ("", "console"):
+        return
+    raise UnsafeTestConfig(
+        "EMAIL_PROVIDER is set to a value other than 'console' in the process "
+        "environment; tests never send real email."
+    )
+
+
 # ───────────────────────── Entry point ─────────────────────────
 def run_guard(project_root: Path = PROJECT_ROOT) -> GuardResult:
     """Validate APP_ENV and TEST_* targets. Reads files only; opens no connection."""
     validate_app_env(os.environ.get("APP_ENV"))
+    validate_email_provider(os.environ.get("EMAIL_PROVIDER"))
     test_env = load_test_env(project_root / ".env.test")
     dev_env = load_dev_env(project_root / ".env")
 

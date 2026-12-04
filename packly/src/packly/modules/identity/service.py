@@ -31,7 +31,14 @@ from packly.modules.identity.schemas import (
     OrganizationCreate,
     UserCreate,
 )
-from packly.modules.identity.utils.phone import normalize_phone
+from packly.modules.identity.utils.email import normalize_email
+
+# Unique constraints on users that mean "this account already exists".
+_USER_UNIQUE_CONFLICTS = {
+    "ix_users_lower_email": "Email already registered.",
+    "uq_users_email": "Email already registered.",
+    "uq_users_phone": "Phone number already registered.",
+}
 
 
 # ───────────────────────── Exceptions ─────────────────────────
@@ -75,6 +82,15 @@ class InvalidRefreshTokenError(IdentityError):
     pass
 
 
+class EmailNotVerifiedError(IdentityError):
+    """The account's email address was never verified.
+
+    Such accounts can never sign in or refresh a session (fail-closed). There
+    is no re-verification flow: accounts created before Phase 1 were
+    development test accounts only (see PROGRESS.md).
+    """
+
+
 @dataclass(frozen=True)
 class TokenPair:
     access_token: str
@@ -102,28 +118,37 @@ class IdentityService:
         self.sessions = SessionRepository(session)
 
     # ───────── Users ─────────
-    async def register_user(self, data: UserCreate) -> Users:
+    async def register_user(
+        self, data: UserCreate, *, email_verified: bool = False
+    ) -> Users:
+        """Create a user. ``email_verified`` only after an email OTP proved it."""
         try:
-            phone = normalize_phone(data.phone)
-
-            if await self.users.get_user_by_phone(phone):
-                raise UserAlreadyExistsError("Phone number already registered.")
-
-            if data.email and await self.users.get_user_by_email(data.email):
+            if await self.users.get_user_by_email(data.email):
                 raise UserAlreadyExistsError("Email already registered.")
 
+            if data.phone is not None and await self.users.get_user_by_phone(
+                data.phone
+            ):
+                raise UserAlreadyExistsError("Phone number already registered.")
+
             user = await self.users.create_user(
-                phone=phone,
+                phone=data.phone,
                 name=data.name,
                 email=data.email,
+                email_verified_at=datetime.now(UTC) if email_verified else None,
             )
             await self.session.commit()
             return user
 
-        except IntegrityError:
+        except IntegrityError as exc:
             await self.session.rollback()
-            # Do not translate every IntegrityError into "duplicate user":
-            # it may be a different database constraint violation.
+            # A concurrent registration lost the race on a unique constraint.
+            # Only the known user constraints mean "already exists"; anything
+            # else is a different problem and is re-raised unchanged.
+            error_text = str(exc.orig)
+            for constraint, message in _USER_UNIQUE_CONFLICTS.items():
+                if constraint in error_text:
+                    raise UserAlreadyExistsError(message) from None
             raise
         except Exception:
             await self.session.rollback()
@@ -132,8 +157,8 @@ class IdentityService:
     async def get_user(self, user_id: uuid.UUID) -> Users:
         return await self._require_user(user_id)
 
-    async def get_user_by_phone(self, phone: str) -> Users | None:
-        return await self.users.get_user_by_phone(normalize_phone(phone))
+    async def get_user_by_email(self, email: str) -> Users | None:
+        return await self.users.get_user_by_email(normalize_email(email))
 
     # ───────── Organizations ─────────
     async def create_organization(
@@ -213,9 +238,9 @@ class IdentityService:
             await self._require_org(org_id)
             await self._require_owner(actor_id, org_id)
 
-            target = await self.users.get_user_by_phone(normalize_phone(data.phone))
+            target = await self.users.get_user_by_email(data.email)
             if target is None:
-                raise UserNotFoundError("No user with this phone number.")
+                raise UserNotFoundError("No user with this email.")
 
             if await self.memberships.get_membership(target.id, org_id):
                 raise MembershipAlreadyExistsError("User is already a member.")
@@ -370,6 +395,11 @@ class IdentityService:
         user: Users,
         organization_id: uuid.UUID | None = None,
     ) -> TokenPair:
+        """Issue tokens. Accounts with an unverified email are always refused."""
+        if user.email_verified_at is None:
+            raise EmailNotVerifiedError(
+                "This account's email address has not been verified."
+            )
         try:
             memberships = await self.memberships.get_user_memberships(user.id)
 
@@ -419,6 +449,14 @@ class IdentityService:
 
             if stored.expires_at <= datetime.now(UTC):
                 raise InvalidRefreshTokenError("Refresh token expired.")
+
+            # Fail-closed: a session of an unverified (or deleted) account is
+            # revoked instead of rotated, whenever it was created.
+            owner = await self.users.get_user_by_id(stored.user_id)
+            if owner is None or owner.email_verified_at is None:
+                await self.sessions.revoke_session(stored.id)
+                await self.session.commit()
+                raise InvalidRefreshTokenError("Invalid refresh token.")
 
             # This is an atomic UPDATE ... WHERE revoked_at IS NULL.
             if not await self.sessions.revoke_session(stored.id):

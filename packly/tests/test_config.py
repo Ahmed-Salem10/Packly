@@ -22,6 +22,9 @@ REDIS = "redis://cache.internal:6379/0"
 JWT_STRONG = "Qm7vK2pX9rLwZ4nB8hJ3fD6gY1yC5sAeUo0iRj4N"
 OTP_STRONG = "Hx3bN8mQ2vL6zR9kW4pF7jD1gS5cY0tUe8aMo2Ki"
 PROXIES = "10.0.0.0/8"
+# Fake Resend key: carries the sentinel so leak checks can find it.
+RESEND_KEY = f"re_fake_{SENTINEL}_not_a_real_key"
+SENDER = "Packly <no-reply@example.invalid>"
 
 _ENV_VARS = (
     "APP_ENV",
@@ -33,6 +36,9 @@ _ENV_VARS = (
     "OTP_SECRET_KEY",
     "JWT_ALGORITHM",
     "LLM_KEY",
+    "EMAIL_PROVIDER",
+    "RESEND_API_KEY",
+    "EMAIL_FROM",
 )
 
 
@@ -51,6 +57,9 @@ def make(**overrides: Any) -> Settings:
         "jwt_secret_key": JWT_STRONG,
         "otp_secret_key": OTP_STRONG,
         "forwarded_allow_ips": PROXIES,
+        "email_provider": "resend",
+        "resend_api_key": RESEND_KEY,
+        "email_from": SENDER,
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)  # type: ignore[call-arg]
@@ -460,7 +469,6 @@ def test_rediss_is_accepted():
     "field",
     [
         "otp_ttl",
-        "lock_seconds",
         "max_attempts",
         "access_token_expire_seconds",
         "refresh_token_expire_days",
@@ -599,3 +607,48 @@ def test_unsafe_or_invalid_proxies_are_rejected_everywhere(env, value, reason):
 
 def test_parse_forwarded_allow_ips_returns_entries():
     assert parse_forwarded_allow_ips("10.0.0.1, fd00::/8") == ["10.0.0.1", "fd00::/8"]
+
+
+# ───────────────────────── Email provider (Phase 1) ─────────────────────────
+def test_console_provider_is_the_default_outside_production():
+    settings = make(
+        app_env="development",
+        email_provider="console",
+        resend_api_key=None,
+        email_from=None,
+    )
+    assert settings.email_provider == "console"
+
+
+def test_console_provider_is_rejected_in_production():
+    with pytest.raises(ConfigError, match="EMAIL_PROVIDER must be 'resend'"):
+        make(email_provider="console")
+
+
+@pytest.mark.parametrize("env", ["development", "test", "production"])
+@pytest.mark.parametrize("key", [None, "", "   "])
+def test_resend_requires_an_api_key(env, key):
+    with pytest.raises(ConfigError, match="RESEND_API_KEY is required"):
+        make(app_env=env, resend_api_key=key)
+
+
+@pytest.mark.parametrize("sender", [None, "", "no-sender-address"])
+def test_resend_requires_a_sender_address(sender):
+    with pytest.raises(ConfigError, match="EMAIL_FROM must be a sender address"):
+        make(email_from=sender)
+
+
+def test_valid_resend_settings_in_production():
+    settings = make()
+    assert settings.email_provider == "resend"
+    assert settings.resend_api_key is not None
+    assert settings.resend_api_key.get_secret_value() == RESEND_KEY
+
+
+def test_resend_api_key_never_appears_in_repr_or_errors():
+    settings = make()
+    assert RESEND_KEY not in repr(settings)
+    assert RESEND_KEY not in str(settings.model_dump())
+    with pytest.raises(ConfigError) as excinfo:
+        make(email_from="no-sender-address")
+    assert_no_leak(excinfo.value, RESEND_KEY, SENTINEL)

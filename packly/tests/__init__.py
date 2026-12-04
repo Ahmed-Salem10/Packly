@@ -11,7 +11,9 @@ Order (must not change):
    TEST_DATABASE_URL / TEST_REDIS_URL (no I/O);
 3. immediately after success, APP_ENV=test and DATABASE_URL / REDIS_URL are
    written to the process environment, so every later ``packly`` import uses
-   the test environment and the test targets.
+   the test environment and the test targets. EMAIL_PROVIDER is forced to
+   ``console`` and the Resend settings are cleared (process environment wins
+   over ``.env``), so no test can send real email.
 
 This file must never import ``packly``. ``tests._safety`` imports only the
 standard library, pydantic-settings and SQLAlchemy, and nothing from ``tests``,
@@ -33,3 +35,6 @@ GUARD: GuardResult = run_guard()  # raises UnsafeTestConfig on any unsafe target
 os.environ["APP_ENV"] = "test"
 os.environ["DATABASE_URL"] = GUARD.database_url
 os.environ["REDIS_URL"] = GUARD.redis_url
+os.environ["EMAIL_PROVIDER"] = "console"
+os.environ["RESEND_API_KEY"] = ""
+os.environ["EMAIL_FROM"] = ""

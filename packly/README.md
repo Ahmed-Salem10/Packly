@@ -14,7 +14,7 @@ src/packly/
   main.py                 create_app(): middleware, exception handlers, routers, lifespan
   core/                   shared infrastructure (see below)
   modules/
-    identity/             users, organizations, memberships, sessions, OTP sign-in
+    identity/             users, organizations, memberships, sessions, email OTP sign-in
     catalog/              factories and capabilities (staff-only administration)
 migrations/               Alembic environment (env.py) and revisions (versions/)
 scripts/
@@ -34,19 +34,42 @@ Each module follows the same layers: `models.py` (SQLAlchemy), `schemas.py`
 
 ### identity
 
-- **Models:** `users` (phone, name, email), `organizations` (type `buyer`,
+- **Models:** `users` (email, name, optional phone, `email_verified_at`), `organizations` (type `buyer`,
   `factory` or `staff`; `verified` flag), `memberships` (role `owner`,
   `member` or `viewer`; one per user and organization), `sessions` (hashed
   refresh tokens with expiry and revocation).
-- **Phone OTP** (`utils/otp.py`, `utils/phone.py`): phone numbers are
-  normalized (Arabic-Indic digits accepted); codes are stored in Redis as an
-  HMAC (keyed with `OTP_SECRET_KEY`) with a TTL; too many wrong attempts lock
-  the number for a while. There is **no delivery provider**: in `development`
-  and `test` the code is written to the log; in production both OTP endpoints
-  return `503 otp_unavailable`.
+- **Email identity** (`utils/email.py`): email is the sign-in identifier,
+  ASCII only, stored trimmed and lower-cased; a unique index on
+  `lower(email)` rejects case-insensitive duplicates. Phone is optional contact information (still
+  unique when set; `utils/phone.py` normalizes it).
+- **Email OTP** (`utils/otp.py`): 6-digit codes from `secrets`, stored in
+  Redis only as an HMAC (keyed with `OTP_SECRET_KEY`) for `OTP_TTL` seconds.
+  A code works once. Each code allows `MAX_ATTEMPTS` wrong guesses; after
+  that the code is deleted (even the right code is refused). Nothing else is
+  locked, so an attacker's guesses never block the address owner. A new code
+  replaces the previous one and starts a new attempt budget. Sending is
+  limited per address: one code every 60 s, 5 per hour, 10 per 24 hours
+  (fixed windows from the first request; `429` with `Retry-After`). Checks
+  and counters run as atomic Redis Lua scripts, so concurrent requests cannot
+  exceed any limit. Redis keys use an HMAC of the address, never the address.
+- **Delivery** (`email_sender.py`): `EMAIL_PROVIDER=console` logs the code
+  (development and test only); `resend` makes one HTTPS request to the Resend
+  API (5 s total timeout, no retry). A code is stored only after the provider
+  accepted it, so a failure leaves any previous code valid; the failure
+  returns `503 email_unavailable`, releases the 60 s cooldown and still
+  counts towards the hourly/daily limits. If Redis is unavailable, the
+  endpoints return `503 otp_unavailable`. Errors and logs never contain the
+  API key, the code or the provider's response body.
+- **Sign-in flow:** `request` always answers 202 with the same message,
+  whether or not an account exists. `verify` with a correct code signs an
+  existing user in; for an unknown address it returns `404
+  registration_required` without using the code, which `register` then
+  consumes. Accounts whose email was never verified get `403
+  email_not_verified`; there is no re-verification flow.
 - **Tokens:** HS256 JWT access tokens; refresh tokens are random, stored only
   as hashes in `sessions`, and rotated on every refresh. Reusing a consumed
-  refresh token revokes all of that user's sessions.
+  refresh token revokes all of that user's sessions. Refreshing a session of
+  an account with an unverified email revokes that session (`401`).
 - **Organizations and memberships:** creation, verification and member
   management exist in `IdentityService` but have **no HTTP endpoints** yet.
 
@@ -67,9 +90,9 @@ HTTP. Create endpoints require an
 
 | Method and path | Purpose | Rate limit |
 |---|---|---|
-| `POST /v1/auth/otp/request` | Request a phone OTP (503 in production) | 3/minute |
-| `POST /v1/auth/otp/verify` | Verify an OTP, get tokens (503 in production) | 5/minute |
-| `POST /v1/auth/register` | Register with phone, OTP code, name, email | 5/minute |
+| `POST /v1/auth/email/otp/request` | Send a sign-in code to an email address (always 202) | 3/minute |
+| `POST /v1/auth/email/otp/verify` | Sign in with email and code, optional `organization_id`, get tokens | 5/minute |
+| `POST /v1/auth/register` | Register with email, code, name and optional phone; get tokens | 5/minute |
 | `POST /v1/auth/refresh` | Rotate the refresh token, get new tokens | 20/minute |
 | `POST /v1/auth/logout` | Revoke a refresh token | 20/minute |
 | `GET /v1/me` | Current user | |
@@ -118,8 +141,10 @@ directory (the environment wins). `.env.example` lists the values to set.
 | `ACCESS_TOKEN_EXPIRE_SECONDS` | no | Default 900 |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | no | Default 30 |
 | `OTP_TTL` | no | Seconds, default 300 |
-| `MAX_ATTEMPTS` | no | Wrong OTP attempts before lock, default 5 |
-| `LOCK_SECONDS` | no | Lock duration, default 900 |
+| `MAX_ATTEMPTS` | no | Wrong guesses allowed per code before it is deleted, default 5 |
+| `EMAIL_PROVIDER` | production | `console` (default; development and test) or `resend` (required in production) |
+| `RESEND_API_KEY` | with `resend` | Resend API key; never logged |
+| `EMAIL_FROM` | with `resend` | Sender, e.g. `Packly <no-reply@your-verified-domain>`; the domain must be verified in Resend |
 | `JWT_ALGORITHM` | no | Only `HS256` is accepted |
 | `LLM_KEY` | no | Accepted, unused |
 

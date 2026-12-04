@@ -2,221 +2,195 @@ import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from redis.exceptions import RedisError
 
 from packly.core.config import get_settings
 from packly.core.errors import AppError
 from packly.core.ratelimit import limiter
-from packly.core.redis import redis_client
 from packly.modules.identity.deps import CurrentUser, current_user, get_identity_service
+from packly.modules.identity.email_sender import (
+    EmailDeliveryError,
+    EmailSender,
+    get_email_sender,
+)
 from packly.modules.identity.schemas import (
     CurrentUserResponse,
+    EmailOTPRequest,
+    EmailOTPVerify,
     LogoutRequest,
-    OTPRequest,
     OTPRequestResponse,
-    OTPVerify,
     RefreshRequest,
     RegisterRequest,
     TokenResponse,
     UserCreate,
 )
 from packly.modules.identity.service import (
+    EmailNotVerifiedError,
     IdentityService,
     InvalidRefreshTokenError,
     PermissionDeniedError,
     UserAlreadyExistsError,
     UserNotFoundError,
 )
+from packly.modules.identity.utils.email import mask_email
 from packly.modules.identity.utils.otp import (
-    OTPLocked,
+    SendRefused,
+    email_subject,
     generate_otp,
-    send_otp,
-    store_otp,
+    issue_otp,
+    release_cooldown,
+    reserve_send,
     verify_otp,
 )
-from packly.modules.identity.utils.phone import normalize_phone
 
 logger = logging.getLogger(__name__)
 
-
-router = APIRouter(
-    prefix="/v1/auth/otp",
-    tags=["OTP Authentication"],
-)
+# Same message whatever the address: the response never says whether an
+# account exists.
+OTP_SENT_MESSAGE = "If this address can receive email, a sign-in code has been sent."
 
 
-def require_otp_available() -> None:
-    """Phone OTP has no production delivery provider yet (Email OTP: Phase 1).
-
-    In production both OTP endpoints answer a controlled 503 before touching
-    Redis, generating a code or reaching the rate limiter.
-    """
-    if get_settings().is_production:
-        raise AppError(
-            "otp_unavailable",
-            "Phone OTP sign-in is not available yet.",
-            status=503,
-        )
+_SEND_REFUSED_DETAIL = {
+    "cooldown": "Please wait before requesting another code.",
+    "hourly": "Too many codes requested for this address. Try again later.",
+    "daily": "Too many codes requested for this address. Try again later.",
+}
 
 
-def mask_phone(phone: str) -> str:
-    """Hide part of the phone number in logs."""
-    return phone[:5] + "*****" + phone[-2:]
+def _invalid_code() -> HTTPException:
+    # One answer for wrong, expired, replaced, used-up and exhausted codes.
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired code"
+    )
+
+
+def _otp_store_unavailable() -> AppError:
+    return AppError(
+        "otp_unavailable",
+        "Sign-in is temporarily unavailable. Try again later.",
+        status=503,
+    )
+
+
+async def _check_code(subject: str, code: str, *, consume: bool) -> None:
+    """Raise 401 unless the code is correct; 503 if Redis is unavailable."""
+    try:
+        valid = await verify_otp(subject, code, consume=consume)
+    except RedisError:
+        logger.warning("OTP store unavailable during verification")
+        raise _otp_store_unavailable() from None
+    if not valid:
+        raise _invalid_code()
+
+
+router = APIRouter(prefix="/v1/auth/email/otp", tags=["Email OTP Authentication"])
 
 
 # ==========================================
-# POST /v1/auth/otp/request
+# POST /v1/auth/email/otp/request
 # ==========================================
-
-
 @router.post(
     "/request",
     response_model=OTPRequestResponse,
     status_code=status.HTTP_202_ACCEPTED,
-    dependencies=[Depends(require_otp_available)],
 )
 @limiter.limit("3/minute")
-async def request_otp(
-    payload: OTPRequest,
+async def request_email_otp(
+    payload: EmailOTPRequest,
     request: Request,
     response: Response,
+    sender: Annotated[EmailSender, Depends(get_email_sender)],
 ):
+    """Send a sign-in code to the address, whether or not an account exists.
+
+    Order: reserve (cooldown and per-address quotas, atomically), send, then
+    store the code. A code is stored only once it was handed to the provider,
+    so a failed delivery leaves any previous code valid.
     """
-    Generate, store and send an OTP.
-    """
-
-    # 1. Normalize phone number
-    try:
-        phone = normalize_phone(payload.phone)
-
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid phone number",
-        )
-
-    # 2. Check if phone is temporarily locked
-    lock_key = f"otp_lock:{phone}"
-
-    if await redis_client.exists(lock_key):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many failed attempts. Try again later.",
-        )
-
-    # 3. Per-phone cooldown (60 seconds)
-    cooldown_key = f"otp_cooldown:{phone}"
-
-    ok = await redis_client.set(
-        cooldown_key,
-        "1",
-        nx=True,
-        ex=60,
-    )
-
-    if not ok:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Please wait before requesting another OTP.",
-            headers={"Retry-After": "60"},
-        )
+    email = payload.email
+    subject = email_subject(email)
 
     try:
-        # 4. Generate OTP
-        otp = generate_otp()
+        await reserve_send(subject)
+    except SendRefused as refused:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=_SEND_REFUSED_DETAIL[refused.reason],
+            headers={"Retry-After": str(refused.retry_after)},
+        ) from None
+    except RedisError:
+        logger.warning("OTP store unavailable; no code sent")
+        raise _otp_store_unavailable() from None
 
-        # 5. Store hashed OTP in Redis
-        await store_otp(phone, otp)
-
-        # 6. Send OTP
-        await send_otp(phone, otp)
-
+    otp = generate_otp()
+    try:
+        await sender.send_otp(email, otp, get_settings().otp_ttl)
+    except EmailDeliveryError as exc:
+        await _release_cooldown_quietly(subject)
+        logger.warning("Sign-in code not delivered to %s: %s", mask_email(email), exc)
+        raise AppError(
+            "email_unavailable",
+            "The sign-in code could not be sent. Try again later.",
+            status=503,
+        ) from None
     except Exception:
-        # Rollback if sending or storing fails
-        await redis_client.delete(
-            cooldown_key,
-            f"otp:{phone}",
-        )
+        await _release_cooldown_quietly(subject)
         raise
 
-    logger.info(
-        "OTP request processed for %s",
-        mask_phone(phone),
-    )
+    try:
+        await issue_otp(subject, otp)
+    except RedisError:
+        # The email went out but its code could not be stored: it will not work.
+        logger.warning("OTP store unavailable; delivered code was not stored")
+        raise _otp_store_unavailable() from None
 
-    return OTPRequestResponse(message="OTP has been sent successfully")
+    return OTPRequestResponse(message=OTP_SENT_MESSAGE)
+
+
+async def _release_cooldown_quietly(subject: str) -> None:
+    try:
+        await release_cooldown(subject)
+    except RedisError:
+        logger.warning("OTP store unavailable; cooldown not released")
 
 
 # ==========================================
-# POST /v1/auth/otp/verify
+# POST /v1/auth/email/otp/verify
 # ==========================================
-
-
-@router.post(
-    "/verify",
-    response_model=TokenResponse,
-    dependencies=[Depends(require_otp_available)],
-)
+@router.post("/verify", response_model=TokenResponse)
 @limiter.limit("5/minute")
-async def verify_otp_endpoint(
-    payload: OTPVerify,
+async def verify_email_otp(
+    payload: EmailOTPVerify,
     request: Request,
     response: Response,
     service: Annotated[IdentityService, Depends(get_identity_service)],
 ):
-    """
-    Verify the OTP entered by the user.
-    """
+    """Sign in with a code sent to the account's email address."""
+    email = payload.email
+    subject = email_subject(email)
+    user = await service.get_user_by_email(email)
 
-    # 1. Normalize phone number
-    try:
-        phone = normalize_phone(payload.phone)
-
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid phone number",
-        )
-
-    # 2. Verify OTP
-    try:
-        is_valid = await verify_otp(
-            phone=phone,
-            otp=payload.code,
-        )
-
-    except OTPLocked:
-        logger.warning(
-            "OTP verification locked for %s",
-            mask_phone(phone),
-        )
-
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many failed attempts. Try again later.",
-        )
-
-    # 3. Reject invalid or expired OTP
-    if not is_valid:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired OTP",
-        )
-
-    # 4. OTP verified successfully
-    logger.info(
-        "OTP verified successfully for %s",
-        mask_phone(phone),
-    )
-
-    user = await service.get_user_by_phone(phone)
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Phone number is not registered",
+        # A correct code proves control of the address, so only its owner
+        # learns that no account exists. The code is kept for /register.
+        await _check_code(subject, payload.code, consume=False)
+        raise AppError(
+            "registration_required",
+            "No account uses this email. Register with the same code.",
+            status=404,
         )
+
+    await _check_code(subject, payload.code, consume=True)
 
     try:
         tokens = await service.login(user, payload.organization_id)
+    except EmailNotVerifiedError:
+        logger.warning("Sign-in refused for account %s: email not verified", user.id)
+        raise AppError(
+            "email_not_verified",
+            "This account's email address is not verified, so it cannot sign in.",
+            status=403,
+        ) from None
     except PermissionDeniedError as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)
@@ -298,26 +272,13 @@ async def register(
     response: Response,
     service: Annotated[IdentityService, Depends(get_identity_service)],
 ):
-    try:
-        phone = normalize_phone(payload.phone)
-    except ValueError:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invalid phone number")
-
-    try:
-        ok = await verify_otp(phone=phone, otp=payload.code)
-    except OTPLocked:
-        raise HTTPException(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many failed attempts. Try again later.",
-        )
-    if not ok:
-        raise HTTPException(
-            status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired OTP"
-        )
+    """Create an account. The email OTP is checked (and used up) first."""
+    await _check_code(email_subject(payload.email), payload.code, consume=True)
 
     try:
         user = await service.register_user(
-            UserCreate(phone=phone, name=payload.name, email=payload.email)
+            UserCreate(email=payload.email, name=payload.name, phone=payload.phone),
+            email_verified=True,
         )
     except UserAlreadyExistsError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc

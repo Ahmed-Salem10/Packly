@@ -4,13 +4,11 @@ import pytest
 from fastapi import Depends, FastAPI
 from httpx import ASGITransport, AsyncClient
 
-from packly.core.redis import redis_client
 from packly.core.security import create_access_token, decode_token
 from packly.modules.identity.deps import require_role
 from packly.modules.identity.models import OrgType
 from packly.modules.identity.schemas import OrganizationCreate
 from packly.modules.identity.service import IdentityService
-from packly.modules.identity.utils.otp import store_otp
 
 
 def auth(token: str) -> dict[str, str]:
@@ -138,28 +136,3 @@ async def test_wrong_role_is_403():
         assert (await c.get("/admin", headers=auth(viewer))).status_code == 403
         assert (await c.get("/admin", headers=auth(owner))).status_code == 200
         assert (await c.get("/admin")).status_code == 401
-
-
-@pytest.mark.asyncio
-async def test_otp_verify_issues_tokens(client, make_user):
-    user = await make_user()
-    try:
-        await store_otp(user.phone, "123456")
-
-        r = await client.post(
-            "/v1/auth/otp/verify", json={"phone": user.phone, "code": "123456"}
-        )
-
-        assert r.status_code == 200
-        body = r.json()
-        assert body["token_type"] == "bearer"
-        assert decode_token(body["access_token"]).user_id == user.id
-        me = await client.get("/v1/me", headers=auth(body["access_token"]))
-        assert me.status_code == 200
-    finally:
-        # Redis has no rollback: delete exactly the keys this test can create.
-        await redis_client.delete(
-            f"otp:{user.phone}",
-            f"otp_attempts:{user.phone}",
-            f"otp_lock:{user.phone}",
-        )

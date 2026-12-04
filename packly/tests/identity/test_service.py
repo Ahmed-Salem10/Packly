@@ -43,6 +43,43 @@ async def test_register_user_success(db_session):
     assert user.id is not None
     assert user.name == data.name
     assert user.phone == data.phone
+    # Without proof of the address, the account is not email-verified.
+    assert user.email_verified_at is None
+
+
+@pytest.mark.asyncio
+async def test_register_user_with_verified_email_and_no_phone(db_session):
+    service = IdentityService(db_session)
+    data = UserCreate(name="Email Only", email=f"{uuid.uuid4().hex[:12]}@example.com")
+
+    user = await service.register_user(data, email_verified=True)
+
+    assert user.phone is None
+    assert user.email_verified_at is not None
+
+
+@pytest.mark.asyncio
+async def test_register_user_stores_the_normalized_email(db_session):
+    service = IdentityService(db_session)
+    local = uuid.uuid4().hex[:12]
+    data = UserCreate(name="Mixed Case", email=f"  {local.upper()}@Example.COM ")
+
+    user = await service.register_user(data)
+
+    assert user.email == f"{local}@example.com"
+    found = await service.get_user_by_email(f"{local.upper()}@EXAMPLE.com")
+    assert found is not None and found.id == user.id
+
+
+@pytest.mark.asyncio
+async def test_register_user_duplicate_email_ignores_case(db_session, make_user):
+    existing = await make_user()
+    service = IdentityService(db_session)
+
+    with pytest.raises(UserAlreadyExistsError, match="Email already registered"):
+        await service.register_user(
+            UserCreate(name="Upper", email=existing.email.upper())
+        )
 
 
 @pytest.mark.asyncio
@@ -199,7 +236,7 @@ async def test_add_member_success(db_session, make_user):
         owner.id,
         org.id,
         MemberAdd(
-            phone=target.phone,
+            email=target.email,
             role=MembershipType.member,
         ),
     )
@@ -228,14 +265,14 @@ async def test_add_member_rejects_non_owner(db_session, make_user):
             outsider.id,
             org.id,
             MemberAdd(
-                phone=outsider.phone,
+                email=outsider.email,
                 role=MembershipType.member,
             ),
         )
 
 
 @pytest.mark.asyncio
-async def test_add_member_unknown_phone(db_session, make_user):
+async def test_add_member_unknown_email(db_session, make_user):
     owner = await make_user()
     service = IdentityService(db_session)
 
@@ -253,7 +290,7 @@ async def test_add_member_unknown_phone(db_session, make_user):
             owner.id,
             org.id,
             MemberAdd(
-                phone="+201099999999",
+                email=f"nobody-{uuid.uuid4().hex[:10]}@example.com",
                 role=MembershipType.member,
             ),
         )
@@ -275,7 +312,7 @@ async def test_add_member_duplicate(db_session, make_user):
     )
 
     data = MemberAdd(
-        phone=target.phone,
+        email=target.email,
         role=MembershipType.member,
     )
 
@@ -304,7 +341,7 @@ async def test_change_member_role_success(db_session, make_user):
         owner.id,
         org.id,
         MemberAdd(
-            phone=target.phone,
+            email=target.email,
             role=MembershipType.member,
         ),
     )
@@ -338,7 +375,7 @@ async def test_change_member_role_rejects_non_owner(db_session, make_user):
         owner.id,
         org.id,
         MemberAdd(
-            phone=target.phone,
+            email=target.email,
             role=MembershipType.member,
         ),
     )
@@ -394,7 +431,7 @@ async def test_remove_member_success(db_session, make_user):
         owner.id,
         org.id,
         MemberAdd(
-            phone=target.phone,
+            email=target.email,
             role=MembershipType.member,
         ),
     )
@@ -460,7 +497,7 @@ async def test_list_members_success(db_session, make_user):
         owner.id,
         org.id,
         MemberAdd(
-            phone=target.phone,
+            email=target.email,
             role=MembershipType.member,
         ),
     )
@@ -468,3 +505,22 @@ async def test_list_members_success(db_session, make_user):
     members = await service.list_members(owner.id, org.id)
 
     assert len(members) == 2
+
+
+@pytest.mark.asyncio
+async def test_login_refuses_an_unverified_account(db_session, make_user):
+    """Fail-closed for every caller of login(), not only the HTTP route."""
+    from packly.modules.identity.service import EmailNotVerifiedError
+
+    unverified = await make_user(email_verified=False)
+
+    with pytest.raises(EmailNotVerifiedError):
+        await IdentityService(db_session).login(unverified)
+
+
+@pytest.mark.asyncio
+async def test_non_ascii_email_is_rejected_by_the_schema():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="ASCII"):
+        UserCreate(name="Unicode", email="müller@example.com")

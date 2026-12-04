@@ -13,6 +13,7 @@ from packly.modules.identity.models import (
     Sessions,
     Users,
 )
+from packly.modules.identity.utils.email import normalize_email
 
 
 class UserRepository:
@@ -21,11 +22,17 @@ class UserRepository:
 
     async def create_user(
         self,
-        phone: str,
+        phone: str | None,
         name: str,
-        email: str | None,
+        email: str,
+        email_verified_at: datetime | None = None,
     ) -> Users:
-        new_user = Users(phone=phone, name=name, email=email)
+        new_user = Users(
+            phone=phone,
+            name=name,
+            email=normalize_email(email),
+            email_verified_at=email_verified_at,
+        )
         self.session.add(new_user)
         await self.session.flush()
         return new_user
@@ -39,7 +46,10 @@ class UserRepository:
         return result.scalar_one_or_none()
 
     async def get_user_by_email(self, email: str) -> Users | None:
-        result = await self.session.execute(select(Users).where(Users.email == email))
+        """Case-insensitive lookup (uses ix_users_lower_email)."""
+        result = await self.session.execute(
+            select(Users).where(func.lower(Users.email) == normalize_email(email))
+        )
         return result.scalar_one_or_none()
 
     async def update_user(
@@ -51,6 +61,12 @@ class UserRepository:
         invalid = set(kwargs) - allowed_fields
         if invalid:
             raise ValueError(f"Fields cannot be updated: {sorted(invalid)}")
+
+        if "email" in kwargs:
+            # A new address is unproven: the account becomes unverified and
+            # can no longer sign in or refresh (fail-closed).
+            kwargs["email"] = normalize_email(kwargs["email"])
+            kwargs["email_verified_at"] = None
 
         if kwargs:
             await self.session.execute(
