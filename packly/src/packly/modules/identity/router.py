@@ -3,6 +3,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
+from packly.core.config import get_settings
+from packly.core.errors import AppError
 from packly.core.ratelimit import limiter
 from packly.core.redis import redis_client
 from packly.modules.identity.deps import CurrentUser, current_user, get_identity_service
@@ -42,6 +44,20 @@ router = APIRouter(
 )
 
 
+def require_otp_available() -> None:
+    """Phone OTP has no production delivery provider yet (Email OTP: Phase 1).
+
+    In production both OTP endpoints answer a controlled 503 before touching
+    Redis, generating a code or reaching the rate limiter.
+    """
+    if get_settings().is_production:
+        raise AppError(
+            "otp_unavailable",
+            "Phone OTP sign-in is not available yet.",
+            status=503,
+        )
+
+
 def mask_phone(phone: str) -> str:
     """Hide part of the phone number in logs."""
     return phone[:5] + "*****" + phone[-2:]
@@ -56,6 +72,7 @@ def mask_phone(phone: str) -> str:
     "/request",
     response_model=OTPRequestResponse,
     status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(require_otp_available)],
 )
 @limiter.limit("3/minute")
 async def request_otp(
@@ -137,6 +154,7 @@ async def request_otp(
 @router.post(
     "/verify",
     response_model=TokenResponse,
+    dependencies=[Depends(require_otp_available)],
 )
 @limiter.limit("5/minute")
 async def verify_otp_endpoint(

@@ -1,27 +1,182 @@
-import uuid
+"""Shared test fixtures, with a safety guard that runs before Packly is imported.
 
+Safety
+------
+1. ``tests/__init__.py`` runs ``tests._safety.run_guard()`` once, when the
+   ``tests`` package is first imported: before this file and before any test
+   module, also under ``pytest --noconftest``. It validates
+   ``TEST_DATABASE_URL`` and ``TEST_REDIS_URL`` (mandatory, local, explicit
+   port, ``*_test`` database, different server from development) and opens no
+   connection. On failure pytest aborts before any test runs (exit code 4
+   normally, 2 under ``--noconftest``).
+2. Immediately after success it overwrites ``DATABASE_URL`` / ``REDIS_URL`` in
+   the process environment. This file reuses that result (``tests.GUARD``),
+   re-checks the override, and only then imports ``packly``, so the global
+   engine, Redis client and rate-limiter storage are built against the test
+   servers.
+3. ``verified_test_targets`` (session, autouse, no I/O) re-checks those
+   objects after import.
+4. ``verified_test_db`` (session, first DB-backed test only) connects to the
+   test database, confirms ``current_database()`` ends with ``_test`` and
+   that the schema is at the Alembic head. It never migrates, truncates,
+   drops or recreates anything; on mismatch it stops the run.
+
+Commit / rollback behavior
+--------------------------
+* ``db_session`` opens one connection and one outer transaction per test and
+  binds the session with ``join_transaction_mode="create_savepoint"``:
+  - ``session.commit()`` in services releases a SAVEPOINT (not a real commit);
+  - ``session.rollback()`` in services rolls back to the last SAVEPOINT;
+  - at teardown the outer transaction is rolled back.
+  ``client`` routes every request through the same ``db_session``.
+* ``tests/test_errors.py`` and ``tests/test_db.py`` use the application's own
+  engine and sessions (separate connections, REAL commits) because the
+  idempotency concurrency test needs them. They clean up their own rows with
+  narrow predicates (``pgtest-%`` organizations, ``scope='test'`` keys).
+
+Verification and known limitations
+----------------------------------
+* Isolation was verified in Phase 0A against the disposable test services:
+  two consecutive full-suite runs left zero application rows and zero Redis
+  keys.
+* All work in one ``db_session`` shares one connection: tests that need real
+  concurrency, or that assert on behavior visible only after a real COMMIT,
+  must use the committing pattern of ``tests/test_errors.py``.
+* Code that calls ``session.close()`` or opens its own engine/session bypasses
+  the outer transaction; its writes are real and need explicit cleanup.
+* Redis has no rollback: tests that write to the (test) Redis delete exactly
+  the keys they create.
+"""
+
+import os
+import uuid
+from pathlib import Path
+
+# The guard already ran when the ``tests`` package was imported (tests/__init__.py),
+# before this file. Reuse its result; never run it a second time.
+from tests import GUARD
+from tests._safety import GuardResult
+
+# Defense in depth: the override from tests/__init__.py must still be in place.
+assert os.environ.get("APP_ENV") == "test", "APP_ENV override missing"
+assert os.environ.get("DATABASE_URL") == GUARD.database_url, (
+    "DATABASE_URL override missing"
+)
+assert os.environ.get("REDIS_URL") == GUARD.redis_url, "REDIS_URL override missing"
+
+# Imports below MUST stay after the checks above.
+import pytest
 import pytest_asyncio
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from packly.core.config import get_settings
+
+get_settings.cache_clear()  # in case anything cached settings before the override
+
+import packly.core.db as core_db
+import packly.core.ratelimit as core_ratelimit
+import packly.core.redis as core_redis
 from packly.core.db import get_db
 from packly.core.ratelimit import limiter
 from packly.main import app
-from packly.modules.identity.models import Memberships, Organizations, Users
+from packly.modules.identity.models import Users
 from packly.modules.identity.repository import UserRepository
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
+
+def _is_local(host: str | None) -> bool:
+    return (host or "").strip("[]").lower() in _LOCAL_HOSTS
+
+
+# ───────────────────────── Post-import verification (no I/O) ─────────────
+@pytest.fixture(scope="session", autouse=True)
+def verified_test_targets() -> GuardResult:
+    """Every import-time client must point at the validated test targets."""
+    url = core_db.engine.url
+    assert url.database == GUARD.db.database, "app engine is not on the test DB"
+    assert url.port == GUARD.db.port and _is_local(url.host)
+
+    assert get_settings().app_env == "test"
+    assert get_settings().database_url == GUARD.database_url
+    assert get_settings().redis_url == GUARD.redis_url
+    assert core_ratelimit.settings.redis_url == GUARD.redis_url
+
+    kw = core_redis.redis_client.connection_pool.connection_kwargs
+    assert kw.get("port") == GUARD.redis.port and _is_local(kw.get("host"))
+    assert kw.get("db", 0) == GUARD.redis.db
+    return GUARD
+
+
+# ───────────────────────── Database verification (first DB use) ───────────
+def _alembic_heads() -> set[str]:
+    cfg = Config(str(PROJECT_ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(PROJECT_ROOT / "migrations"))
+    return set(ScriptDirectory.from_config(cfg).get_heads())
+
+
+@pytest_asyncio.fixture(scope="session")
+async def verified_test_db(verified_test_targets: GuardResult) -> GuardResult:
+    """Read-only checks on the test DB. Never migrates or deletes anything."""
+    engine = create_async_engine(GUARD.database_url, poolclass=NullPool)
+    try:
+        async with engine.connect() as conn:
+            current = (await conn.execute(text("SELECT current_database()"))).scalar()
+            if not (current and current.endswith("_test")):
+                pytest.exit(
+                    f"Connected database {current!r} is not a *_test database.",
+                    returncode=2,
+                )
+            try:
+                versions = {
+                    row[0]
+                    for row in await conn.execute(
+                        text("SELECT version_num FROM alembic_version")
+                    )
+                }
+            except DBAPIError:  # e.g. alembic_version table does not exist
+                versions = set()
+            await conn.rollback()
+    finally:
+        await engine.dispose()
+
+    if versions != _alembic_heads():
+        pytest.exit(
+            f"Test database {GUARD.db.describe()} is not at the Alembic head. "
+            "Migrate the TEST database explicitly before running DB tests.",
+            returncode=2,
+        )
+    return GUARD
+
+
+# ───────────────────────── Per-test session (rolled back) ─────────────────
 @pytest_asyncio.fixture
-async def db_session():
-    # NullPool: every test gets its own connection on its own event loop.
-    engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
-    maker = async_sessionmaker(engine, expire_on_commit=False)
-    async with maker() as session:
-        yield session
-    await engine.dispose()
+async def db_session(verified_test_db: GuardResult):
+    # NullPool: every test gets its own connection on the session event loop.
+    engine = create_async_engine(GUARD.database_url, poolclass=NullPool)
+    try:
+        async with engine.connect() as conn:
+            outer = await conn.begin()
+            session = AsyncSession(
+                bind=conn,
+                expire_on_commit=False,
+                join_transaction_mode="create_savepoint",
+            )
+            try:
+                yield session
+            finally:
+                await session.close()
+                if outer.is_active:
+                    await outer.rollback()
+    finally:
+        await engine.dispose()
 
 
 @pytest_asyncio.fixture
@@ -41,7 +196,7 @@ async def client(db_session: AsyncSession):
 
 @pytest_asyncio.fixture
 async def make_user(db_session: AsyncSession):
-    created: list[uuid.UUID] = []
+    """Users are 'committed' to a SAVEPOINT; the outer rollback removes them."""
 
     async def _make() -> Users:
         n = uuid.uuid4().int % 10**8
@@ -51,20 +206,6 @@ async def make_user(db_session: AsyncSession):
             email=f"t{uuid.uuid4().hex[:10]}@example.com",
         )
         await db_session.commit()
-        created.append(user.id)
         return user
 
-    yield _make
-
-    # Cleanup: sessions and memberships go away via ON DELETE CASCADE.
-    await db_session.rollback()
-    rows = await db_session.execute(
-        select(Memberships.organization_id).where(Memberships.user_id.in_(created))
-    )
-    org_ids = [r[0] for r in rows]
-    await db_session.execute(delete(Users).where(Users.id.in_(created)))
-    if org_ids:
-        await db_session.execute(
-            delete(Organizations).where(Organizations.id.in_(org_ids))
-        )
-    await db_session.commit()
+    return _make

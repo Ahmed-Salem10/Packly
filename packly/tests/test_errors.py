@@ -15,6 +15,11 @@ from packly.core.middleware import RequestIdMiddleware, access_log_middleware
 from packly.core.pagination import PageParams, paginate
 from packly.modules.identity.models import Organizations
 
+# These tests use the application's engine with REAL commits (the concurrency
+# test needs separate connections). Verify the test DB first; cleanup() below
+# removes only the rows these tests create.
+pytestmark = pytest.mark.usefixtures("verified_test_db")
+
 
 class OrgIn(BaseModel):
     name: str
@@ -86,6 +91,7 @@ async def count_orgs(name: str) -> int:
                 .where(Organizations.name == name)
             )
         ).scalar_one()
+    raise AssertionError("get_db() yielded no session")
 
 
 @pytest.fixture

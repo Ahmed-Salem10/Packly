@@ -225,6 +225,7 @@ frontend/dist/
 
 # Local secrets
 .env
+.env.test
 
 node_modules/
 frontend/dist/
