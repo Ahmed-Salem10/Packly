@@ -1,25 +1,27 @@
 # Packly — Progress
 
 Status: **pre-production. Not production-ready.** Production sign-in is blocked
-until Phase 1 (Email OTP via Resend).
+until Phase 1 (Email OTP via Resend). Phase 0B is complete; completing it does
+**not** make Packly production-ready (see Known limitations).
 
 ## Completed
 
 | Phase | What | Commit |
 |---|---|---|
 | 0A | Test database and Redis isolated behind a mandatory safety guard (`tests/__init__.py`, `tests/_safety.py`); disposable `postgres-test` / `redis-test` services; CI uses dedicated test services | `4679024` |
+| 0B | Production foundation (0B.0 to 0B.6, below); verified locally and on GitHub Actions (run `47428348411`) | `b436073` |
 
-## Current: Phase 0B — Production foundation
+## Phase 0B — Production foundation (complete)
 
 | Step | Scope | Status |
 |---|---|---|
 | 0B.0 | Phase 0A cleanup, review, commit | done (`4679024`) |
-| 0B.1 | Dependency hygiene; `APP_ENV`; configuration validation; production OTP 503 | implemented, in review (uncommitted) |
-| 0B.2 | Lifespan, liveness (`/healthz`), readiness (`/readyz`); review hardening (limiter timeouts, readiness cache, dotenv legacy check) | implemented and tested locally, in review (uncommitted) |
-| 0B.3 | Production Dockerfile, `.dockerignore`, `scripts/verify-image.ps1` | complete: all gates verified locally (uncommitted) |
-| 0B.4 | Dev Compose corrections (`docker-compose.yml`) | implemented and runtime-validated locally; migrations not yet run in the container (uncommitted) |
-| 0B.5 | CI hardening, migration checks | implemented and verified locally (full suite, drift check); not yet run on GitHub Actions (uncommitted) |
-| 0B.6 | README, final verification | documentation written and verified locally (uncommitted) |
+| 0B.1 | Dependency hygiene; `APP_ENV`; configuration validation; production OTP 503 | complete (`b436073`); verified locally and in CI |
+| 0B.2 | Lifespan, liveness (`/healthz`), readiness (`/readyz`); review hardening (limiter timeouts, readiness cache, dotenv legacy check) | complete (`b436073`); verified locally and in CI |
+| 0B.3 | Production Dockerfile, `.dockerignore`, `scripts/verify-image.ps1` | complete (`b436073`): all gates verified locally; the image is not built in CI |
+| 0B.4 | Dev Compose corrections (`docker-compose.yml`) | complete (`b436073`): runtime-validated locally; migrations not yet run in the container |
+| 0B.5 | CI hardening, migration checks | complete (`b436073`): verified locally (full suite, drift check) and on GitHub Actions (run `47428348411`) |
+| 0B.6 | README, final verification | complete (`b436073`): documentation verified locally; CI verification recorded below |
 
 ## Phase 0B.3 verification (2026-12-04, local Docker Desktop)
 
@@ -201,9 +203,9 @@ Added afterwards (Phase 0B.6 approval): CI runs
 before pytest. Order: `upgrade head`, `downgrade base`, `upgrade head`,
 `check`, pytest. All on the disposable CI database.
 
-Not verified: the wrapper's online `upgrade head` and `downgrade base` against
-a real database (CI only, by design), and the workflow on GitHub Actions
-(branch not pushed).
+The wrapper's online `upgrade head`, `downgrade base`, `upgrade head` and
+`check` against a real database were later verified on GitHub Actions (see
+Phase 0B closure below); locally only `current` and `check` were run.
 
 ## Phase 0B.6: documentation (2026-12-04)
 
@@ -230,11 +232,32 @@ Verification:
 - The DB-backed suite was not rerun: there was no code change after the
   Stage 1 run.
 
+## Phase 0B closure: GitHub Actions verification (2026-12-04)
+
+- Commit verified: `b436073b56e743702e3f5aeb67c5fb1cef6fb5af` (branch
+  `chore/test-db-isolation`, PR #2 into `main`, not merged).
+- Run: `47428348411`, event `pull_request`, attempt 1, conclusion **success**:
+  https://github.com/Ahmed-Salem10/Packly/actions/runs/47428348411
+- Job "Code Quality & Tests": success. Every step succeeded, in this order:
+  install dependencies (`uv sync --locked`), Ruff lint, Ruff format, Mypy,
+  `migrate_test_db.py upgrade head`, `downgrade base`, `upgrade head`,
+  `check` (drift), pytest.
+- Evidence: per-step conclusions from the GitHub API, and 0 check-run
+  annotations. The job logs were not read (downloading them requires an
+  authenticated account), so the CI test count was not observed. The suite has
+  no skip or xfail markers and CI runs `pytest -q` without filters, so a
+  successful pytest step means every collected test passed (381 are collected
+  locally at this commit).
+
+Local verification (Phases 0B.1 to 0B.6, Docker Desktop and the local test
+services) and GitHub Actions verification are separate: CI covered lint,
+format, types, the migration round trip, the drift check and pytest; it did
+not build the image, run `verify-image.ps1` or use the development Compose
+stack.
+
 ## Not yet verified
 
-- The new CI workflow has not run on GitHub Actions yet (branch not pushed).
-- The full DB-backed suite (381 tests) passes locally against the test
-  containers; not yet run in CI.
+- The CI job logs (see above); the CI pass is established from step results.
 - Readiness and limiter behaviour against a real slow or failing Redis/Postgres
   under load (tested only with local fakes and a non-answering socket).
 - The image has not been built in CI or scanned by a vulnerability scanner.
@@ -326,3 +349,38 @@ Verification:
 - Compose: images are pinned to a major version only (`pgvector:pg16`,
   `redis:7-alpine`), not by digest.
 - Compose: dev Redis has no password (loopback-only port).
+
+## Release-candidate review findings (LOW, deferred)
+
+From the final read-only review of Phase 0B. None blocked the commit; line
+numbers refer to `b436073`.
+
+1. `packly/.gitignore:234`: `packly/design/` matches `packly/packly/design/`
+   and has no effect (left uncommitted in the working tree, not part of
+   `b436073`). Root `.gitignore` `/design/` is the rule that applies.
+2. `packly/src/packly/core/config.py:17`: imports `python-dotenv`, which is
+   not a declared dependency (installed through `pydantic-settings`).
+3. `config.py:30-44, 134`: the production placeholder check can reject a
+   properly generated secret (estimated about 0.1% per `token_urlsafe(48)`
+   value, mostly `"ci-"`); regenerating fixes it.
+4. `core/health.py:86-92`, `core/lifecycle.py:59`: an in-flight readiness
+   check is not cancelled at shutdown; its result is discarded.
+5. `packly/docker-compose.yml:6`: the header lists host-side
+   `uv run alembic upgrade head` without the `DATABASE_URL` caution given in
+   the READMEs.
+6. No `.gitattributes`: line endings depend on each machine's
+   `core.autocrlf`; commits are normalized to LF.
+7. `migrations/`: 17 Ruff issues; CI does not lint `migrations/` or
+   `scripts/` (also listed under Known limitations).
+8. `README.md`: the CI description omits the `workflow_dispatch` trigger.
+9. `README.md`: "before anything is imported" means before `packly` is
+   imported.
+10. `packly/README.md:23`: the guard logic is in `tests/_safety.py`;
+    `tests/__init__.py` runs it.
+11. `packly/README.md:91`: settings are validated on the first
+    `get_settings()` call (which happens at import of `db`, `redis` and
+    `ratelimit`), not by `config.py` at import.
+12. `packly/README.md:246`: the image holds `/app/.venv` (package and runtime
+    dependencies) on the base Python image, not "only the installed package".
+13. `PROGRESS.md`: the 0B.1 and 0B.2 rows still said "in review". Resolved by
+    this closure update.
