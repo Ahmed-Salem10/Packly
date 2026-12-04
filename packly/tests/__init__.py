@@ -7,9 +7,11 @@ conftest is skipped but every test module is still imported as ``tests.<name>``.
 Order (must not change):
 1. refuse to continue if ``packly`` was already imported (its settings, engine
    and Redis client could already be bound to development targets);
-2. ``run_guard()`` validates TEST_DATABASE_URL / TEST_REDIS_URL (no I/O);
-3. immediately after success, DATABASE_URL / REDIS_URL are overwritten in the
-   process environment, so every later ``packly`` import uses the test targets.
+2. ``run_guard()`` validates APP_ENV (unset or ``test``) and
+   TEST_DATABASE_URL / TEST_REDIS_URL (no I/O);
+3. immediately after success, APP_ENV=test and DATABASE_URL / REDIS_URL are
+   written to the process environment, so every later ``packly`` import uses
+   the test environment and the test targets.
 
 This file must never import ``packly``. ``tests._safety`` imports only the
 standard library, pydantic-settings and SQLAlchemy, and nothing from ``tests``,
@@ -28,5 +30,6 @@ if any(name == "packly" or name.startswith("packly.") for name in sys.modules):
 
 GUARD: GuardResult = run_guard()  # raises UnsafeTestConfig on any unsafe target
 
+os.environ["APP_ENV"] = "test"
 os.environ["DATABASE_URL"] = GUARD.database_url
 os.environ["REDIS_URL"] = GUARD.redis_url

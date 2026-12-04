@@ -91,6 +91,7 @@ async def count_orgs(name: str) -> int:
                 .where(Organizations.name == name)
             )
         ).scalar_one()
+    raise AssertionError("get_db() yielded no session")
 
 
 @pytest.fixture

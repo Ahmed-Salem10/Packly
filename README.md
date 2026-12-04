@@ -1,0 +1,221 @@
+# Packly
+
+Packly is a B2B packaging platform in development. Its domain connects buyer
+organizations with packaging factories: users belong to organizations
+(`buyer`, `factory` or platform `staff`), and platform staff maintain a
+catalog of factories and their production capabilities (product types,
+materials, printing).
+
+**Status: pre-production. Not production-ready.** Sign-in is not possible in
+production yet (see [Current limitations](#current-limitations)). Progress and
+decisions are tracked in [`PROGRESS.md`](PROGRESS.md).
+
+## Repository layout
+
+```
+.github/workflows/ci.yml   CI: lint, types, migrations, tests
+packly/                    Backend service (Python package, migrations, tests, Docker)
+PROGRESS.md                Phase status, verification evidence, decisions, limitations
+```
+
+Backend details: [`packly/README.md`](packly/README.md).
+
+## Architecture
+
+A **modular monolith**: one FastAPI application, one PostgreSQL database, one
+Redis. Code is split into feature modules with their own models, schemas,
+repositories, services and routers, on top of shared core infrastructure:
+
+- `packly.modules.identity`: phone OTP sign-in, registration, JWT access
+  tokens, rotating refresh tokens (sessions), organizations and memberships.
+- `packly.modules.catalog`: staff-only administration of factories and their
+  capabilities.
+- `packly.core`: configuration, database and Redis clients, rate limiting,
+  security helpers, errors, request IDs and logging, idempotency, pagination,
+  application lifespan, and the `/healthz` and `/readyz` endpoints.
+
+## Technology stack
+
+| Area | Used |
+|---|---|
+| Language / packaging | Python 3.13, [uv](https://docs.astral.sh/uv/) (locked with `uv.lock`) |
+| Web | FastAPI, uvicorn |
+| Database | PostgreSQL 16 with the `pgvector` extension, SQLAlchemy 2 (async) with asyncpg, Alembic |
+| Cache / state | Redis 7 (OTP codes and attempt counters, rate-limit counters) |
+| Auth | PyJWT (HS256 access tokens), hashed refresh tokens stored as sessions |
+| Configuration | pydantic-settings |
+| Rate limiting | slowapi (limits, Redis storage) |
+| Logging | structlog (JSON) |
+| Quality | Ruff, Mypy, pytest |
+| Containers | Docker, Docker Compose (local development and test services only) |
+
+## Local development
+
+Prerequisites: Docker with Docker Compose, and uv. The commands are written
+for **Windows PowerShell** and run from `packly/` (after `cd packly`).
+
+### 1. Configure the environment
+
+```powershell
+cd packly
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }   # never overwrites an existing .env
+```
+
+If you already have a `.env`, keep it and add only the variables it is
+missing. Fill in `.env` (it is gitignored; never commit it):
+
+- `APP_ENV=development` (required; `IS_PRODUCTION` is no longer accepted).
+  An `.env` created before this variable existed must have it added.
+- `POSTGRES_PASSWORD`: a generated, URL-safe value. Every Compose command
+  needs it, including `--profile test`, and fails without it. PostgreSQL uses
+  it only when the `pgdata` volume is first initialized: with an existing
+  volume it must remain the password that volume was created with.
+- `DATABASE_URL`: `postgresql+asyncpg://app:<POSTGRES_PASSWORD>@localhost:5433/packly`
+  with the same password (used when running on the host).
+- `REDIS_URL=redis://localhost:6379/0`
+- `JWT_SECRET_KEY` and `OTP_SECRET_KEY`: two different generated values, e.g.
+  `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+
+Host and Compose read this file differently:
+
+- **On the host** (`uv run uvicorn`, `uv run alembic`), settings come
+  from the shell environment first, then from `.env`. A valid `APP_ENV` must
+  be in one of them, and `DATABASE_URL` / `REDIS_URL` point at
+  `localhost:5433` / `localhost:6379`.
+- **The Compose `backend` container** loads `.env` but overrides `APP_ENV`
+  (always `development`), `DATABASE_URL` (service `postgres`, password from
+  `POSTGRES_PASSWORD`) and `REDIS_URL` (service `redis`).
+
+### 2. Start and stop the development stack
+
+```powershell
+docker compose up -d                              # PostgreSQL (127.0.0.1:5433) and Redis (127.0.0.1:6379)
+docker compose --profile app up -d --build        # also the API in a container (127.0.0.1:8000)
+docker compose --profile app down                 # stop; data stays in the named volumes
+```
+
+`docker compose down -v` deletes the development data volumes: avoid it unless
+that is intended. Development ports are bound to `127.0.0.1` only.
+
+To run the API on the host instead of in a container (with PostgreSQL and
+Redis already up, and port 8000 free):
+
+```powershell
+uv sync
+uv run uvicorn packly.main:app --reload
+```
+
+Check it: `GET http://127.0.0.1:8000/healthz` (process alive) and
+`GET http://127.0.0.1:8000/readyz` (PostgreSQL and Redis reachable).
+
+### 3. Apply migrations (development database)
+
+Migrations never run automatically at startup. Apply them explicitly:
+
+```powershell
+uv run alembic upgrade head                                          # from the host
+docker compose --profile app run --rm backend alembic upgrade head   # or inside the backend container
+```
+
+**From the host, check the target first.** Alembic uses `DATABASE_URL` from
+the process environment if it is set there, and only otherwise the value in
+`.env`. No guard protects this command: a `DATABASE_URL` set in the process
+environment (for example a test or production URL) is migrated as-is.
+Before running it, check whether it is set, without printing the value:
+
+```powershell
+if (Test-Path Env:DATABASE_URL) { 'DATABASE_URL is set' } else { 'DATABASE_URL is not set' }
+```
+
+If it is set, confirm that it targets the intended development database. If it
+does not, remove the override from the current PowerShell session:
+
+```powershell
+Remove-Item Env:DATABASE_URL
+```
+
+This affects the current session only and is not a guard. A `DATABASE_URL`
+stored as a persistent user or system environment variable is set again in
+every new session, so run the check in each session before migrating.
+
+The container command always targets the development database: Compose builds
+the backend's `DATABASE_URL` from the `postgres` service name.
+
+## Tests
+
+Tests run only against dedicated, disposable test services, never against
+the development database. A mandatory safety guard (`tests/__init__.py`)
+stops the run before anything is imported unless `TEST_DATABASE_URL` and
+`TEST_REDIS_URL` are set, local, on an explicit port, a `*_test` database, and
+on a different server from the development URLs. It checks `APP_ENV` in the
+process environment only (it must be unset or `test` there), then sets
+`APP_ENV=test`, `DATABASE_URL` and `REDIS_URL` for the test process.
+`APP_ENV=development` in `.env` does not block it.
+
+```powershell
+if (-not (Test-Path .env.test)) { Copy-Item .env.test.example .env.test }   # throwaway test-only values; gitignored; never overwrites
+docker compose --profile test up -d postgres-test redis-test # 127.0.0.1:5434 and 127.0.0.1:6380, no volumes
+uv run python scripts/migrate_test_db.py upgrade head        # needed once per new test container
+uv run pytest
+```
+
+Name the two services as shown: `--profile test up -d` without service names
+also starts (or recreates) the development services. Like every Compose
+command, it needs `POSTGRES_PASSWORD` in `.env`.
+
+The suite and `scripts/migrate_test_db.py` also load the application
+settings, so `JWT_SECRET_KEY` and `OTP_SECRET_KEY` must be available too, from
+the shell environment or `packly/.env` (step 1). The guard sets `APP_ENV`,
+`DATABASE_URL` and `REDIS_URL` for the test run itself.
+
+The test services keep their data in memory (tmpfs), so a new container
+starts empty and must be migrated before the suite runs; the suite checks
+that the test database is at the Alembic head and stops otherwise.
+
+Static checks (the same as CI):
+
+```powershell
+uv run ruff check src/ tests/
+uv run ruff format --check src/ tests/
+uv run mypy src/packly/ tests/
+```
+
+## Migrations
+
+| Where | How |
+|---|---|
+| Development | `uv run alembic upgrade head` after checking `DATABASE_URL` (see above), or the container command |
+| Tests (local) | `uv run python scripts/migrate_test_db.py upgrade head` |
+| CI | `scripts/migrate_test_db.py`: `upgrade head`, `downgrade base`, `upgrade head`, then `check` (drift), all on the disposable CI database |
+| Production | Not set up. The image supports a one-off `alembic upgrade head`; there is no deployment yet |
+
+`scripts/migrate_test_db.py` is test-only: it runs the test-safety guard and
+Alembic in one process, and `migrations/env.py` refuses any target other than
+the validated test database. It accepts only `upgrade head`,
+`upgrade head --sql`, `downgrade base`, `check` and `current`.
+
+## CI
+
+`.github/workflows/ci.yml` runs on pushes and pull requests to `main` and
+`develop`: locked dependency install, Ruff, formatting, Mypy, the migration
+sequence above, and the full test suite, against throwaway PostgreSQL and
+Redis service containers. The workflow has not run on GitHub Actions yet.
+
+## Current limitations
+
+- **No production sign-in.** Phone OTP has no delivery provider: in
+  production both OTP endpoints return `503 otp_unavailable`. Email OTP (via
+  Resend) is planned for Phase 1 and is **not implemented**.
+- In `development` and `test`, OTP codes are written to the application log
+  instead of being sent.
+- Organization and membership management exists in the service layer but has
+  no HTTP endpoints yet.
+- Capabilities have an `embedding` (vector) column, but nothing populates or
+  queries it yet; `LLM_KEY` is accepted and unused.
+- No deployment, hosting, backups, monitoring or external provider
+  integrations are configured.
+- Validation errors echo submitted input back to the client.
+- The rate limiter is synchronous and can block the event loop for up to
+  about 1 s per Redis call when Redis is slow or unreachable.
+
+See [`PROGRESS.md`](PROGRESS.md) for the full list and verification evidence.

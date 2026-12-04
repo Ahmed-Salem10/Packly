@@ -27,6 +27,7 @@ jobs:
   quality-and-tests:
     name: Code Quality & Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     defaults:
       run:
@@ -58,10 +59,12 @@ jobs:
           --health-timeout 3s
           --health-retries 10
 
-    # Only TEST_* URLs at job level. DATABASE_URL / REDIS_URL are set solely
-    # for the Alembic step below (pointing at the test services); the test
-    # guard in tests/__init__.py overrides them for pytest.
+    # Only TEST_* URLs, at job level. DATABASE_URL / REDIS_URL are never set
+    # here: the test guard (tests/__init__.py) validates the TEST_* targets and
+    # sets them itself, both for pytest and for scripts/migrate_test_db.py.
     env:
+      # Settings require APP_ENV; the test guard also accepts only "test".
+      APP_ENV: test
       TEST_DATABASE_URL: postgresql+asyncpg://packly_test:packly_test_only@localhost:5434/packly_test
       TEST_REDIS_URL: redis://localhost:6380/0
       JWT_SECRET_KEY: ci-jwt-secret
@@ -77,6 +80,7 @@ jobs:
       - name: Setup uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
         with:
+          version: "0.13.6"
           enable-cache: true
 
       # 3. Install Python 3.13
@@ -89,23 +93,33 @@ jobs:
 
       # 5. Check code quality
       - name: Ruff Lint
-        run: uv run ruff check src/
+        run: uv run ruff check src/ tests/
 
       # 6. Check formatting
       - name: Ruff Format
-        run: uv run ruff format --check src/
+        run: uv run ruff format --check src/ tests/
 
       # 7. Static type checking
       - name: Mypy
-        run: uv run mypy src/packly/
+        run: uv run mypy src/packly/ tests/
 
-      # 8. Apply migrations to the TEST database only (also validates them)
-      - name: Alembic upgrade (test database)
-        env:
-          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
-          REDIS_URL: ${{ env.TEST_REDIS_URL }}
-        run: uv run alembic upgrade head
+      # 8. Migrations, TEST database only. The wrapper runs the test guard and
+      #    Alembic in one process; migrations/env.py refuses any other target.
+      - name: Migrate test database (upgrade head)
+        run: uv run python scripts/migrate_test_db.py upgrade head
 
-      # 9. Run tests
+      # 9. Downgrade round trip. Destroys all data: only safe here, on the
+      #    disposable CI service database.
+      - name: Migration round trip (downgrade base)
+        run: uv run python scripts/migrate_test_db.py downgrade base
+
+      - name: Migration round trip (upgrade head)
+        run: uv run python scripts/migrate_test_db.py upgrade head
+
+      # 10. Drift: fails if the models need operations the migrations lack.
+      - name: Migration drift check (alembic check)
+        run: uv run python scripts/migrate_test_db.py check
+
+      # 11. Run tests
       - name: Pytest
         run: uv run pytest -q

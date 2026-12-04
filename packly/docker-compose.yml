@@ -1,12 +1,34 @@
+# Packly local development (and disposable test services).
+#
+#   Start PostgreSQL + Redis:           docker compose up -d
+#   Also run the API in a container:    docker compose --profile app up -d --build
+#   Apply migrations (explicit, never automatic):
+#     from the host:                    uv run alembic upgrade head
+#     or in a container:                docker compose --profile app run --rm backend alembic upgrade head
+#   Stop (data is kept in named volumes): docker compose --profile app down
+#   Test services only:                 docker compose --profile test up -d postgres-test redis-test
+#
+# `down -v` would delete the development data volumes; avoid it unless intended.
+# Values come from .env (gitignored; see .env.example). POSTGRES_PASSWORD is
+# required (unset or empty fails every command, including --profile test) and
+# is interpolated into the backend's DATABASE_URL below, so it must be URL-safe
+# (e.g. generated with `python -c "import secrets; print(secrets.token_urlsafe(32))"`).
+#
+# Development ports are bound to 127.0.0.1 only. Host ports 5433/6379/8000 must
+# be free: another container publishing 5433 will conflict with `postgres`.
+
+# Pinned so volumes and networks stay attached whatever the directory is called.
+name: packly
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: app
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set and non-empty (see .env.example)}
       POSTGRES_DB: packly
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -18,20 +40,32 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
 
-
+  # The production image (Dockerfile), run for development. Secrets come from
+  # .env; the settings below override it because, inside a container,
+  # `localhost` is the container itself, not the database.
   backend:
     profiles: ["app"]
     build: .
     env_file: .env
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+asyncpg://app:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set and non-empty (see .env.example)}@postgres:5432/packly
+      REDIS_URL: redis://redis:6379/0
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    # Same hardening the image was verified with in Phase 0B.3.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -81,6 +115,7 @@ services:
 
 volumes:
   pgdata:
+  redisdata:
 
 networks:
   packly-test:

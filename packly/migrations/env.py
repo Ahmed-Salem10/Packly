@@ -14,7 +14,25 @@ import packly.core.idempotency  # noqa: F401
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
-config.set_main_option("sqlalchemy.url", get_settings().database_url)
+
+# Test-only safety check. scripts/migrate_test_db.py sets this attribute to the
+# test database URL validated by the test guard; any other target stops the run
+# here, before an engine is created. It is never set by a plain `alembic`
+# command, so development and production migrations behave as before.
+EXPECTED_URL_ATTRIBUTE = "packly_expected_database_url"
+
+database_url = get_settings().database_url
+expected_url = config.attributes.get(EXPECTED_URL_ATTRIBUTE)
+if expected_url is not None and database_url != expected_url:
+    # Never include either URL: they may contain credentials.
+    raise SystemExit(
+        "Migration target does not match the validated test database; refusing to run."
+    )
+
+# ConfigParser treats "%" as interpolation syntax: an unescaped "%" (common in
+# URL-encoded passwords) raises an error that quotes the whole URL. Escaping it
+# stores the URL safely; Alembic returns it unchanged.
+config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

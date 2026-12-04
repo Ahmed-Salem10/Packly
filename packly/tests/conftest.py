@@ -58,6 +58,7 @@ from tests import GUARD
 from tests._safety import GuardResult
 
 # Defense in depth: the override from tests/__init__.py must still be in place.
+assert os.environ.get("APP_ENV") == "test", "APP_ENV override missing"
 assert os.environ.get("DATABASE_URL") == GUARD.database_url, (
     "DATABASE_URL override missing"
 )
@@ -103,6 +104,7 @@ def verified_test_targets() -> GuardResult:
     assert url.database == GUARD.db.database, "app engine is not on the test DB"
     assert url.port == GUARD.db.port and _is_local(url.host)
 
+    assert get_settings().app_env == "test"
     assert get_settings().database_url == GUARD.database_url
     assert get_settings().redis_url == GUARD.redis_url
     assert core_ratelimit.settings.redis_url == GUARD.redis_url

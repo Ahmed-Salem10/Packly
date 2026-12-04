@@ -1,0 +1,16 @@
+# Allowlist: exclude everything, then re-include only what the image build
+# needs. Anything not listed here (.env, .env.test, .venv, tests, caches,
+# coverage data, Compose files, design files, .git) never enters the context.
+*
+
+!pyproject.toml
+!uv.lock
+!README.md
+!.python-version
+!src
+!alembic.ini
+!migrations
+
+# Never ship compiled or cached Python files from the working tree.
+**/__pycache__
+**/*.py[cod]

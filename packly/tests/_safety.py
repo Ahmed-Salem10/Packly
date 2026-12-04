@@ -16,12 +16,17 @@ Redis (``TEST_REDIS_URL``)
   * host is local, port explicit
   * not the same server (host + port) as the development ``REDIS_URL``
 
+Environment (``APP_ENV``)
+  * the process environment must leave ``APP_ENV`` unset or set it to ``test``;
+    ``tests/__init__.py`` then forces ``APP_ENV=test``
+
 This module must stay free of ``packly`` imports and network I/O. Error
 messages never contain passwords or any development URL value.
 """
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -206,9 +211,21 @@ def validate_redis_url(test_url: str | None, dev_url: str | None) -> RedisTarget
     return target
 
 
+# ───────────────────────── APP_ENV ─────────────────────────
+def validate_app_env(value: str | None) -> None:
+    """The test process may only run with APP_ENV unset or exactly 'test'."""
+    if value is None or value == "test":
+        return
+    raise UnsafeTestConfig(
+        "APP_ENV is set to a value other than 'test' in the process environment; "
+        "tests run only with APP_ENV unset or APP_ENV=test."
+    )
+
+
 # ───────────────────────── Entry point ─────────────────────────
 def run_guard(project_root: Path = PROJECT_ROOT) -> GuardResult:
-    """Validate TEST_* targets. Reads files only; opens no connection."""
+    """Validate APP_ENV and TEST_* targets. Reads files only; opens no connection."""
+    validate_app_env(os.environ.get("APP_ENV"))
     test_env = load_test_env(project_root / ".env.test")
     dev_env = load_dev_env(project_root / ".env")
 

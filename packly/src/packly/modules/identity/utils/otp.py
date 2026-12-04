@@ -51,7 +51,8 @@ async def store_otp(phone: str, otp: str) -> None:
 async def send_otp(phone: str, otp: str) -> None:
     settings = get_settings()
 
-    if not settings.is_production:
+    # Logs the code only in the explicit non-production environments.
+    if settings.app_env in ("development", "test"):
         logger.info(
             "DEV ONLY - OTP for %s: %s",
             phone,

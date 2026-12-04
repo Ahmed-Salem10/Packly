@@ -18,6 +18,7 @@ from tests._safety import (
     RedisTarget,
     UnsafeTestConfig,
     load_test_env,
+    validate_app_env,
     validate_db_url,
     validate_redis_url,
 )
@@ -163,6 +164,18 @@ def test_guard_result_repr_hides_urls():
     assert SECRET not in repr(result)
 
 
+# ───────────────────────── APP_ENV rule ─────────────────────────
+@pytest.mark.parametrize("value", [None, "test"])
+def test_app_env_unset_or_test_passes(value):
+    validate_app_env(value)
+
+
+@pytest.mark.parametrize("value", ["production", "development", "", "TEST", " test"])
+def test_app_env_other_values_are_rejected(value):
+    with pytest.raises(UnsafeTestConfig, match="APP_ENV is set to a value other"):
+        validate_app_env(value)
+
+
 # ───────────────────────── Real conftest, in a subprocess ─────────────────
 def _run_child(*pytest_args: str, **overrides: str) -> subprocess.CompletedProcess[str]:
     """Run a DB-free test file under the real guard with fabricated URLs.
@@ -170,7 +183,14 @@ def _run_child(*pytest_args: str, **overrides: str) -> subprocess.CompletedProce
     Every URL variable is set explicitly, so the developer's .env/.env.test
     values are never used (environment variables take precedence).
     """
-    strip = {"DATABASE_URL", "REDIS_URL", "TEST_DATABASE_URL", "TEST_REDIS_URL"}
+    # APP_ENV is stripped too: the child's guard sees it unset and sets "test".
+    strip = {
+        "APP_ENV",
+        "DATABASE_URL",
+        "REDIS_URL",
+        "TEST_DATABASE_URL",
+        "TEST_REDIS_URL",
+    }
     env = {k: v for k, v in os.environ.items() if k.upper() not in strip}
     env.update(
         DATABASE_URL=PG_DEV,
@@ -215,6 +235,8 @@ UNSAFE_CASES = [
     ({"TEST_REDIS_URL": "redis://localhost:6379/0"}, "same Redis server"),
     ({"TEST_REDIS_URL": "redis://cache.example.com:6380/0"}, "must be local"),
     ({"TEST_DATABASE_URL": ""}, "TEST_DATABASE_URL is required"),
+    ({"APP_ENV": "production"}, "APP_ENV is set to a value other than 'test'"),
+    ({"APP_ENV": "development"}, "APP_ENV is set to a value other than 'test'"),
 ]
 
 
@@ -256,5 +278,6 @@ def test_guard_runs_once_and_conftest_reuses_it():
     import tests.conftest
 
     assert tests.conftest.GUARD is tests.GUARD
+    assert os.environ["APP_ENV"] == "test"
     assert os.environ["DATABASE_URL"] == tests.GUARD.database_url
     assert os.environ["REDIS_URL"] == tests.GUARD.redis_url
