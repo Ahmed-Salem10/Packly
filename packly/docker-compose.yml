@@ -38,5 +38,49 @@ services:
       redis:
         condition: service_healthy
 
+  # ── Test-only services ──────────────────────────────────────────────
+  # Started only with `--profile test`. They share nothing with the
+  # development services above: separate credentials, ports (loopback only),
+  # network, and no volumes at all (both data directories are tmpfs and Redis
+  # persistence is disabled), so each new container starts empty.
+  # Credentials match .env.test.example and are throwaway, test-only values.
+  postgres-test:
+    profiles: ["test"]
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: packly_test
+      POSTGRES_PASSWORD: packly_test_only
+      POSTGRES_DB: packly_test
+    ports:
+      - "127.0.0.1:5434:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    networks:
+      - packly-test
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U packly_test -d packly_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis-test:
+    profiles: ["test"]
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6380:6379"
+    tmpfs:
+      - /data
+    networks:
+      - packly-test
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   pgdata:
+
+networks:
+  packly-test:
