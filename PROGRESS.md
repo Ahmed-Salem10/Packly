@@ -545,8 +545,10 @@ merged into `main` through PR #3 as merge commit
 
 Authoritative documents: `docs/phase-2/phase-2-plan.md` (approved plan and
 supersessions) and `docs/phase-2/step-2.1-auth-csrf-design.md` (Revision 4,
-decisions D1–D27 approved 2026-12-05). Steps 2.1 to 2.5 authorized to run
-continuously; 2.6 and later not started. No commit, push or branch change.
+decisions D1–D27 approved 2026-12-05). Steps 2.1 to 2.5 authorized; each
+completed step is committed separately on `test/phase-2.0-characterization`.
+Nothing is pushed or merged, so **no Phase 2 commit has run on GitHub
+Actions**. Not production-ready.
 
 ### Step 2.1 — Authentication core, sessions and CSRF (2026-12-05)
 
@@ -641,7 +643,9 @@ Backend support (O8 and D27): `EMAIL_PROVIDER=outbox` writes each code to
 `packly/scripts/e2e_server.py` runs the test guard, then derives
 `packly_e2e` (same test PostgreSQL server) and Redis db 14 (same test Redis)
 and never prints settings; `prepare` creates the database if missing and
-upgrades it, `reset` migrates it down and up, `serve` runs uvicorn with
+upgrades it, `reset` migrated it down and up (**replaced in Step 2.4**: a
+downgrade is refused once data exists, so `prepare` now drops and recreates
+exactly `packly_e2e` under guards; see Step 2.4), `serve` runs uvicorn with
 the outbox sender, the secure cookie and the IP rate limiters switched off.
 
 **Files.**
@@ -781,3 +785,239 @@ Invitation limits: none needed by the schema (plan values apply in 2.6).
 **Acceptance:** met (upgrade, downgrade and refusal tests; drift check clean;
 audit trigger and fixed-metadata tests; limit tests including concurrency and
 Redis cleanup).
+
+### Step 2.4 — Organizations: backend and screens (2026-12-05/06, verified locally, not committed)
+
+**Scope implemented.**
+- Backend (`identity/organizations_router.py`, service, repository,
+  schemas): `POST /v1/organizations` (buyer or factory; name required,
+  address optional; the caller becomes owner; audited
+  `organization.created`), `GET /v1/organizations` (the caller's
+  organizations with role, cursor pagination), `GET /v1/organizations/{id}`
+  (members only; organization, role, member count), `PATCH
+  /v1/organizations/{id}` (owners only; name and/or address, `address: null`
+  clears it; audited with field names only; a no-op update writes nothing).
+  Non-members, unknown ids and staff on tenant routes all get the same 404
+  (Q3, Q6); member and viewer get 403 on PATCH (Q5). Limits: per-IP 10/minute
+  (slowapi) and per-user 5/hour + 20/day (Step 2.3 limiter; 429 with
+  `Retry-After`); limit store down → 503 and nothing created. `openapi.json`,
+  route inventory and characterization tests updated in the same diff.
+  The address column is nullable since the Step 2.3 migration `8c4f2d6e9a71`
+  (checked in the real `packly_test` and `packly_e2e` columns); Step 2.4 has
+  no migration of its own.
+- Frontend: `/` redirects to the last-opened organization (if still a
+  member), else the first, else `/welcome`; welcome screen, create form,
+  organization home, settings (owners edit, others read-only), organization
+  switcher in the header and the mobile drawer, Arabic 429 message.
+  `HomePage.tsx` removed (replaced by `HomeRedirect` and `WelcomePage`).
+- E2E database lifecycle (Option A, approved 2026-12-05; details below):
+  `prepare` drops and recreates exactly `packly_e2e` under guards, so every
+  browser run starts from an empty database at head.
+
+**Final verification (local only; nothing is pushed, so none of this has run
+on GitHub Actions).** Every command exited 0.
+- Backend, from `packly/`:
+  - `uv run pytest -q -p no:cacheprovider`: **1032 passed, 2 deselected**
+    (the two `e2e_db` tests; `packly_e2e` oid unchanged by the run).
+  - `PACKLY_RUN_E2E_DB_TESTS=1 uv run pytest -q tests/test_e2e_lifecycle.py`:
+    **26 passed** (recreated `packly_e2e`; `packly_test` unchanged).
+  - `uv run ruff check src/ tests/` clean; `uv run ruff format --check src/
+    tests/` 84 files formatted; `uv run mypy src/packly/ tests/` no issues in
+    83 files (CI's scope). `scripts/e2e_server.py`, outside that scope: ruff,
+    format and mypy clean.
+  - Migrations (TEST database only, `scripts/migrate_test_db.py`): single
+    head `8c4f2d6e9a71`; `current` at head; `check` "No new upgrade
+    operations detected"; offline `upgrade head --sql` generates the full
+    chain (11 tables) without a connection.
+  - Coverage in that suite: `test_organizations.py` (CRUD; permission matrix
+    for owner, member, viewer, outsider, staff and anonymous; foreign and
+    unknown ids answer the same; forged JWT owner claim ignored; role change
+    applies to the next request; audit rows with field names only; 422s;
+    per-user 429; 503 with the limit store down; per-IP limit; list isolation
+    and pagination), `test_audit.py` (append-only trigger, metadata rules),
+    `test_user_limits.py`, `test_org_migration.py` (real `upgrade()` and
+    `downgrade()` in a rolled-back transaction, including the refusal to
+    downgrade over data), characterization and route inventory,
+    `test_openapi.py` (committed `openapi.json` equals the live app),
+    `test_e2e_lifecycle.py`.
+  - Added during verification: `test_per_ip_limit_runs_before_any_work_on_create`.
+    Before it, the 10/minute per-IP limit on organization creation had no
+    test (the test client disables the IP limiter). It asserts the limit is
+    registered at 10/minute on the shared limiter, and that a refusal is 429
+    before any work, creates nothing and spends none of the per-user budget.
+- Frontend, from `frontend/`: `npm test` (vitest) **51 passed** in 3 files;
+  `npm run typecheck`, `npm run lint` (`--max-warnings=0`, also covers
+  `e2e/prepare.mjs`), `npm run build` and `npm run api:check` ("API types
+  match packly/openapi.json") all pass.
+- Browsers, final run (2026-12-06), one project at a time, `workers: 1`,
+  `retries: 0`, each after `node e2e/prepare.mjs` recreated `packly_e2e`
+  (exit 0 each time): Chromium **23/23** (5.4 min), Firefox **23/23**
+  (6.8 min), WebKit **23/23** (8.1 min); 69/69, no crash. Logs in the
+  ignored `frontend/e2e/.run/lifecycle-acceptance/`. The later change that
+  deselects the `e2e_db` pytest tests does not touch browser setup, so the
+  browsers were not rerun.
+  - Organization scenarios (`e2e/organizations.spec.ts`), passing in all
+    three: registration → welcome → create → organization home (E1), owner
+    edits the profile (including clearing the address), switching
+    organizations without a new code (E2, address and menu update), sixth
+    creation in an hour refused with the Arabic message, non-member opening
+    another organization's URL sees not-found and no data. axe (serious and
+    critical, WCAG 2.0/2.1 A and AA) on welcome, create form with errors,
+    organization home, settings, switcher, mobile drawer and the limit
+    message.
+
+**History: failures found during verification and how they were resolved.**
+- First full three-browser run (`npm run e2e`, 2026-12-05, 69 tests, 12.4
+  min): 42 passed, 7 failed, 20 did not run. Evidence in the ignored
+  `frontend/e2e/.run/archive-full24/` (logs, traces, error context).
+  - Chromium and Firefox, `app-flows.spec.ts` "sign out, then sign in
+    again" and "sign out of every device": expected `/login`, got
+    `/login?next=%2Fwelcome`. Cause: the Step 2.2 assertions predate
+    `/welcome`. `Protected.tsx` drops `next` only for `/` or after this tab's
+    own logout (an in-memory flag). Back after logout loads the earlier
+    `/welcome` document afresh, and the other browser in the second test did
+    not sign out itself, so keeping `next=/welcome` is the designed
+    behaviour (return to where you were; `next` passes `safeNext`). Both
+    assertions now pin the exact URL `/login?next=%2Fwelcome`; the no-data
+    checks are unchanged.
+  - WebKit: the browser worker exited three times with code 3221225794
+    (0xC0000142, Windows "DLL initialization failed") at the start of a
+    test, so 3 failed and the 20 after them did not run. A process start
+    failure in the Windows environment, not a test result. Not reproduced in
+    three later WebKit runs (alone, and in two sequential runs). Root cause
+    not determined: it happened only after Chromium and Firefox had run in
+    the same Playwright process (consistent with Windows desktop-heap or
+    handle exhaustion, unconfirmed).
+- Lifecycle tests, first draft: the append-only check ran DELETE on an empty
+  table, where row triggers do not fire; it now inserts a row inside a
+  transaction and rolls back. The guard-refusal test expected the guard's
+  message, but the launcher deliberately prints only the exception class
+  (D27); the test now asserts that exact line.
+
+**E2E database lifecycle (Option A, approved 2026-12-05).**
+- Why: Step 2.1 design §14.7 reset `packly_e2e` by migrating it down and up.
+  That stopped working once data existed (the Phase 1 migration and the
+  append-only audit trail refuse to downgrade over data); an interim version
+  only created the database if missing and let test data accumulate. Option
+  A replaces both. Recorded as a supersession row in
+  `docs/phase-2/phase-2-plan.md`; the Step 2.1 design document is unchanged.
+- How (`packly/scripts/e2e_server.py prepare`, called by
+  `frontend/e2e/prepare.mjs`), each guard failing closed with exit status 3:
+  1. the test guard validates the TEST targets (`APP_ENV`, local host,
+     explicit port, name ending in `_test`, not the development server);
+  2. the target is derived from the validated test URL by changing only the
+     name, and must be exactly `packly_e2e` (constant; no input, no pattern,
+     never the test database);
+  3. DROP and CREATE run over an AUTOCOMMIT connection to the validated
+     `*_test` database (the maintenance connection), never to the target;
+     that database is only connected to;
+  4. if `pg_stat_activity` shows any other session on `packly_e2e`, it
+     refuses and changes nothing. No session is terminated, `WITH (FORCE)` is
+     never used, and if a session connects between the check and the DROP,
+     PostgreSQL's own refusal (SQLSTATE 55006) is reported the same way;
+  5. `DROP DATABASE IF EXISTS "packly_e2e"`, `CREATE DATABASE "packly_e2e"`,
+     Alembic `upgrade head` with the expected-URL check of
+     `migrations/env.py`. Only `host:port/db` is printed.
+  `prepare.mjs` exits with the launcher's status (no Node stack trace), so
+  `npm run e2e` stops before Playwright starts.
+- Redis db 14 is **not** cleared and `prepare` issues no Redis command: it
+  holds only expiring keys (all with a TTL of at most 24 h: OTP send counters
+  keyed by per-email hashes, organization-creation budgets keyed by user
+  id). Every run uses fresh addresses and, after the recreate, fresh user
+  ids, so old keys cannot affect a run. The test Redis reports no FLUSHDB or
+  FLUSHALL ever issued.
+- Tests (`packly/tests/test_e2e_lifecycle.py`, 26):
+  - 24 run in every `pytest`: target derivation (exactly `packly_e2e`, never
+    the test database; refuses sources that are not `*_test`); the recreate
+    refuses 11 other names (including `packly_test`, the guard's own
+    database, patterns, case and whitespace variants) and 3 bad maintenance
+    connections before any engine is created (engine trap); the real command
+    refuses 5 unsafe guard configurations before any I/O (fabricated
+    targets), printing only the exception class.
+  - 2 are marked `e2e_db` because they drop and recreate `packly_e2e`: a
+    connected session makes both the function and the real command refuse
+    (same oid, holder's session survives); two consecutive real preparations
+    each give an empty database at head (every public table counted), the
+    second with a new oid after a user, organization, membership, session and
+    audit event were written; the audit UPDATE, DELETE and TRUNCATE refusals
+    exist in the new database; `packly_test` keeps the same oid, revision and
+    row counts.
+  - Ordinary runs cannot destroy `packly_e2e`: `tests/conftest.py` deselects
+    `e2e_db` tests (deselected, not skipped) unless
+    `PACKLY_RUN_E2E_DB_TESTS=1` is set, and the destructive helper itself
+    fails the test without that variable, even under `--noconftest`
+    (checked: 2 failed with the opt-in message, oid unchanged). CI runs them
+    in their own step after the main suite
+    (`.github/workflows/ci.yml`, step 12), on its disposable service
+    database. With the opt-in set while an e2e backend is connected, the
+    refusal test fails on purpose.
+- Real verification through `node e2e/prepare.mjs` (2026-12-06):
+  1. `packly_test` fingerprint taken (oid 16384, head `8c4f2d6e9a71`, all
+     10 tables 0 rows).
+  2. Preparation #1: exit 0, `packly_e2e` oid 27404 → 27979, head, every
+     table 0 rows.
+  3. Data through the real API (`organizations.spec.ts`, Chromium, 5/5): 6
+     users, 10 organizations, 10 memberships, 6 sessions, 21 refresh tokens,
+     11 audit events.
+  4. With a `psql` session connected to `packly_e2e`: `prepare.mjs` refused
+     ("2 other session(s) connected to packly_e2e; refusing"), status 3; oid
+     and all rows unchanged; the other session was not terminated.
+  5. Preparation #2: exit 0, oid 27979 → 28554, head, every table 0 rows;
+     triggers `audit_events_no_update_delete` and `audit_events_no_truncate`
+     present.
+  6. `packly_test` fingerprint identical to step 1 (and again after the
+     final opt-in lifecycle run).
+
+**Migration checks not performed.** The destructive round trip
+(`downgrade base`, `upgrade head`) empties the test database and was not
+run, by instruction. It does not apply to Step 2.4, which has no migration;
+it was run locally for `8c4f2d6e9a71` in Step 2.3. CI runs it on its
+disposable service database; it has not run on GitHub for any Phase 2
+commit.
+
+**Files.**
+- Added: `packly/src/packly/modules/identity/organizations_router.py`,
+  `packly/tests/test_organizations.py`, `packly/tests/test_e2e_lifecycle.py`,
+  `frontend/e2e/organizations.spec.ts`,
+  `frontend/src/features/organizations/{labels,queries}.ts`,
+  `frontend/src/pages/organizations/*` (welcome, create, home redirect, org
+  layout, home, settings, unit tests).
+- Modified: backend `main.py`, `core/user_limits.py`,
+  `identity/{repository,schemas,service}.py`, `openapi.json`,
+  `scripts/e2e_server.py`, `tests/conftest.py`, characterization tests and
+  README, `tests/identity/test_service.py`, `tests/test_user_limits.py`;
+  frontend `api/{http.ts,schema.d.ts}`, `app/{AppShell.tsx,nav.ts,router.tsx}`,
+  `components/{icons,ui}.tsx`, `lib/messages.ts`, `test/setup.ts`,
+  `e2e/{app-flows.spec.ts,helpers.ts,prepare.mjs}`; `.github/workflows/ci.yml`
+  (one step); `README.md`, `frontend/README.md`, `packly/README.md`,
+  `PROGRESS.md`, `docs/phase-2/phase-2-plan.md` (one supersession row only).
+- Deleted: `frontend/src/pages/HomePage.tsx`.
+
+**Known limitations.**
+- Nothing from Phase 2 has run on GitHub Actions, including the new CI step.
+- WebKit DLL-initialization crash on Windows: not reproduced, cause unknown;
+  a long combined three-browser run on this machine may hit it again.
+- Windows WebKit still skips the two SameSite-store assertions (Step 2.2
+  exception, annotated); Linux WebKit in CI would enforce them but has not
+  run.
+- JavaScript bundle 606.61 kB (189.32 kB gzip; 587.6 kB at Step 2.2), above
+  Vite's 500 kB warning; no route-level code splitting (Step 2.8).
+- axe asserts serious and critical violations only.
+- The e2e backend runs with the IP limiters off; the per-IP limit is
+  covered by pytest only, and that test replaces slowapi's storage check
+  (as the auth tests do) rather than hitting Redis.
+- A refused or failed creation after the per-user check still counts
+  against the budget (Step 2.3 trade-off).
+- The `e2e_db` lifecycle tests need the explicit opt-in locally; an ordinary
+  `pytest` run does not exercise the real drop and recreate.
+- `ruff check .` on the whole `packly/` folder (outside CI's scope) reports
+  18 findings and 4 unformatted files in `migrations/env.py` and two applied
+  migrations; these predate Phase 2 and were not touched (applied migrations
+  are never edited).
+- Staff get 404 on the tenant organization routes (permission matrix, Q6);
+  no staff read access to organizations exists in Step 2.4.
+
+**Acceptance:** met locally for backend, frontend, all three browsers and the
+approved e2e database lifecycle. Open: no GitHub Actions run; the
+destructive migration round trip not run (not applicable to this step); the
+earlier WebKit crash unexplained.

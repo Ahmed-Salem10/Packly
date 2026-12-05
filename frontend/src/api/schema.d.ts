@@ -256,6 +256,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Organizations
+         * @description The caller's buyer and factory organizations with their role, oldest
+         *     membership first. ``next_cursor`` is set when more remain.
+         */
+        get: operations["list_my_organizations_v1_organizations_get"];
+        put?: never;
+        /**
+         * Create Organization
+         * @description Create a buyer or factory organization; the caller becomes its owner.
+         */
+        post: operations["create_organization_v1_organizations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Organization
+         * @description Any member (viewer and above). Includes the caller's role.
+         */
+        get: operations["get_organization_v1_organizations__org_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Organization
+         * @description Owners only: name and/or address. Type and verification cannot change.
+         */
+        patch: operations["update_organization_v1_organizations__org_id__patch"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -525,10 +574,75 @@ export interface components {
          * @enum {string}
          */
         OrgType: "buyer" | "factory" | "staff";
+        /**
+         * OrganizationCreate
+         * @description ``POST /v1/organizations``. Unknown fields (``verified``, ...) are 422.
+         */
+        OrganizationCreate: {
+            /** Address */
+            address?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "buyer" | "factory";
+        };
+        /**
+         * OrganizationDetail
+         * @description An organization as seen by one of its members.
+         */
+        OrganizationDetail: {
+            /** Member Count */
+            member_count: number;
+            organization: components["schemas"]["OrganizationRead"];
+            role: components["schemas"]["MembershipType"];
+        };
+        /** OrganizationRead */
+        OrganizationRead: {
+            /** Address */
+            address: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            type: components["schemas"]["OrgType"];
+            /** Verified */
+            verified: boolean;
+        };
+        /**
+         * OrganizationUpdate
+         * @description ``PATCH /v1/organizations/{org_id}``: name and/or address only.
+         *
+         *     ``type`` and ``verified`` cannot change here (422 as unknown fields).
+         *     ``address: null`` clears the address; ``name`` cannot be null.
+         */
+        OrganizationUpdate: {
+            /** Address */
+            address?: string | null;
+            /** Name */
+            name?: string | null;
+        };
         /** Page[FactoryResponse] */
         Page_FactoryResponse_: {
             /** Items */
             items: components["schemas"]["FactoryResponse"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /** Page[UserOrganizationRead] */
+        Page_UserOrganizationRead_: {
+            /** Items */
+            items: components["schemas"]["UserOrganizationRead"][];
             /** Next Cursor */
             next_cursor?: string | null;
         };
@@ -548,6 +662,14 @@ export interface components {
             name: string;
             /** Phone */
             phone?: string | null;
+        };
+        /**
+         * UserOrganizationRead
+         * @description An organization together with the caller's role in it (my organizations).
+         */
+        UserOrganizationRead: {
+            organization: components["schemas"]["OrganizationRead"];
+            role: components["schemas"]["MembershipType"];
         };
         /** ValidationError */
         ValidationError: {
@@ -1053,6 +1175,163 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeResponse"];
+                };
+            };
+        };
+    };
+    list_my_organizations_v1_organizations_get: {
+        parameters: {
+            query?: {
+                after?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_UserOrganizationRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_organization_v1_organizations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationDetail"];
+                };
+            };
+            /** @description validation_error (also for unknown fields and type staff) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited, with Retry-After (O4: 5/hour, 20/day) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_organization_v1_organizations__org_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationDetail"];
+                };
+            };
+            /** @description not_found: not a member, or no such organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_organization_v1_organizations__org_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationDetail"];
+                };
+            };
+            /** @description forbidden: your role does not allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found: not a member, or no such organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

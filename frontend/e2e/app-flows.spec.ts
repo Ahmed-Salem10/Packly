@@ -1,14 +1,15 @@
 /** Step 2.2 screens against the real API: sign-in, registration, states, accessibility. */
-import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-import { freshEmail, home, openUserMenu, readCode, signInWithCode, signUp, waitForCooldown } from "./helpers";
-
-async function expectAccessible(page: Page, label: string) {
-  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
-  const serious = result.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-  expect(serious.map((v) => `${v.id}: ${v.help}`), label).toEqual([]);
-}
+import {
+  expectAccessible,
+  freshEmail,
+  home,
+  openUserMenu,
+  readCode,
+  signInWithCode,
+  signUp,
+  waitForCooldown,
+} from "./helpers";
 
 test("a protected page sends a signed-out visitor to sign-in and back", async ({ page }) => {
   await page.goto("/somewhere/deep?x=1");
@@ -55,9 +56,13 @@ test("sign out, then sign in again with an emailed code (Arabic digits accepted)
   await openUserMenu(page);
   await page.getByRole("menuitem", { name: "تسجيل الخروج" }).click();
   await expect(page).toHaveURL(/\/login$/);
-  // E9: after logout, Back shows no account data.
+  // E9: after logout, Back shows no account data. Logout replaced the
+  // /no-such-page entry, so Back returns to the document where sign-up landed:
+  // /welcome for a user without an organization (Step 2.4). That document
+  // loads afresh, signed out and without this tab's in-memory logout flag, so
+  // the guard keeps the address it was asked for, like any protected page.
   await page.goBack();
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page).toHaveURL(/\/login\?next=%2Fwelcome$/);
   await expect(home(page)).toHaveCount(0);
   await expect(page.getByText(email)).toHaveCount(0);
   await page.goto("/login");
@@ -87,8 +92,10 @@ test("sign out of every device ends sessions in other browsers too", async ({ pa
   await openUserMenu(page);
   await page.getByRole("menuitem", { name: "الخروج من كل الأجهزة" }).click();
   await expect(page).toHaveURL(/\/login$/);
+  // The other browser did not sign out itself: after its next sign-in it goes
+  // back to where it was (/welcome, as it has no organization yet).
   await otherPage.reload();
-  await expect(otherPage).toHaveURL(/\/login$/);
+  await expect(otherPage).toHaveURL(/\/login\?next=%2Fwelcome$/);
   await other.close();
 });
 
@@ -118,6 +125,6 @@ test("mobile: the navigation opens as a drawer", async ({ page }) => {
   await signUp(page);
   await expect(page.getByRole("navigation", { name: "التنقل الرئيسي" })).toBeHidden();
   await page.getByRole("button", { name: "فتح القائمة" }).click();
-  await expect(page.getByRole("dialog", { name: "القائمة" }).getByRole("link", { name: "الرئيسية" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "القائمة" }).getByRole("link", { name: "البداية" })).toBeVisible();
   await expectAccessible(page, "mobile drawer");
 });

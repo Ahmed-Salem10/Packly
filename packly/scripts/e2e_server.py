@@ -7,13 +7,32 @@ Targets are derived from the TEST targets validated by the test-safety guard
 * the Redis logical database number, to ``E2E_REDIS_DB`` on the same (test)
   Redis server.
 
+``prepare`` gives every run a clean database (approved 2026-12-05, replacing
+the downgrade-based reset of design 14.7, which the append-only audit trail
+and the Phase 1 migration refuse once data exists): it drops and recreates
+exactly ``packly_e2e`` and upgrades it to head. Guards, each failing closed:
+
+* the test guard validates the TEST targets (local host, explicit port, name
+  ending in ``_test``, not the development server);
+* the target name must be exactly ``packly_e2e`` (a constant, never input or a
+  pattern), and is never the validated test database;
+* the DROP and CREATE are issued over a connection to the validated test
+  database (the maintenance connection), never to the target itself; that
+  database is only connected to, never changed;
+* if any other session is connected to ``packly_e2e`` the run is refused: no
+  session is terminated and ``WITH (FORCE)`` is never used (PostgreSQL's own
+  DROP also refuses while a session is connected).
+
+The Redis database ``E2E_REDIS_DB`` is not cleared: it holds only expiring
+limit counters keyed by per-email hashes and user ids, and every run uses
+fresh addresses and, after the recreate, fresh user ids.
+
 No other database is created, modified or dropped. Nothing here prints a URL,
 a password or a setting value: only ``host:port/db`` descriptions.
 
 Usage (from ``packly/``)::
 
-    uv run python scripts/e2e_server.py prepare    # create packly_e2e if missing; upgrade head
-    uv run python scripts/e2e_server.py reset      # downgrade base, upgrade head (packly_e2e only)
+    uv run python scripts/e2e_server.py prepare    # drop and recreate packly_e2e; upgrade head
     uv run python scripts/e2e_server.py serve --port 8100 --origin https://localhost:5443 \\
         --outbox DIR --log-file FILE [--access-ttl SECONDS]
 
@@ -42,6 +61,10 @@ def _fail(message: str) -> "SystemExit":
     return SystemExit(3)
 
 
+class E2ERefused(Exception):
+    """A lifecycle guard refused; ``main`` exits with status 3, nothing changed."""
+
+
 def _targets() -> tuple[str, str, str]:
     """Run the test guard; return (e2e database URL, e2e Redis URL, description)."""
     if any(n == "packly" or n.startswith("packly.") for n in sys.modules):
@@ -55,9 +78,10 @@ def _targets() -> tuple[str, str, str]:
     from sqlalchemy.engine import make_url
 
     test_db = make_url(tests.GUARD.database_url)
-    if not (test_db.database or "").endswith("_test"):
-        raise _fail("the validated test database name does not end with _test.")
-    e2e_db = test_db.set(database=E2E_DATABASE)
+    try:
+        e2e_db = make_url(e2e_database_url(tests.GUARD.database_url))
+    except E2ERefused as exc:
+        raise _fail(str(exc)) from None
 
     redis = urlsplit(tests.GUARD.redis_url)
     current = (redis.path or "/0").lstrip("/") or "0"
@@ -82,22 +106,76 @@ def _point_settings_at(db_url: str, redis_url: str, extra: dict[str, str]) -> No
         raise _fail("Redis target differs from the end-to-end one; refusing.")
 
 
-async def _create_database_if_missing(test_db_url: str) -> bool:
+def e2e_database_url(validated_test_db_url: str) -> str:
+    """The end-to-end URL: the validated test URL with only the name changed.
+
+    Pure (no I/O). Refuses unless the source is a ``*_test`` database and the
+    result is exactly ``packly_e2e``, a different database from the source.
+    """
+    from sqlalchemy.engine import make_url
+
+    source = make_url(validated_test_db_url)
+    if not (source.database or "").endswith("_test"):
+        raise E2ERefused("the validated test database name does not end with _test.")
+    target = source.set(database=E2E_DATABASE)
+    if target.database != "packly_e2e" or target.database == source.database:
+        raise E2ERefused(
+            "the end-to-end database must be exactly packly_e2e; refusing."
+        )
+    return target.render_as_string(hide_password=False)
+
+
+async def recreate_e2e_database(maintenance_url: str, target: str) -> None:
+    """Drop and recreate exactly ``packly_e2e`` over the maintenance connection.
+
+    ``maintenance_url`` is the validated test database: connected to, never
+    changed. Refuses (``E2ERefused``, nothing dropped) if ``target`` is not
+    exactly ``packly_e2e``, if the maintenance database is not a ``*_test``
+    database or is the target, or if any other session is connected to the
+    target. Never terminates a session; never uses ``WITH (FORCE)``.
+    """
     import sqlalchemy as sa
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import DBAPIError
     from sqlalchemy.ext.asyncio import create_async_engine
 
-    engine = create_async_engine(test_db_url, isolation_level="AUTOCOMMIT")
+    if target != E2E_DATABASE or target != "packly_e2e":
+        raise E2ERefused(
+            "the end-to-end database must be exactly packly_e2e; refusing."
+        )
+    maintenance = make_url(maintenance_url).database or ""
+    if maintenance == target or not maintenance.endswith("_test"):
+        raise E2ERefused(
+            "the maintenance connection must be the validated test database."
+        )
+
+    engine = create_async_engine(maintenance_url, isolation_level="AUTOCOMMIT")
     try:
         async with engine.connect() as conn:
-            exists = await conn.scalar(
-                sa.text("SELECT 1 FROM pg_database WHERE datname = :n"),
-                {"n": E2E_DATABASE},
+            others = await conn.scalar(
+                sa.text(
+                    "SELECT count(*) FROM pg_stat_activity"
+                    " WHERE datname = :n AND pid <> pg_backend_pid()"
+                ),
+                {"n": target},
             )
-            if exists:
-                return False
-            # Fixed identifier; never built from input.
-            await conn.execute(sa.text(f'CREATE DATABASE "{E2E_DATABASE}"'))
-            return True
+            if others:
+                raise E2ERefused(
+                    f"{others} other session(s) connected to {target}; refusing "
+                    "(stop the end-to-end server or client and retry)."
+                )
+            # Fixed identifier (checked above); never built from input.
+            try:
+                await conn.execute(sa.text('DROP DATABASE IF EXISTS "packly_e2e"'))
+            except DBAPIError as exc:
+                # 55006 object_in_use: a session connected between the check
+                # and the DROP. PostgreSQL refused; nothing was dropped.
+                if getattr(exc.orig, "sqlstate", None) != "55006":
+                    raise
+                raise E2ERefused(
+                    f"{target} is in use by another session; refusing."
+                ) from None
+            await conn.execute(sa.text('CREATE DATABASE "packly_e2e"'))
     finally:
         await engine.dispose()
 
@@ -116,7 +194,6 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="e2e_server")
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("prepare")
-    sub.add_parser("reset")
     serve = sub.add_parser("serve")
     serve.add_argument("--port", type=int, default=8100)
     serve.add_argument("--origin", required=True)
@@ -131,14 +208,13 @@ def main(argv: list[str]) -> int:
     if args.cmd == "prepare":
         import tests
 
-        created = asyncio.run(_create_database_if_missing(tests.GUARD.database_url))
-        sys.stderr.write(f"e2e_server: database {'created' if created else 'exists'}\n")
+        try:
+            asyncio.run(recreate_e2e_database(tests.GUARD.database_url, E2E_DATABASE))
+        except E2ERefused as exc:
+            raise _fail(str(exc)) from None
+        sys.stderr.write(f"e2e_server: {E2E_DATABASE} dropped and recreated\n")
         _point_settings_at(db_url, redis_url, {})
         _alembic(db_url, ("upgrade", "head"))
-        return 0
-    if args.cmd == "reset":
-        _point_settings_at(db_url, redis_url, {})
-        _alembic(db_url, ("downgrade", "base"), ("upgrade", "head"))
         return 0
 
     if not args.origin.startswith("https://"):

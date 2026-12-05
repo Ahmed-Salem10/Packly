@@ -14,6 +14,8 @@ const BY_CODE: Record<string, string | undefined> = {
   csrf_rejected: "تعذر إتمام الطلب من هذه الصفحة. أعد تحميل الصفحة ثم حاول مرة أخرى.",
   conflict: "هذا البريد الإلكتروني أو رقم الهاتف مسجل بالفعل. سجّل الدخول بدلاً من إنشاء حساب.",
   validation_error: "راجع البيانات المدخلة.",
+  not_found: "هذه المنشأة غير موجودة، أو لم تعد عضواً فيها.",
+  forbidden: "صلاحيتك في هذه المنشأة لا تسمح بهذا الإجراء.",
   internal_error: UNEXPECTED,
 };
 
@@ -39,6 +41,18 @@ export function messageFor(error: unknown): string {
 
 export function formatSeconds(seconds: number): string {
   if (seconds < 60) return seconds === 1 ? "ثانية واحدة" : `${seconds} ثانية`;
-  const minutes = Math.ceil(seconds / 60);
-  return minutes === 1 ? "دقيقة واحدة" : `${minutes} دقيقة`;
+  if (seconds <= 3600) {
+    const minutes = Math.ceil(seconds / 60);
+    return minutes === 1 ? "دقيقة واحدة" : `${minutes} دقيقة`;
+  }
+  const hours = Math.ceil(seconds / 3600);
+  if (hours === 2) return "ساعتين";
+  return hours <= 10 ? `${hours} ساعات` : `${hours} ساعة`;
+}
+
+/** 429 on organization creation: the per-user limit (5 per hour, 20 per day). */
+export function organizationLimitMessage(error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.code !== "rate_limited") return null;
+  const wait = error.retryAfter ? ` حاول مرة أخرى بعد ${formatSeconds(error.retryAfter)}.` : "";
+  return `وصلت إلى الحد المسموح لإنشاء المنشآت (5 في الساعة و20 في اليوم).${wait}`;
 }

@@ -21,8 +21,7 @@ Created in Phase 2 Step 2.0, on unchanged production code (base `77af054`).
 |---|---|---|---|
 | `test_char_catalog.py::test_characterization_any_staff_role_can_write_catalog[viewer]` | Staff viewer can write the catalog | 2.7 | 403 on every write; database unchanged (`owner`/`member` cases stay allowed) |
 | `test_char_identity.py::test_characterization_any_role_in_the_staff_org_is_staff` | Any role in the staff org = staff | 2.7 | Graded staff roles |
-| `test_char_identity.py::test_characterization_address_is_required` | Address mandatory in the request schema (column optional since 2.3) | 2.4 | Optional (Q12) |
-| `test_char_identity.py::test_characterization_identity_schemas_ignore_unknown_fields` | Unknown fields silently dropped | 2.4, 2.5, 2.6 | 422 for unknown fields |
+| `test_char_identity.py::test_characterization_member_schemas_ignore_unknown_fields` | Unknown fields silently dropped by `MemberRoleUpdate` and `MemberAdd` | 2.5, 2.6 | 422 for unknown fields |
 | `test_char_identity.py::test_characterization_owner_can_add_a_member_directly_as_owner` | Direct add, any role, no consent | 2.6 | Invitations, member/viewer only |
 
 ## Done in Step 2.1 (same diff as the production change)
@@ -58,6 +57,15 @@ Created in Phase 2 Step 2.0, on unchanged production code (base `77af054`).
 | `test_char_catalog.py::staff_user`, `test_char_identity.py::_staff_member` | Reuse the single staff organization (created on first use) |
 | `tests/identity/test_service.py::test_create_organization_duplicate_name` | Inverted: `test_create_organization_allows_duplicate_names`; `OrganizationAlreadyExistsError` and the name pre-check removed |
 | `tests/identity/test_repository.py::test_organization_create_and_get` | Lookup by name removed with `get_organization_by_name` (ambiguous once names repeat) |
+
+## Done in Step 2.4 (same diff as the production change)
+
+| Former test | Outcome |
+|---|---|
+| `test_characterization_address_is_required` | Inverted: `test_address_is_optional` (schema; API in `tests/test_organizations.py`) |
+| `test_characterization_identity_schemas_ignore_unknown_fields` | Split: the organization part inverted as `test_organization_schemas_reject_unknown_fields` (422; also `OrganizationUpdate`) plus `test_organization_create_refuses_other_types`; the member part kept as `test_characterization_member_schemas_ignore_unknown_fields` (2.5, 2.6) |
+| `tests/identity/test_service.py::test_create_organization_rejects_staff` | The schema now refuses `staff` (422); the test builds the request with `model_construct` to prove the service refuses it again |
+| `test_char_routes.py::ROUTES` | Four organization routes added (classes `authenticated`, `org_viewer`, `org_owner`) |
 
 ## Existing tests outside this folder that later steps must update
 

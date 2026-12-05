@@ -45,6 +45,7 @@ from packly.modules.identity.schemas import (
     MemberAdd,
     MemberRoleUpdate,
     OrganizationCreate,
+    OrganizationUpdate,
 )
 from packly.modules.identity.service import (
     IdentityService,
@@ -71,7 +72,7 @@ def _claims(token: str) -> dict:
 def _org_data(name: str | None = None, org_type: OrgType = OrgType.buyer):
     return OrganizationCreate(
         name=name or f"Char Org {uuid.uuid4().hex[:8]}",
-        org_type=org_type,
+        type=org_type,
         address="Cairo",
     )
 
@@ -332,33 +333,46 @@ async def test_organization_names_are_not_unique(db_session, make_user):
     assert len({first.id, second.id, upper.id, direct.id}) == 4
 
 
-def test_characterization_address_is_required():
-    """CURRENT: address is mandatory in the request schema. The column became
-    optional in Step 2.3 (tests/test_org_migration.py); Step 2.4 makes the
-    schema optional too (Q12)."""
-    with pytest.raises(ValidationError):
-        OrganizationCreate(name="No Address", org_type=OrgType.buyer)  # type: ignore[call-arg]
+def test_address_is_optional():
+    """Lasting since Step 2.4 (Q12; inverts
+    ``test_characterization_address_is_required``): no address is accepted
+    and stored as NULL (column optional since Step 2.3)."""
+    org = OrganizationCreate(name="No Address", type=OrgType.buyer)
+    assert org.address is None
 
 
-def test_characterization_identity_schemas_ignore_unknown_fields():
-    """CURRENT: identity request schemas silently drop unknown fields
-    (no ``extra="forbid"``), e.g. a client-sent ``verified``.
-
-    Steps 2.4 (OrganizationCreate), 2.5 (MemberRoleUpdate) and 2.6 (MemberAdd
+def test_characterization_member_schemas_ignore_unknown_fields():
+    """CURRENT: the member request schemas silently drop unknown fields
+    (no ``extra="forbid"``). Steps 2.5 (MemberRoleUpdate) and 2.6 (MemberAdd
     replaced by invitations) reject unknown fields with 422.
+
+    (The organization schemas reject them since Step 2.4: see
+    ``test_organization_schemas_reject_unknown_fields``.)
     """
-    org = OrganizationCreate(
-        name="Extra",
-        org_type=OrgType.factory,
-        address="x",
-        verified=True,  # type: ignore[call-arg]
-    )
     member = MemberAdd(email="a@example.com", organization_id=str(uuid.uuid4()))  # type: ignore[call-arg]
     role = MemberRoleUpdate(role=MembershipType.member, user_id=str(uuid.uuid4()))  # type: ignore[call-arg]
 
-    assert "verified" not in org.model_dump()
     assert "organization_id" not in member.model_dump()
     assert "user_id" not in role.model_dump()
+
+
+@pytest.mark.parametrize(
+    "extra", [{"verified": True}, {"id": str(uuid.uuid4())}, {"org_type": "buyer"}]
+)
+def test_organization_schemas_reject_unknown_fields(extra):
+    """Lasting since Step 2.4 (inverts the OrganizationCreate part of
+    ``test_characterization_identity_schemas_ignore_unknown_fields``)."""
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        OrganizationCreate(name="Extra", type=OrgType.factory, **extra)
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        OrganizationUpdate(name="Extra", **extra)
+
+
+@pytest.mark.parametrize("org_type", ["staff", "unknown"])
+def test_organization_create_refuses_other_types(org_type):
+    """Only buyer and factory can be created through the API (plan 1.8)."""
+    with pytest.raises(ValidationError):
+        OrganizationCreate(name="x", type=org_type)  # type: ignore[arg-type]
 
 
 async def test_database_rejects_unknown_type_and_role_text(db_session, make_user):

@@ -91,3 +91,32 @@ export const RefreshIcon = (p: IconProps) => (
     <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4" />
   </Icon>
 );
+export const FactoryIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3.5 20V10l5 3V10l5 3V6.5A1.5 1.5 0 0 1 15 5h3.5A1.5 1.5 0 0 1 20 6.5V20zM3 20h18" />
+    <path d="M7.5 16.5h2M12.5 16.5h2" />
+  </Icon>
+);
+export const SettingsIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+    <circle cx="15" cy="7" r="2" />
+    <circle cx="9" cy="17" r="2" />
+  </Icon>
+);
+export const PlusIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 5v14M5 12h14" />
+  </Icon>
+);
+export const ChevronDownIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="m6 9 6 6 6-6" />
+  </Icon>
+);
+export const BadgeCheckIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 3 14.4 5l3.1-.2.6 3 2.4 2.1-1.4 2.8.6 3-2.9 1.1L15.4 20 12 18.7 8.6 20l-1.4-3.2-2.9-1.1.6-3-1.4-2.8L5.9 7.8l.6-3L9.6 5z" />
+    <path d="m9 12 2 2 4-4" />
+  </Icon>
+);

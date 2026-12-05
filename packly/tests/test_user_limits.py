@@ -11,7 +11,7 @@ import pytest
 from packly.core import user_limits as ul
 from packly.core.redis import redis_client
 
-ACTION = "org_create"
+ACTION = ul.ORGANIZATION_CREATE_ACTION
 WINDOWS = ul.ORGANIZATION_CREATE
 
 

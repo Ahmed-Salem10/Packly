@@ -33,9 +33,12 @@ npm run e2e
 ```
 
 `e2e/prepare.mjs` creates a self-signed certificate in `e2e/.run/` (ignored)
-and resets the `packly_e2e` database (migrate down and up) through
+and drops and recreates exactly the `packly_e2e` database, then upgrades it
+to the current migration head, so every run starts empty. This goes through
 `packly/scripts/e2e_server.py`, which derives its targets from the validated
-TEST settings and never touches another database. Playwright then starts the
+TEST settings and never touches another database. It refuses, changing
+nothing, while any other session is connected to `packly_e2e` (for example a
+backend left running from an earlier run). Playwright then starts the
 backend (`APP_ENV=test`, outbox email sender), Vite over HTTPS on
 `https://localhost:5443`, and two stand-in "other site" pages on
 `https://localhost:5444` (same site) and `https://127.0.0.1:5445` (cross site).

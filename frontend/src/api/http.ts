@@ -9,6 +9,12 @@ import type { components } from "./schema";
 export type Schemas = components["schemas"];
 export type Me = Schemas["MeResponse"];
 export type AccessToken = Schemas["AccessTokenResponse"];
+export type Organization = Schemas["OrganizationRead"];
+export type OrganizationDetail = Schemas["OrganizationDetail"];
+export type OrganizationCreate = Schemas["OrganizationCreate"];
+export type OrganizationUpdate = Schemas["OrganizationUpdate"];
+export type Role = Schemas["MembershipType"];
+export type OrgType = Schemas["OrgType"];
 
 interface ErrorBody {
   code?: unknown;
@@ -122,4 +128,17 @@ export const api = {
   },
 
   me: () => authRequest<Me>("GET", "/v1/me"),
+
+  organizations: {
+    create: (input: OrganizationCreate) =>
+      authRequest<OrganizationDetail>("POST", "/v1/organizations", input),
+    get: (orgId: string) =>
+      authRequest<OrganizationDetail>("GET", `/v1/organizations/${encodeURIComponent(orgId)}`),
+    update: (orgId: string, input: OrganizationUpdate) =>
+      authRequest<OrganizationDetail>(
+        "PATCH",
+        `/v1/organizations/${encodeURIComponent(orgId)}`,
+        input,
+      ),
+  },
 };

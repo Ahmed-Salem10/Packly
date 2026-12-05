@@ -28,6 +28,7 @@ class LimitDecision:
     retry_after: int = 0
 
 
+ORGANIZATION_CREATE_ACTION = "org_create"
 ORGANIZATION_CREATE = (
     Window("hour", 5, 3600),
     Window("day", 20, 86400),

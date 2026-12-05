@@ -157,3 +157,68 @@ export function Card({ className, children }: { className?: string; children: Re
     </section>
   );
 }
+
+/** Button look for links (navigation must stay a real link). */
+export function buttonClass(variant: Variant = "primary", block = false): string {
+  return cx(
+    "inline-flex h-11 items-center justify-center gap-2 rounded-control px-4 text-label font-semibold",
+    "transition-colors duration-[var(--duration-state)] ease-out",
+    VARIANTS[variant],
+    block && "w-full",
+  );
+}
+
+export function Badge({
+  tone = "neutral",
+  children,
+}: {
+  tone?: "neutral" | "primary" | "success" | "warning";
+  children: ReactNode;
+}) {
+  const styles = {
+    neutral: "bg-surface-low text-on-surface-variant",
+    primary: "bg-primary-container text-on-primary-container",
+    success: "bg-success-container text-on-success-container",
+    warning: "bg-warning-container text-on-warning-container",
+  }[tone];
+  return (
+    <span className={cx("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-label-sm font-semibold", styles)}>
+      {children}
+    </span>
+  );
+}
+
+/** Placeholder block while data loads; the container sets aria-busy. */
+export function Skeleton({ className }: { className?: string }) {
+  return <span aria-hidden="true" className={cx("block animate-pulse rounded-control bg-surface-low", className)} />;
+}
+
+/** A radio input rendered as a selectable card (keyboard: arrow keys, Space). */
+export const RadioCard = forwardRef<
+  HTMLInputElement,
+  InputHTMLAttributes<HTMLInputElement> & { title: string; description: string; icon?: ReactNode }
+>(function RadioCard({ title, description, icon, className, ...rest }, ref) {
+  return (
+    <label
+      className={cx(
+        "relative flex cursor-pointer items-start gap-3 rounded-card border border-outline bg-surface-lowest p-4",
+        "transition-colors duration-[var(--duration-state)] hover:border-outline-strong",
+        "has-[:checked]:border-primary has-[:checked]:bg-primary-container/40",
+        "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary",
+        className,
+      )}
+    >
+      {/* Transparent, covering the card: the pointer and the keyboard reach the real input. */}
+      <input ref={ref} type="radio" {...rest} className="peer absolute inset-0 size-full cursor-pointer appearance-none rounded-card opacity-0" />
+      {icon && (
+        <span className="grid size-10 shrink-0 place-items-center rounded-control bg-surface-low text-on-surface-variant peer-checked:bg-primary peer-checked:text-on-primary">
+          {icon}
+        </span>
+      )}
+      <span className="flex flex-col gap-0.5">
+        <span className="text-label font-semibold text-on-surface">{title}</span>
+        <span className="text-body-sm text-on-surface-variant">{description}</span>
+      </span>
+    </label>
+  );
+});

@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -104,3 +105,28 @@ export async function refreshOutside(api: APIRequestContext, cookieValue: string
 export async function openUserMenu(page: Page) {
   await page.getByRole("button", { name: "قائمة الحساب" }).click();
 }
+
+/** Fails on serious or critical axe violations (WCAG 2.0/2.1 A and AA rules). */
+export async function expectAccessible(page: Page, label: string): Promise<void> {
+  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const serious = result.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  expect(serious.map((v) => `${v.id}: ${v.help}`), label).toEqual([]);
+}
+
+/** Create an organization through the UI; returns its id (from the URL). */
+export async function createOrganization(
+  page: Page,
+  input: { type: "buyer" | "factory"; name: string; address?: string },
+): Promise<string> {
+  await page.goto("/organizations/new");
+  await page.getByRole("radio", { name: input.type === "buyer" ? /^مشتري/ : /^مصنع/ }).check();
+  await page.getByLabel("اسم المنشأة").fill(input.name);
+  if (input.address !== undefined) await page.getByLabel("العنوان (اختياري)").fill(input.address);
+  await page.getByRole("button", { name: "إنشاء المنشأة" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: input.name })).toBeVisible();
+  const match = /\/o\/([0-9a-f-]{36})$/.exec(new URL(page.url()).pathname);
+  if (!match?.[1]) throw new Error(`unexpected URL ${page.url()}`);
+  return match[1];
+}
+
+export const orgSwitcher = (page: Page) => page.getByRole("button", { name: /تبديل المنشأة|اختيار منشأة/ });

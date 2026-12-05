@@ -1,20 +1,41 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { NavLink, Outlet, useLocation, useMatch, useNavigate } from "react-router";
 import { useAuth } from "../auth/AuthProvider";
 import type { Me } from "../api/http";
-import { BoxIcon, CloseIcon, LogoutIcon, MenuIcon } from "../components/icons";
+import {
+  BoxIcon,
+  BuildingIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  CloseIcon,
+  FactoryIcon,
+  LogoutIcon,
+  MenuIcon,
+  PlusIcon,
+} from "../components/icons";
 import { Notice, cx } from "../components/ui";
-import { NAV_ITEMS } from "./nav";
+import { ROLE_LABEL, TYPE_LABEL } from "../features/organizations/labels";
+import { navFor } from "./nav";
 import { SessionExpiredDialog } from "./SessionExpiredDialog";
+
+type Membership = Me["memberships"][number];
+
+/** The organization in the URL, if `/v1/me` lists it (the server still checks). */
+function useActiveMembership(me: Me): Membership | null {
+  const match = useMatch("/o/:orgId/*");
+  const orgId = match?.params.orgId;
+  return me.memberships.find((m) => m.organization.id === orgId) ?? null;
+}
 
 export function AppShell({ me }: { me: Me }) {
   const [drawer, setDrawer] = useState(false);
+  const active = useActiveMembership(me);
   return (
     <div className="flex min-h-dvh">
       <aside className="sticky top-0 hidden h-dvh w-sidebar shrink-0 flex-col border-s border-outline-variant bg-surface-lowest lg:flex">
-        <SidebarContent />
+        <SidebarContent active={active} />
       </aside>
       <Dialog.Root open={drawer} onOpenChange={setDrawer}>
         <Dialog.Portal>
@@ -25,7 +46,7 @@ export function AppShell({ me }: { me: Me }) {
             <Dialog.Close className="absolute end-3 top-4 grid size-9 place-items-center rounded-control text-on-surface-variant hover:bg-surface-low" aria-label="إغلاق القائمة">
               <CloseIcon size={20} />
             </Dialog.Close>
-            <SidebarContent onNavigate={() => { setDrawer(false); }} />
+            <SidebarContent active={active} onNavigate={() => { setDrawer(false); }} />
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
@@ -39,6 +60,7 @@ export function AppShell({ me }: { me: Me }) {
           >
             <MenuIcon />
           </button>
+          <OrgSwitcher me={me} active={active} />
           <div className="flex-1" />
           <UserMenu me={me} />
         </header>
@@ -51,7 +73,7 @@ export function AppShell({ me }: { me: Me }) {
   );
 }
 
-function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+function SidebarContent({ active, onNavigate }: { active: Membership | null; onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col gap-6 p-4">
       <div className="flex items-center gap-3 px-2 pt-1">
@@ -60,8 +82,16 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         </span>
         <span className="text-title font-bold">Packly</span>
       </div>
+      {active && (
+        <div className="flex flex-col gap-0.5 rounded-control bg-surface-low px-3 py-2.5">
+          <span className="truncate text-label font-semibold">{active.organization.name}</span>
+          <span className="text-body-sm text-on-surface-variant">
+            {TYPE_LABEL[active.organization.type]} · {ROLE_LABEL[active.role]}
+          </span>
+        </div>
+      )}
       <nav aria-label="التنقل الرئيسي" className="flex flex-col gap-1">
-        {NAV_ITEMS.map(({ to, label, Icon, end }) => (
+        {navFor(active?.organization.id ?? null).map(({ to, label, Icon, end }) => (
           <NavLink
             key={to}
             to={to}
@@ -82,6 +112,70 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         ))}
       </nav>
     </div>
+  );
+}
+
+/** Switching is navigation only: no new code and no new token (plan 1.2). */
+function OrgSwitcher({ me, active }: { me: Me; active: Membership | null }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  if (me.memberships.length === 0) return null;
+  return (
+    // Non-modal: the page is not aria-hidden while its links stay focusable.
+    <Menu.Root key={location.pathname} modal={false}>
+      <Menu.Trigger
+        aria-label={active ? `المنشأة الحالية: ${active.organization.name}. تبديل المنشأة` : "اختيار منشأة"}
+        className="flex min-w-0 max-w-[min(18rem,55vw)] items-center gap-2 rounded-control border border-outline-variant px-3 py-2 text-start hover:bg-surface-low"
+      >
+        <BuildingIcon size={18} className="shrink-0 text-on-surface-variant" />
+        <span className="truncate text-label font-semibold">{active ? active.organization.name : "اختر منشأة"}</span>
+        <ChevronDownIcon size={16} className="shrink-0 text-on-surface-variant" />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content
+          align="start"
+          sideOffset={6}
+          className="z-50 max-h-[min(24rem,70vh)] min-w-64 max-w-[90vw] overflow-y-auto rounded-control border border-outline-variant bg-surface-lowest p-1.5 shadow-[var(--shadow-raised)]"
+        >
+          <Menu.Label className="px-2.5 pb-1.5 pt-1 text-label-sm font-semibold text-on-surface-variant">منشآتك</Menu.Label>
+          {me.memberships.map((m) => {
+            const current = m.organization.id === active?.organization.id;
+            return (
+              <Menu.Item
+                key={m.organization.id}
+                textValue={m.organization.name}
+                onSelect={() => void navigate(`/o/${m.organization.id}`)}
+                className="flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-2 outline-none data-[highlighted]:bg-surface-low"
+              >
+                <span className="text-on-surface-variant">
+                  {m.organization.type === "factory" ? <FactoryIcon size={18} /> : <BuildingIcon size={18} />}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-label font-semibold">{m.organization.name}</span>
+                  <span className="text-body-sm text-on-surface-variant">
+                    {TYPE_LABEL[m.organization.type]} · {ROLE_LABEL[m.role]}
+                  </span>
+                </span>
+                {current && (
+                  <>
+                    <CheckIcon size={18} className="text-primary" />
+                    <span className="sr-only">(المنشأة الحالية)</span>
+                  </>
+                )}
+              </Menu.Item>
+            );
+          })}
+          <Menu.Separator className="my-1 h-px bg-outline-variant" />
+          <Menu.Item
+            onSelect={() => void navigate("/organizations/new")}
+            className="flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-2 text-label font-semibold text-primary outline-none data-[highlighted]:bg-surface-low"
+          >
+            <PlusIcon size={18} />
+            منشأة جديدة
+          </Menu.Item>
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 

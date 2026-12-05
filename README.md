@@ -206,7 +206,17 @@ Redis service containers. It has run successfully on GitHub Actions for
 Phase 0B (runs `47428348411` and `47428916511`) and for Phase 1 (PR run
 `47439490504` and post-merge `main` run `47439808027`).
 
+**Phase 2 is not verified on GitHub Actions.** The Phase 2 commits, including
+the new `frontend` and `e2e` jobs, have not been pushed, so CI has not run
+them; everything recorded for Phase 2 was run locally.
+
 ## Current limitations
+
+- **Not production-ready.** Phase 2 is in progress; see `PROGRESS.md`.
+- **Phase 2 CI not verified on GitHub** (see CI above).
+- **Frontend bundle above Vite's 500 kB warning:** 587.6 kB (185.3 kB gzip)
+  at Step 2.2, 606.6 kB (189.3 kB gzip) at Step 2.4. No route-level code
+  splitting yet (planned for review in Step 2.8).
 
 - **Email OTP is not verified against real Resend.** The Resend client is
   tested only with a mocked transport. Production needs `EMAIL_PROVIDER=resend`,

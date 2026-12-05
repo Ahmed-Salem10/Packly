@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import ClassVar
 
-from sqlalchemy import delete, func, insert, select, text, update
+from sqlalchemy import and_, delete, func, insert, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from packly.modules.identity.models import (
@@ -100,7 +100,7 @@ class OrganizationRepository:
         self,
         name: str,
         org_type: OrgType,
-        address: str,
+        address: str | None,
     ) -> Organizations:
         new_org = Organizations(
             name=name,
@@ -145,6 +145,40 @@ class OrganizationRepository:
         return [
             (organization, MembershipType(role)) for organization, role in result.all()
         ]
+
+    async def list_member_organizations(
+        self,
+        user_id: uuid.UUID,
+        *,
+        after: tuple[datetime, uuid.UUID] | None,
+        limit: int,
+    ) -> list[tuple[Organizations, Memberships]]:
+        """Buyer and factory organizations the user belongs to (exception in
+        plan 1.7: scoped by ``user_id``). Oldest membership first; keyset on
+        the membership's ``(created_at, id)``. Never the staff organization."""
+        query = (
+            select(Organizations, Memberships)
+            .join(Memberships, Memberships.organization_id == Organizations.id)
+            .where(
+                Memberships.user_id == user_id,
+                Organizations.type != OrgType.staff,
+            )
+        )
+        if after is not None:
+            created_at, membership_id = after
+            query = query.where(
+                or_(
+                    Memberships.created_at > created_at,
+                    and_(
+                        Memberships.created_at == created_at,
+                        Memberships.id > membership_id,
+                    ),
+                )
+            )
+        result = await self.session.execute(
+            query.order_by(Memberships.created_at, Memberships.id).limit(limit)
+        )
+        return [(org, membership) for org, membership in result.all()]
 
     async def update_organization(
         self,
@@ -233,6 +267,14 @@ class MembershipRepository:
             )
         )
         await self.session.flush()
+
+    async def count_members(self, organization_id: uuid.UUID) -> int:
+        result = await self.session.execute(
+            select(func.count())
+            .select_from(Memberships)
+            .where(Memberships.organization_id == organization_id)
+        )
+        return result.scalar_one()
 
     async def count_owners(self, organization_id: uuid.UUID) -> int:
         result = await self.session.execute(

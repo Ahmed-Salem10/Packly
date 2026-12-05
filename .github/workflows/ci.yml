@@ -124,6 +124,14 @@ jobs:
       - name: Pytest
         run: uv run pytest -q
 
+      # 12. End-to-end database lifecycle (drops and recreates packly_e2e on
+      #     this disposable service only). Deselected from the run above;
+      #     opted in explicitly here.
+      - name: E2E database lifecycle tests (packly_e2e)
+        env:
+          PACKLY_RUN_E2E_DB_TESTS: "1"
+        run: uv run pytest -q tests/test_e2e_lifecycle.py
+
   frontend:
     name: Frontend (types, lint, unit tests, build)
     runs-on: ubuntu-latest

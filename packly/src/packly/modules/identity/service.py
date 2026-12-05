@@ -5,6 +5,7 @@ from typing import ClassVar
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from packly.core import audit
 from packly.modules.identity.models import (
     Memberships,
     MembershipType,
@@ -27,6 +28,9 @@ from packly.modules.identity.schemas import (
     MeStaff,
     MeUser,
     OrganizationCreate,
+    OrganizationDetail,
+    OrganizationRead,
+    OrganizationUpdate,
     UserCreate,
 )
 from packly.modules.identity.utils.email import normalize_email
@@ -144,20 +148,30 @@ class IdentityService:
         try:
             await self._require_user(creator_id)
 
-            if data.org_type not in self.SELF_SERVICE_ORG_TYPES:
+            # The schema already refuses other types; checked again here.
+            if data.type not in self.SELF_SERVICE_ORG_TYPES:
                 raise PermissionDeniedError(
                     "This organization type cannot be created here."
                 )
 
             org = await self.orgs.create_organization(
                 name=data.name,
-                org_type=data.org_type,
+                org_type=data.type,
                 address=data.address,
             )
             await self.memberships.create_membership(
                 user_id=creator_id,
                 organization_id=org.id,
                 role=MembershipType.owner,
+            )
+            audit.record(
+                self.session,
+                action="organization.created",
+                target_type="organization",
+                target_id=org.id,
+                actor_user_id=creator_id,
+                organization_id=org.id,
+                metadata={"type": OrgType(data.type).value},
             )
             await self.session.commit()
             return org
@@ -172,6 +186,72 @@ class IdentityService:
 
     async def get_organization(self, org_id: uuid.UUID) -> Organizations:
         return await self._require_org(org_id)
+
+    async def organization_detail(
+        self, org_id: uuid.UUID, role: MembershipType
+    ) -> OrganizationDetail:
+        """For a caller whose membership ``OrgAccess`` already checked."""
+        org = await self._require_org(org_id)
+        return OrganizationDetail(
+            organization=OrganizationRead.model_validate(org),
+            role=role,
+            member_count=await self.memberships.count_members(org_id),
+        )
+
+    async def update_organization(
+        self,
+        actor_id: uuid.UUID,
+        org_id: uuid.UUID,
+        data: OrganizationUpdate,
+    ) -> OrganizationDetail:
+        """Owner-only edit of name and address, audited in the same transaction.
+
+        The organization row is locked and the actor's role re-read under the
+        lock, so a concurrent demotion (Step 2.5 locks the same row) is either
+        seen here or applied after this edit. Only fields whose value actually
+        changes are written and named in the audit event; no change, no event.
+        """
+        try:
+            org = await self._require_org_for_update(org_id)
+            membership = await self.memberships.get_membership(actor_id, org_id)
+            if membership is None or org.type == OrgType.staff:
+                raise OrganizationNotFoundError("Organization not found.")
+            if membership.role != MembershipType.owner:
+                raise PermissionDeniedError("Only an owner can do this.")
+
+            requested = data.model_dump(include=data.model_fields_set)
+            changes = {
+                field: value
+                for field, value in requested.items()
+                if getattr(org, field) != value
+            }
+            if changes:
+                await self.orgs.update_organization(org_id, **changes)
+                audit.record(
+                    self.session,
+                    action="organization.updated",
+                    target_type="organization",
+                    target_id=org_id,
+                    actor_user_id=actor_id,
+                    organization_id=org_id,
+                    metadata={"fields": sorted(changes)},
+                )
+            await self.session.commit()
+        except Exception:
+            await self.session.rollback()
+            raise
+        return await self.organization_detail(org_id, MembershipType.owner)
+
+    async def list_member_organizations(
+        self,
+        user_id: uuid.UUID,
+        *,
+        after: tuple[datetime, uuid.UUID] | None,
+        limit: int,
+    ) -> list[tuple[Organizations, Memberships]]:
+        return await self.orgs.list_member_organizations(
+            user_id, after=after, limit=limit
+        )
 
     async def get_user_organizations(
         self,

@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { HomeIcon } from "../components/icons";
+import { HomeIcon, SettingsIcon } from "../components/icons";
 
 export interface NavItem {
   to: string;
@@ -8,4 +8,12 @@ export interface NavItem {
   end?: boolean;
 }
 
-export const NAV_ITEMS: NavItem[] = [{ to: "/", label: "الرئيسية", Icon: HomeIcon, end: true }];
+/** Navigation for the active organization, or the start page without one. */
+export function navFor(orgId: string | null): NavItem[] {
+  if (orgId === null) return [{ to: "/welcome", label: "البداية", Icon: HomeIcon, end: true }];
+  const base = `/o/${orgId}`;
+  return [
+    { to: base, label: "الرئيسية", Icon: HomeIcon, end: true },
+    { to: `${base}/settings`, label: "ملف المنشأة", Icon: SettingsIcon },
+  ];
+}

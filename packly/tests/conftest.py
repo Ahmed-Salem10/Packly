@@ -20,6 +20,10 @@ Safety
    test database, confirms ``current_database()`` ends with ``_test`` and
    that the schema is at the Alembic head. It never migrates, truncates,
    drops or recreates anything; on mismatch it stops the run.
+5. Tests marked ``e2e_db`` drop and recreate the end-to-end database
+   ``packly_e2e`` (``scripts/e2e_server.py prepare``). An ordinary run
+   deselects them, so it can never destroy that database; they run only when
+   ``PACKLY_RUN_E2E_DB_TESTS=1`` is set explicitly (CI: its own step).
 
 Commit / rollback behavior
 --------------------------
@@ -97,6 +101,29 @@ _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 def _is_local(host: str | None) -> bool:
     return (host or "").strip("[]").lower() in _LOCAL_HOSTS
+
+
+# ───────────── Destructive end-to-end database tests: explicit opt-in ─────────────
+E2E_DB_OPT_IN = "PACKLY_RUN_E2E_DB_TESTS"
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers",
+        f"e2e_db: drops and recreates packly_e2e; runs only with {E2E_DB_OPT_IN}=1",
+    )
+
+
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    """Deselect (not skip) ``e2e_db`` tests unless explicitly opted in."""
+    if os.environ.get(E2E_DB_OPT_IN) == "1":
+        return
+    destructive = [item for item in items if item.get_closest_marker("e2e_db")]
+    if destructive:
+        config.hook.pytest_deselected(items=destructive)
+        items[:] = [item for item in items if not item.get_closest_marker("e2e_db")]
 
 
 # ───────────────────────── Post-import verification (no I/O) ─────────────

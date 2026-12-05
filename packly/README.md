@@ -122,6 +122,10 @@ HTTP. Create endpoints require an
 | `POST /v1/auth/logout` | Revoke the cookie's session (even for a used token); always 204 and clears the cookie | 20/minute |
 | `POST /v1/auth/logout-all` | Bearer: revoke every session of the user | 5/minute |
 | `GET /v1/me` | User, organization memberships and staff role, read from the database | |
+| `POST /v1/organizations` | Create a buyer or factory organization (name, type, optional address); the caller becomes owner; audited | 10/minute per IP; per user 5/hour and 20/day (429 with `Retry-After`) |
+| `GET /v1/organizations` | The caller's organizations with their role (cursor pagination, oldest first) | |
+| `GET /v1/organizations/{org_id}` | Organization, caller's role, member count (members only; others 404) | |
+| `PATCH /v1/organizations/{org_id}` | Owners: name and/or address (`null` clears it); audited with field names only | |
 | `POST /v1/admin/factories` | Create a factory (staff, `Idempotency-Key`) | |
 | `GET /v1/admin/factories` | List factories (staff, cursor pagination) | |
 | `GET /v1/admin/factories/{factory_id}` | Factory with capabilities (staff) | |
