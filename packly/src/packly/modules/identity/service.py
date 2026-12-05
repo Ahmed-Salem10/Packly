@@ -48,10 +48,6 @@ class UserAlreadyExistsError(IdentityError):
     pass
 
 
-class OrganizationAlreadyExistsError(IdentityError):
-    pass
-
-
 class UserNotFoundError(IdentityError):
     pass
 
@@ -152,9 +148,6 @@ class IdentityService:
                 raise PermissionDeniedError(
                     "This organization type cannot be created here."
                 )
-
-            if await self.orgs.get_organization_by_name(data.name):
-                raise OrganizationAlreadyExistsError("Organization name already taken.")
 
             org = await self.orgs.create_organization(
                 name=data.name,

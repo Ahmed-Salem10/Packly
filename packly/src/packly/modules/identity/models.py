@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     Uuid,
+    false,
     func,
     text,
 )
@@ -59,19 +60,38 @@ class MembershipType(str, enum.Enum):
 
 
 class Organizations(Base, IdMixin, TimestampMixin):
+    """A buyer, a factory, or Packly's own staff organization (at most one).
+
+    Names are not unique (Q2) and the address is optional (Q12).
+    """
+
     __tablename__ = "organizations"
-    name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    __table_args__ = (
+        CheckConstraint("type IN ('buyer', 'factory', 'staff')", name="type_known"),
+        Index(
+            "uq_organizations_one_staff",
+            "type",
+            unique=True,
+            postgresql_where=text("type = 'staff'"),
+        ),
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
     type: Mapped[OrgType] = mapped_column(
         Enum(OrgType, native_enum=False, length=20), nullable=False
     )
-    verified: Mapped[bool] = mapped_column(Boolean, default=False)
-    address: Mapped[str] = mapped_column(String(200), nullable=False)
+    verified: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    address: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
 
 class Memberships(Base, IdMixin, TimestampMixin):
     __tablename__ = "memberships"
 
-    __table_args__ = (UniqueConstraint("user_id", "organization_id"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "organization_id"),
+        CheckConstraint("role IN ('owner', 'member', 'viewer')", name="role_known"),
+    )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"),
@@ -203,3 +223,68 @@ class RefreshTokens(Base, TimestampMixin):
     )
     recovery_version: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
 
+
+INVITATION_STATUSES = ("pending", "accepted", "declined", "revoked", "expired")
+
+
+class OrganizationInvitations(Base, IdMixin, TimestampMixin):
+    """An invitation to join an organization (endpoints arrive in Step 2.6).
+
+    No secret link: the invitee proves the address by signing in with an
+    email OTP (plan 1.5).
+    """
+
+    __tablename__ = "organization_invitations"
+    __table_args__ = (
+        CheckConstraint("email = lower(btrim(email))", name="email_normalized"),
+        CheckConstraint("role IN ('member', 'viewer')", name="role_known"),
+        CheckConstraint(
+            "status IN ('pending', 'accepted', 'declined', 'revoked', 'expired')",
+            name="status_known",
+        ),
+        CheckConstraint(
+            "(responded_at IS NULL) = (status = 'pending')",
+            name="responded_when_not_pending",
+        ),
+        CheckConstraint(
+            "accepted_user_id IS NULL OR status = 'accepted'",
+            name="accepted_user_only_when_accepted",
+        ),
+        Index(
+            "uq_organization_invitations_one_pending",
+            "organization_id",
+            "email",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+        ),
+        Index(
+            "ix_organization_invitations_pending_email",
+            "email",
+            postgresql_where=text("status = 'pending'"),
+        ),
+        Index(
+            "ix_organization_invitations_organization_id_status",
+            "organization_id",
+            "status",
+        ),
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    email: Mapped[str] = mapped_column(String(100), nullable=False)
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default="pending"
+    )
+    invited_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    accepted_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    responded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

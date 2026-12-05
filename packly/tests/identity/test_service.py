@@ -13,7 +13,6 @@ from packly.modules.identity.service import (
     IdentityService,
     LastOwnerError,
     MembershipAlreadyExistsError,
-    OrganizationAlreadyExistsError,
     OrganizationNotFoundError,
     PermissionDeniedError,
     UserAlreadyExistsError,
@@ -157,7 +156,8 @@ async def test_create_organization_rejects_staff(db_session, make_user):
 
 
 @pytest.mark.asyncio
-async def test_create_organization_duplicate_name(db_session, make_user):
+async def test_create_organization_allows_duplicate_names(db_session, make_user):
+    """Step 2.3 (Q2): names are display attributes; ids are the identity."""
     user = await make_user()
     service = IdentityService(db_session)
 
@@ -167,10 +167,10 @@ async def test_create_organization_duplicate_name(db_session, make_user):
         address="Cairo",
     )
 
-    await service.create_organization(user.id, data)
-
-    with pytest.raises(OrganizationAlreadyExistsError):
-        await service.create_organization(user.id, data)
+    first = await service.create_organization(user.id, data)
+    second = await service.create_organization(user.id, data)
+    assert first.id != second.id
+    assert first.name == second.name
 
 
 @pytest.mark.asyncio

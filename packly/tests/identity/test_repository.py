@@ -81,7 +81,6 @@ async def test_organization_create_and_get(db_session):
     org = await repo.create_organization(unique_name(), OrgType.buyer, "Cairo")
 
     assert (await repo.get_organization_by_id(org.id)).id == org.id
-    assert (await repo.get_organization_by_name(org.name)).id == org.id
 
 
 @pytest.mark.asyncio

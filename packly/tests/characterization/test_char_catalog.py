@@ -27,7 +27,12 @@ from sqlalchemy import delete, func, select
 from packly.core.config import get_settings
 from packly.core.security import create_access_token
 from packly.modules.catalog.models import Capability, Factory
-from packly.modules.identity.models import Memberships, MembershipType, OrgType
+from packly.modules.identity.models import (
+    Memberships,
+    MembershipType,
+    Organizations,
+    OrgType,
+)
 from packly.modules.identity.repository import (
     MembershipRepository,
     OrganizationRepository,
@@ -92,6 +97,13 @@ def _valid_body(method: str, template: str) -> dict | None:
 
 
 async def _org_id(db_session, org_type: OrgType) -> uuid.UUID:
+    if org_type is OrgType.staff:
+        # Step 2.3: at most one staff organization (uq_organizations_one_staff).
+        existing = await db_session.scalar(
+            select(Organizations.id).where(Organizations.type == OrgType.staff)
+        )
+        if existing is not None:
+            return existing
     org = await OrganizationRepository(db_session).create_organization(
         name=f"Char {org_type.value} {uuid.uuid4().hex[:8]}",
         org_type=org_type,
@@ -212,11 +224,9 @@ def _assert_forbidden(r: Response) -> None:
 # ───────────────────────── Fixtures ─────────────────────────
 @pytest.fixture
 def staff_user(db_session, make_user):
-    """A verified user who is a member, with ``role``, of a NEW staff
-    organization. Returns (user_id, staff_org_id, access_token).
-
-    Step 2.3 allows only one staff organization (database index): this fixture
-    must then reuse the single staff organization instead of creating one.
+    """A verified user who is a member, with ``role``, of THE staff
+    organization (created on first use; Step 2.3 allows only one).
+    Returns (user_id, staff_org_id, access_token).
     """
 
     async def _make(

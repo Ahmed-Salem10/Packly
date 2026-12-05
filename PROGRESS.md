@@ -725,3 +725,59 @@ database or container created, changed or dropped. Playwright browsers
 Chromium, Firefox and WebKit (with the Windows-WebKit exceptions above),
 E9 and the sign-in and registration part of E1 pass against the real
 backend, and axe reports no serious or critical violations.
+
+### Step 2.3 — Migration, audit trail and limit infrastructure (2026-12-05)
+
+**Scope.** Plan 3.1 migration `8c4f2d6e9a71` (on `7a3e9c1b5d20`):
+organization names no longer unique (Q2); `address` optional (Q12); CHECK
+on `organizations.type` and `memberships.role`; database default `false` for
+`verified`; partial unique index allowing one `staff` organization; new
+`organization_invitations` (constraints and indexes of plan 3.1; endpoints in
+2.6); new append-only `audit_events` (no foreign keys; CHECKs on actor type,
+actor consistency, action list and, per action, the exact metadata keys;
+trigger rejecting UPDATE, DELETE and TRUNCATE). Refusals with counts only:
+upgrade on unknown types/roles or more than one staff organization;
+downgrade on organizations without address, duplicate names, or any
+invitation or audit event. Audit writer `packly/core/audit.py` (`record()`
+adds to the caller's transaction, never commits; identifier-only values, so
+no email addresses). Per-user limits `packly/core/user_limits.py`: one Lua
+script checks every window and only then counts, so concurrent requests
+never exceed a limit and a refused attempt consumes nothing;
+`ORGANIZATION_CREATE` = 5 per hour and 20 per day (O4), not tied to
+`limiter.enabled`. Service: organization-name pre-check,
+`OrganizationAlreadyExistsError` and `get_organization_by_name` removed.
+Invitation limits: none needed by the schema (plan values apply in 2.6).
+
+**Files.**
+- Added: `migrations/versions/8c4f2d6e9a71_organizations_invitations_audit.py`,
+  `src/packly/core/{audit,user_limits}.py`,
+  `tests/{test_org_migration,test_audit,test_user_limits}.py`.
+- Modified: `identity/{models,service,repository}.py`, `migrations/env.py`,
+  characterization tests and register, `tests/identity/{test_service,test_repository}.py`.
+
+**Tests run (local, test database and test Redis only).**
+- Focused while building: migration tests 18 passed (after fixing
+  doubled constraint names and the offline-mode check); audit and limit
+  tests 49 passed; characterization + service + repository 135 passed.
+- Acceptance: `ruff check` and `ruff format --check` clean (81 files);
+  `mypy` no issues (80 files); test database `downgrade base`,
+  `upgrade head`, `check` ("No new upgrade operations detected"); offline
+  `upgrade head --sql` generates the new tables; **`pytest -q`: 954 passed**.
+- `packly_e2e` is migrated to `8c4f2d6e9a71` by the e2e prepare step. The
+  development database was **not** migrated.
+
+**Known limitations.**
+- The audit writer is in place, but no endpoint writes events yet
+  (organizations in 2.4, members in 2.5).
+- A refused or failed organization creation after the limit check still
+  counts against the user's budget (documented trade-off; the check runs
+  before the database work).
+- Audit rows cannot be deleted, including by tests: any test that commits
+  audit events for real must not run against a database that will later be
+  downgraded. The suite's audit tests run inside the rolled-back transaction.
+- The organization request schema still requires `address` (changed in 2.4,
+  characterization test kept).
+
+**Acceptance:** met (upgrade, downgrade and refusal tests; drift check clean;
+audit trigger and fixed-metadata tests; limit tests including concurrency and
+Redis cleanup).

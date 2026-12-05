@@ -130,15 +130,6 @@ class OrganizationRepository:
         )
         return result.scalar_one_or_none()
 
-    async def get_organization_by_name(
-        self,
-        name: str,
-    ) -> Organizations | None:
-        result = await self.session.execute(
-            select(Organizations).where(Organizations.name == name)
-        )
-        return result.scalar_one_or_none()
-
     async def get_user_organizations(
         self,
         user_id: uuid.UUID,

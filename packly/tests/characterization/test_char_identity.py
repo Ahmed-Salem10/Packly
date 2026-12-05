@@ -32,6 +32,7 @@ from packly.core.config import get_settings
 from packly.modules.identity.models import (
     Memberships,
     MembershipType,
+    Organizations,
     OrgType,
     Sessions,
 )
@@ -183,12 +184,23 @@ async def test_access_token_dies_with_logout(client, db_session, make_user):
     assert refresh.status_code == 401
 
 
-async def _staff_member(db_session, user_id: uuid.UUID) -> None:
+async def _staff_org_id(db_session) -> uuid.UUID:
+    """THE staff organization (Step 2.3 allows only one), created on first use."""
+    existing = await db_session.scalar(
+        select(Organizations.id).where(Organizations.type == OrgType.staff)
+    )
+    if existing is not None:
+        return existing
     org = await OrganizationRepository(db_session).create_organization(
         f"Char Staff {uuid.uuid4().hex[:8]}", OrgType.staff, "x"
     )
+    await db_session.commit()
+    return org.id
+
+
+async def _staff_member(db_session, user_id: uuid.UUID) -> None:
     await MembershipRepository(db_session).create_membership(
-        user_id, org.id, MembershipType.member
+        user_id, await _staff_org_id(db_session), MembershipType.member
     )
     await db_session.commit()
 
@@ -262,27 +274,31 @@ async def test_deleted_users_token_gets_401_everywhere(client, db_session, make_
 
 # ───────────────────────── Staff detection (Steps 2.3 and 2.7) ─────────────────────────
 @pytest.mark.parametrize("role", list(MembershipType))
-async def test_characterization_any_role_in_a_staff_org_is_staff(
+async def test_characterization_any_role_in_the_staff_org_is_staff(
     db_session, make_user, role
 ):
-    """CURRENT: platform staff = a membership with ANY role in ANY ``staff``
-    organization. Several staff organizations can exist.
+    """CURRENT: platform staff = a membership with ANY role in the staff
+    organization. Step 2.7 grades staff permissions by role.
 
-    Step 2.3 allows only one staff organization (database index); step 2.7
-    grades staff permissions by role.
+    (Until Step 2.3 several staff organizations could exist; that part is now
+    the lasting guarantee below.)
     """
     user_id = (await make_user()).id
-    orgs = OrganizationRepository(db_session)
-    first = await orgs.create_organization(
-        f"Staff A {uuid.uuid4().hex[:6]}", OrgType.staff, "x"
-    )
-    await orgs.create_organization(
-        f"Staff B {uuid.uuid4().hex[:6]}", OrgType.staff, "x"
-    )
-    await MembershipRepository(db_session).create_membership(user_id, first.id, role)
+    staff_org = await _staff_org_id(db_session)
+    await MembershipRepository(db_session).create_membership(user_id, staff_org, role)
     await db_session.commit()
 
     assert await MembershipRepository(db_session).user_is_platform_staff(user_id)
+
+
+async def test_only_one_staff_organization_can_exist(db_session):
+    """Lasting guarantee since Step 2.3 (index uq_organizations_one_staff)."""
+    await _staff_org_id(db_session)
+    with pytest.raises(IntegrityError, match="uq_organizations_one_staff"):
+        async with db_session.begin_nested():
+            await OrganizationRepository(db_session).create_organization(
+                f"Second Staff {uuid.uuid4().hex[:6]}", OrgType.staff, "x"
+            )
 
 
 @pytest.mark.parametrize("org_type", [OrgType.buyer, OrgType.factory])
@@ -298,33 +314,28 @@ async def test_owners_of_tenant_organizations_are_not_staff(
 
 
 # ───────────────────────── Organizations (Steps 2.3 to 2.6) ─────────────────────────
-async def test_characterization_names_are_unique_but_case_sensitive(
-    db_session, make_user
-):
-    """CURRENT: organization names are globally unique (uq_organizations_name),
-    compared case-sensitively.
-
-    Step 2.3 removes the uniqueness entirely (decision Q2): names are display
-    attributes, ids are the identity.
+async def test_organization_names_are_not_unique(db_session, make_user):
+    """Lasting since Step 2.3 (Q2; inverts
+    ``test_characterization_names_are_unique_but_case_sensitive``): names are
+    display attributes, ids are the identity. Same name, any case: accepted.
     """
     user_id = (await make_user()).id
     service = IdentityService(db_session)
     name = f"Acme {uuid.uuid4().hex[:8]}"
 
-    lower = await service.create_organization(user_id, _org_data(name))
+    first = await service.create_organization(user_id, _org_data(name))
+    second = await service.create_organization(user_id, _org_data(name))
     upper = await service.create_organization(user_id, _org_data(name.upper()))
-    assert lower.id != upper.id
-
-    with pytest.raises(IntegrityError, match="uq_organizations_name"):
-        async with db_session.begin_nested():
-            await OrganizationRepository(db_session).create_organization(
-                name, OrgType.buyer, "Cairo"
-            )
+    direct = await OrganizationRepository(db_session).create_organization(
+        name, OrgType.buyer, "Cairo"
+    )
+    assert len({first.id, second.id, upper.id, direct.id}) == 4
 
 
 def test_characterization_address_is_required():
-    """CURRENT: address is mandatory (schema and NOT NULL column).
-    Steps 2.3 (column) and 2.4 (schema) make it optional (Q12)."""
+    """CURRENT: address is mandatory in the request schema. The column became
+    optional in Step 2.3 (tests/test_org_migration.py); Step 2.4 makes the
+    schema optional too (Q12)."""
     with pytest.raises(ValidationError):
         OrganizationCreate(name="No Address", org_type=OrgType.buyer)  # type: ignore[call-arg]
 
@@ -350,46 +361,35 @@ def test_characterization_identity_schemas_ignore_unknown_fields():
     assert "user_id" not in role.model_dump()
 
 
-async def test_characterization_database_accepts_any_type_and_role_text(
-    db_session, make_user
-):
-    """CURRENT: ``organizations.type`` and ``memberships.role`` are plain
-    varchar(20) columns without CHECK constraints: arbitrary text is stored.
-
-    Step 2.3 adds CHECK constraints; these inserts must then fail.
+async def test_database_rejects_unknown_type_and_role_text(db_session, make_user):
+    """Lasting since Step 2.3 (inverts
+    ``test_characterization_database_accepts_any_type_and_role_text``): CHECK
+    constraints refuse values outside the allowed lists, even in raw SQL.
     """
     user_id = (await make_user()).id
-    async with db_session.begin_nested() as nested:
-        org_id = (
+    with pytest.raises(IntegrityError, match="ck_organizations_type_known"):
+        async with db_session.begin_nested():
             await db_session.execute(
                 sa.text(
                     "INSERT INTO organizations (id, name, type, verified, address,"
                     " created_at, updated_at) VALUES (gen_random_uuid(), :n,"
-                    " 'bogus', false, 'x', now(), now()) RETURNING id"
+                    " 'bogus', false, 'x', now(), now())"
                 ),
                 {"n": f"Bogus {uuid.uuid4().hex[:8]}"},
             )
-        ).scalar_one()
-        await db_session.execute(
-            sa.text(
-                "INSERT INTO memberships (id, user_id, organization_id, role,"
-                " created_at, updated_at) VALUES (gen_random_uuid(), :u, :o,"
-                " 'superuser', now(), now())"
-            ),
-            {"u": user_id, "o": org_id},
-        )
-        stored = (
+    org = await OrganizationRepository(db_session).create_organization(
+        f"Real {uuid.uuid4().hex[:8]}", OrgType.buyer, "x"
+    )
+    with pytest.raises(IntegrityError, match="ck_memberships_role_known"):
+        async with db_session.begin_nested():
             await db_session.execute(
                 sa.text(
-                    "SELECT o.type, m.role FROM organizations o JOIN memberships m"
-                    " ON m.organization_id = o.id WHERE o.id = :o"
+                    "INSERT INTO memberships (id, user_id, organization_id, role,"
+                    " created_at, updated_at) VALUES (gen_random_uuid(), :u, :o,"
+                    " 'superuser', now(), now())"
                 ),
-                {"o": org_id},
+                {"u": user_id, "o": org.id},
             )
-        ).one()
-        await nested.rollback()
-
-    assert tuple(stored) == ("bogus", "superuser")
 
 
 # ───────────────────────── Members ─────────────────────────

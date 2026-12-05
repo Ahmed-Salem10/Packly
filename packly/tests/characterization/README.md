@@ -20,11 +20,9 @@ Created in Phase 2 Step 2.0, on unchanged production code (base `77af054`).
 | Test | Current behavior | Step | Required change |
 |---|---|---|---|
 | `test_char_catalog.py::test_characterization_any_staff_role_can_write_catalog[viewer]` | Staff viewer can write the catalog | 2.7 | 403 on every write; database unchanged (`owner`/`member` cases stay allowed) |
-| `test_char_identity.py::test_characterization_any_role_in_a_staff_org_is_staff` | Any role in any of several staff orgs = staff | 2.3, 2.7 | 2.3: one staff organization only; 2.7: graded staff roles |
-| `test_char_identity.py::test_characterization_names_are_unique_but_case_sensitive` | Org names globally unique (case-sensitive) | 2.3 | Names not unique (Q2) |
-| `test_char_identity.py::test_characterization_address_is_required` | Address mandatory | 2.3, 2.4 | Optional (Q12) |
+| `test_char_identity.py::test_characterization_any_role_in_the_staff_org_is_staff` | Any role in the staff org = staff | 2.7 | Graded staff roles |
+| `test_char_identity.py::test_characterization_address_is_required` | Address mandatory in the request schema (column optional since 2.3) | 2.4 | Optional (Q12) |
 | `test_char_identity.py::test_characterization_identity_schemas_ignore_unknown_fields` | Unknown fields silently dropped | 2.4, 2.5, 2.6 | 422 for unknown fields |
-| `test_char_identity.py::test_characterization_database_accepts_any_type_and_role_text` | No CHECK on `type`/`role` | 2.3 | Inserts rejected by CHECK constraints |
 | `test_char_identity.py::test_characterization_owner_can_add_a_member_directly_as_owner` | Direct add, any role, no consent | 2.6 | Invitations, member/viewer only |
 
 ## Done in Step 2.1 (same diff as the production change)
@@ -50,16 +48,21 @@ Created in Phase 2 Step 2.0, on unchanged production code (base `77af054`).
 | `test_char_catalog.py` | `_login` uses `SessionService`; the forged-claims test forges `org`/`role` claims on a live-session token (still 403) |
 | `test_char_routes.py` | `POST /v1/auth/logout-all` added (authenticated); T3 cookie-alone test added |
 
-Fixture note: `test_char_catalog.py::staff_user` (and the helpers that create
-staff organizations in `test_char_identity.py`) create a new staff
-organization per call. Step 2.3 introduces the single-staff-organization index
-and must adapt them to reuse the one staff organization.
+## Done in Step 2.3 (same diff as the production change)
+
+| Former test | Outcome |
+|---|---|
+| `test_characterization_names_are_unique_but_case_sensitive` | Inverted: `test_organization_names_are_not_unique` (service and repository accept repeated names, any case) |
+| `test_characterization_database_accepts_any_type_and_role_text` | Inverted: `test_database_rejects_unknown_type_and_role_text` (CHECK constraints) |
+| `test_characterization_any_role_in_a_staff_org_is_staff` | Renamed `test_characterization_any_role_in_the_staff_org_is_staff` (one staff organization; still changes in 2.7) plus the lasting `test_only_one_staff_organization_can_exist` |
+| `test_char_catalog.py::staff_user`, `test_char_identity.py::_staff_member` | Reuse the single staff organization (created on first use) |
+| `tests/identity/test_service.py::test_create_organization_duplicate_name` | Inverted: `test_create_organization_allows_duplicate_names`; `OrganizationAlreadyExistsError` and the name pre-check removed |
+| `tests/identity/test_repository.py::test_organization_create_and_get` | Lookup by name removed with `get_organization_by_name` (ambiguous once names repeat) |
 
 ## Existing tests outside this folder that later steps must update
 
 | Test | Depends on | Step |
 |---|---|---|
-| `tests/identity/test_service.py::test_create_organization_duplicate_name` | Unique organization names | 2.3 / 2.4 |
 | `tests/identity/test_service.py::test_add_member_success`, `test_add_member_rejects_non_owner`, `test_add_member_unknown_email`, `test_add_member_duplicate` | Direct member add (`MemberAdd`) under test | 2.6 |
 | `tests/identity/test_service.py::test_change_member_role_success`, `test_change_member_role_rejects_non_owner`, `test_remove_member_success`, `test_list_members_success` | `add_member(MemberAdd)` used as setup | 2.6 (re-seed memberships another way; assertions stay) |
 
