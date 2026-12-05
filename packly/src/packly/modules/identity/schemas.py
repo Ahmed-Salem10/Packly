@@ -1,5 +1,6 @@
 import uuid
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
@@ -8,6 +9,7 @@ from pydantic import (
     Field,
     StringConstraints,
     field_validator,
+    model_validator,
 )
 
 from packly.modules.identity.models import MembershipType, OrgType
@@ -76,10 +78,39 @@ class UserRead(BaseModel):
 
 
 # ───────────────────────── Organizations ─────────────────────────
+# Only these types can be created through the API; ``staff`` never can (1.8).
+SelfServiceOrgType = Literal[OrgType.buyer, OrgType.factory]
+
+
 class OrganizationCreate(BaseModel):
+    """``POST /v1/organizations``. Unknown fields (``verified``, ...) are 422."""
+
+    model_config = ConfigDict(extra="forbid")
+
     name: Name100
-    org_type: OrgType
-    address: Address200
+    type: SelfServiceOrgType
+    address: Address200 | None = None  # optional (Q12)
+
+
+class OrganizationUpdate(BaseModel):
+    """``PATCH /v1/organizations/{org_id}``: name and/or address only.
+
+    ``type`` and ``verified`` cannot change here (422 as unknown fields).
+    ``address: null`` clears the address; ``name`` cannot be null.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Name100 | None = None
+    address: Address200 | None = None
+
+    @model_validator(mode="after")
+    def _check_fields(self) -> "OrganizationUpdate":
+        if not self.model_fields_set:
+            raise ValueError("Give at least one of: name, address.")
+        if "name" in self.model_fields_set and self.name is None:
+            raise ValueError("name cannot be null.")
+        return self
 
 
 class OrganizationRead(BaseModel):
@@ -89,7 +120,16 @@ class OrganizationRead(BaseModel):
     name: str
     type: OrgType
     verified: bool
-    address: str
+    address: str | None
+    created_at: datetime
+
+
+class OrganizationDetail(BaseModel):
+    """An organization as seen by one of its members."""
+
+    organization: OrganizationRead
+    role: MembershipType
+    member_count: int
 
 
 # ───────────────────────── Memberships ─────────────────────────
@@ -110,7 +150,7 @@ class MembershipRead(BaseModel):
 
 
 class UserOrganizationRead(BaseModel):
-    """An organization together with the current user's role in it."""
+    """An organization together with the caller's role in it (my organizations)."""
 
     organization: OrganizationRead
     role: MembershipType
@@ -128,36 +168,47 @@ class EmailOTPVerify(_EmailMixin):
     model_config = ConfigDict(extra="forbid")
 
     code: OTPCode
-    organization_id: uuid.UUID | None = None
 
 
 class OTPRequestResponse(BaseModel):
     message: str
 
 
-class TokenResponse(BaseModel):
+class AccessTokenResponse(BaseModel):
+    """The refresh token travels only in the HttpOnly cookie (design 5.10)."""
+
     access_token: str
-    refresh_token: str
-    token_type: str = "bearer"
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int
 
 
-class RefreshRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    refresh_token: str = Field(min_length=20, max_length=200)
-
-
-class LogoutRequest(RefreshRequest):
-    pass
-
-
-class CurrentUserResponse(BaseModel):
+class MeUser(BaseModel):
     id: uuid.UUID
     name: str
     email: str
     phone: str | None
-    organization_id: uuid.UUID | None
-    role: str | None
+
+
+class MeOrganization(BaseModel):
+    id: uuid.UUID
+    name: str
+    type: OrgType
+    verified: bool
+
+
+class MeMembership(BaseModel):
+    organization: MeOrganization
+    role: MembershipType
+
+
+class MeStaff(BaseModel):
+    role: MembershipType
+
+
+class MeResponse(BaseModel):
+    user: MeUser
+    memberships: list[MeMembership]
+    staff: MeStaff | None
 
 
 class RegisterRequest(UserCreate):

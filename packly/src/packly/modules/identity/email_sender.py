@@ -6,6 +6,9 @@ provider, and tests can inject a fake without network access:
 * ``ConsoleEmailSender``: writes the code to the application log. Development
   and test only (the settings reject it in production).
 * ``ResendEmailSender``: one HTTPS request to the Resend API per code.
+* ``OutboxEmailSender``: browser end-to-end tests only (O8). Writes the code to
+  a file named after a hash of the address; the settings accept it only under
+  ``APP_ENV=test``.
 
 No retries happen inside a request: on failure the caller discards the code
 and the client may ask for a new one (rate limits still apply). Errors never
@@ -13,7 +16,10 @@ contain the API key, the code or the provider's response body.
 """
 
 import asyncio
+import hashlib
 import logging
+import os
+from pathlib import Path
 from typing import Protocol
 
 import httpx
@@ -52,6 +58,28 @@ class ConsoleEmailSender:
 
     async def send_otp(self, to: str, code: str, ttl_seconds: int) -> None:
         logger.info("DEV ONLY - email OTP for %s: %s", mask_email(to), code)
+
+
+def outbox_file_name(email: str) -> str:
+    """File name for an address: no address appears on disk (O8)."""
+    return hashlib.sha256(email.strip().lower().encode()).hexdigest() + ".code"
+
+
+class OutboxEmailSender:
+    """End-to-end tests only (APP_ENV=test, enforced by the settings)."""
+
+    def __init__(self, directory: str) -> None:
+        self._directory = Path(directory)
+
+    async def send_otp(self, to: str, code: str, ttl_seconds: int) -> None:
+        await asyncio.to_thread(self._write, outbox_file_name(to), code)
+
+    def _write(self, name: str, code: str) -> None:
+        self._directory.mkdir(parents=True, exist_ok=True)
+        target = self._directory / name
+        temp = target.with_suffix(".tmp")
+        temp.write_text(code, encoding="ascii")
+        os.replace(temp, target)  # readers never see a partial file
 
 
 class ResendEmailSender:
@@ -113,4 +141,9 @@ def get_email_sender() -> EmailSender:
         return ResendEmailSender(
             settings.resend_api_key.get_secret_value(), settings.email_from.strip()
         )
+    if settings.email_provider == "outbox":
+        # Settings validation allows this only under APP_ENV=test.
+        if settings.app_env != "test" or not settings.email_outbox_dir:
+            raise RuntimeError("The outbox email sender is for end-to-end tests only.")
+        return OutboxEmailSender(settings.email_outbox_dir)
     return ConsoleEmailSender()

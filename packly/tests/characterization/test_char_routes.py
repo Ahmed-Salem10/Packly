@@ -1,0 +1,163 @@
+"""Route inventory: every HTTP operation the app serves, with its access class.
+
+The inventory is built from the REGISTERED route tree (``app.routes``,
+descending into included routers), not from the OpenAPI schema, so routes
+hidden from the schema (``include_in_schema=False``, such as the framework's
+documentation pages) are covered too. An unknown kind of route entry (a
+mount, a websocket route, a new router wrapper) fails the test instead of
+being skipped silently.
+
+Any added, removed or reclassified operation makes this test fail, so a new
+endpoint cannot ship without an explicit access decision. Phase 2 steps update
+ROUTES in the same diff that changes the routes.
+
+Access classes:
+* public: no authentication.
+* authenticated: any valid access token.
+* staff: platform staff (checked against the database).
+* org_viewer / org_owner: a membership with at least that role in the
+  organization named in the path (``OrgAccess``, from the database; others
+  get 404, or 403 for a role too low). Since Step 2.4.
+
+Note: the framework documentation routes are public in every environment,
+including production. Whether to disable them in production is a Phase 3
+hardening decision, not a test concern.
+"""
+
+from typing import Any
+
+import pytest
+from fastapi.routing import APIRoute
+from httpx import AsyncClient
+from starlette.routing import BaseRoute, Route
+
+from packly.main import app
+
+ROUTES: dict[tuple[str, str], str] = {
+    # FastAPI documentation (hidden from the OpenAPI schema)
+    ("GET", "/openapi.json"): "public",
+    ("HEAD", "/openapi.json"): "public",
+    ("GET", "/docs"): "public",
+    ("HEAD", "/docs"): "public",
+    ("GET", "/docs/oauth2-redirect"): "public",
+    ("HEAD", "/docs/oauth2-redirect"): "public",
+    ("GET", "/redoc"): "public",
+    ("HEAD", "/redoc"): "public",
+    # Health
+    ("GET", "/healthz"): "public",
+    ("GET", "/readyz"): "public",
+    # Sign-in (Phase 1)
+    ("POST", "/v1/auth/email/otp/request"): "public",
+    ("POST", "/v1/auth/email/otp/verify"): "public",
+    ("POST", "/v1/auth/register"): "public",
+    # Refresh cookie, no bearer token (Step 2.1); CSRF-guarded like every
+    # unsafe method under /v1/auth.
+    ("POST", "/v1/auth/refresh"): "public",
+    ("POST", "/v1/auth/logout"): "public",
+    ("POST", "/v1/auth/logout-all"): "authenticated",
+    # Current user
+    ("GET", "/v1/me"): "authenticated",
+    # Organizations (Step 2.4)
+    ("POST", "/v1/organizations"): "authenticated",
+    ("GET", "/v1/organizations"): "authenticated",
+    ("GET", "/v1/organizations/{org_id}"): "org_viewer",
+    ("PATCH", "/v1/organizations/{org_id}"): "org_owner",
+    # Staff catalog
+    ("POST", "/v1/admin/factories"): "staff",
+    ("GET", "/v1/admin/factories"): "staff",
+    ("GET", "/v1/admin/factories/{factory_id}"): "staff",
+    ("PATCH", "/v1/admin/factories/{factory_id}"): "staff",
+    ("POST", "/v1/admin/factories/{factory_id}/capabilities"): "staff",
+    ("PATCH", "/v1/admin/capabilities/{capability_id}"): "staff",
+}
+
+_ZERO_ID = "00000000-0000-0000-0000-000000000000"
+
+
+def _walk(routes: list[BaseRoute], prefix: str = "") -> set[tuple[str, str]]:
+    found: set[tuple[str, str]] = set()
+    for route in routes:
+        if isinstance(route, APIRoute | Route):
+            for method in route.methods or ():
+                found.add((method, prefix + route.path))
+        elif (
+            getattr(route, "original_router", None) is not None
+            and getattr(route, "include_context", None) is not None
+        ):
+            # FastAPI's wrapper for app.include_router(): the included router's
+            # routes already carry the router prefix; the include call may add
+            # one more.
+            included: Any = route
+            extra = included.include_context.prefix or ""
+            found |= _walk(included.original_router.routes, prefix + extra)
+        else:
+            raise AssertionError(
+                f"Unknown route entry {type(route).__name__!r}: classify it "
+                "explicitly in this inventory"
+            )
+    return found
+
+
+def _registered_operations() -> set[tuple[str, str]]:
+    return _walk(app.routes)
+
+
+def test_route_inventory_is_complete():
+    assert _registered_operations() == set(ROUTES)
+
+
+def test_every_documented_operation_is_registered():
+    """Cross-check: the OpenAPI schema lists nothing the route walk missed."""
+    documented = {
+        (method.upper(), path)
+        for path, ops in app.openapi()["paths"].items()
+        for method in ops
+    }
+    assert documented <= _registered_operations()
+    hidden = _registered_operations() - documented
+    assert {path for _, path in hidden} == {
+        "/openapi.json",
+        "/docs",
+        "/docs/oauth2-redirect",
+        "/redoc",
+    }
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    sorted(key for key, access in ROUTES.items() if access != "public"),
+)
+async def test_protected_routes_reject_anonymous_requests(
+    client: AsyncClient, method: str, path: str
+):
+    concrete = path.replace("{factory_id}", _ZERO_ID)
+    concrete = concrete.replace("{capability_id}", _ZERO_ID)
+    concrete = concrete.replace("{org_id}", _ZERO_ID)
+    r = await client.request(method, concrete, json={})
+    assert r.status_code == 401
+    assert r.json()["code"] == "unauthorized"
+    assert r.headers.get("WWW-Authenticate") == "Bearer"
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    sorted(key for key, access in ROUTES.items() if access != "public"),
+)
+async def test_refresh_cookie_alone_never_authenticates(
+    client: AsyncClient, db_session, make_user, method: str, path: str
+):
+    """T3 (P5): a valid refresh cookie without a bearer token gets 401 on
+    every protected route, and so does the cookie with an invalid token."""
+    from packly.modules.identity.sessions import SessionService
+
+    user_id = (await make_user()).id
+    issued = await SessionService(db_session).login(user_id)
+    concrete = path.replace("{factory_id}", _ZERO_ID)
+    concrete = concrete.replace("{capability_id}", _ZERO_ID)
+    concrete = concrete.replace("{org_id}", _ZERO_ID)
+    cookie = {"Cookie": f"__Host-packly_rt={issued.refresh_token}"}
+    for headers in (cookie, {**cookie, "Authorization": "Bearer invalid"}):
+        client.cookies.clear()
+        r = await client.request(method, concrete, json={}, headers=headers)
+        assert r.status_code == 401
+        assert r.json()["code"] == "unauthorized"

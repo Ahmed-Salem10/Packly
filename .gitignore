@@ -1,2 +1,56 @@
-# Local UI design references: never committed or pushed.
+# Packly repository-wide ignore rules. Sub-folder .gitignore files may add
+# more, but everything generated locally is covered here on its own.
+
+# ── Local-only material ───────────────────────────────────────────────
+# UI design references: never committed or pushed.
 /design/
+# Agent and skill tooling installed locally.
+.claude/
+/skills-lock.json
+/.github/agents/impeccable-*
+/.github/hooks/impeccable.json
+/.github/skills/impeccable/
+
+# ── Secrets ───────────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+
+# ── Python ────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# ── Node / frontend ───────────────────────────────────────────────────
+node_modules/
+frontend/dist/
+.vite/
+*.tsbuildinfo
+frontend/coverage/
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+frontend/.api-check.d.ts
+# End-to-end run state: self-signed certificate, OTP outbox, logs.
+frontend/e2e/.run/
+
+# ── Logs and OS / editor files ────────────────────────────────────────
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+*.swp

@@ -12,16 +12,17 @@ import json
 import logging
 import re
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 from fastapi import HTTPException
 from redis.asyncio import Redis
 from redis.exceptions import ConnectionError as RedisConnectionError
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from packly.core.redis import redis_client
-from packly.core.security import decode_token
+from packly.core.security import decode_token, hash_refresh_token
 from packly.main import app
 from packly.modules.identity import router as router_module
 from packly.modules.identity.email_sender import (
@@ -29,16 +30,17 @@ from packly.modules.identity.email_sender import (
     ResendEmailSender,
     get_email_sender,
 )
-from packly.modules.identity.models import OrgType, Sessions
+from packly.modules.identity.models import RefreshTokens, Sessions, Users
 from packly.modules.identity.repository import UserRepository
-from packly.modules.identity.schemas import OrganizationCreate
 from packly.modules.identity.service import IdentityService
+from packly.modules.identity.sessions import SessionService
 from packly.modules.identity.utils import otp as otp_module
 from packly.modules.identity.utils.otp import (
     OTP_COOLDOWN_SECONDS,
     email_subject,
     otp_keys,
 )
+from tests.identity.auth_helpers import SET_RE, cookie_value
 
 REQUEST = "/v1/auth/email/otp/request"
 VERIFY = "/v1/auth/email/otp/verify"
@@ -133,10 +135,12 @@ async def request_code(client, sender, email: str) -> str:
 
 
 async def sign_in(client, sender, email: str) -> dict:
+    """Body plus the refresh token taken from the cookie (never from a body)."""
     code = await request_code(client, sender, email)
     r = await client.post(VERIFY, json={"email": email, "code": code})
     assert r.status_code == 200, r.text
-    return r.json()
+    client.cookies.clear()
+    return {**r.json(), "refresh_token": cookie_value(r)}
 
 
 # ───────────────────────── Request ─────────────────────────
@@ -468,7 +472,23 @@ async def test_verify_signs_in_an_existing_verified_user(
         "/v1/me", headers={"Authorization": f"Bearer {body['access_token']}"}
     )
     assert me.status_code == 200
-    assert me.json()["email"] == user.email
+    assert me.json()["user"]["email"] == user.email
+
+
+async def test_verify_sets_the_refresh_cookie_and_no_body_token(
+    client, sender, make_user, emails
+):
+    """T12: exact cookie, no refresh token in the body, no-store."""
+    user = await make_user()
+    emails.used.append(user.email)
+    code = await request_code(client, sender, user.email)
+    r = await client.post(VERIFY, json={"email": user.email, "code": code})
+    assert r.status_code == 200
+    headers = r.headers.get_list("set-cookie")
+    assert len(headers) == 1 and SET_RE.match(headers[0]), headers
+    assert set(r.json()) == {"access_token", "token_type", "expires_in"}
+    assert cookie_value(r) not in r.text
+    assert r.headers["cache-control"] == "no-store"
 
 
 async def test_email_lookup_is_case_insensitive(client, sender, make_user, emails):
@@ -568,9 +588,10 @@ async def test_unknown_email_with_wrong_code_looks_like_a_known_one(
     assert without_request_id(r_known.json()) == without_request_id(r_unknown.json())
 
 
-async def test_verify_with_an_organization_the_user_is_not_in_is_403(
-    client, sender, make_user, emails
-):
+async def test_verify_rejects_an_organization_id(client, sender, make_user, emails):
+    """Organization selection at sign-in is removed (design 5.6): the old
+    field is now an unknown field, 422 (replaces the two Phase 1 tests that
+    selected or refused an organization at verify)."""
     user = await make_user()
     emails.used.append(user.email)
     code = await request_code(client, sender, user.email)
@@ -580,58 +601,54 @@ async def test_verify_with_an_organization_the_user_is_not_in_is_403(
         json={"email": user.email, "code": code, "organization_id": str(uuid.uuid4())},
     )
 
-    assert r.status_code == 403
-
-
-async def test_verify_selects_the_requested_membership(
-    client, sender, db_session, make_user, emails
-):
-    user = await make_user()
-    emails.used.append(user.email)
-    org = await IdentityService(db_session).create_organization(
-        user.id,
-        OrganizationCreate(
-            name=f"Org {uuid.uuid4().hex[:8]}", org_type=OrgType.buyer, address="Cairo"
-        ),
-    )
-    code = await request_code(client, sender, user.email)
-
-    r = await client.post(
-        VERIFY, json={"email": user.email, "code": code, "organization_id": str(org.id)}
-    )
-
-    assert r.status_code == 200
-    payload = decode_token(r.json()["access_token"])
-    assert payload.org_id == org.id
-    assert payload.role == "owner"
+    assert r.status_code == 422
+    assert r.headers.get_list("set-cookie") == []
 
 
 # ───────────────────────── Sessions (M1) ─────────────────────────
+async def _refresh(client, token: str):
+    client.cookies.clear()
+    r = await client.post(REFRESH, headers={"Cookie": f"__Host-packly_rt={token}"})
+    client.cookies.clear()
+    return r
+
+
 async def test_refresh_rotation_and_reuse_detection_after_email_sign_in(
-    client, sender, make_user, emails
+    client, sender, db_session, make_user, emails
 ):
     user = await make_user()
     emails.used.append(user.email)
     tokens = await sign_in(client, sender, user.email)
 
-    rotated = await client.post(
-        REFRESH, json={"refresh_token": tokens["refresh_token"]}
-    )
+    rotated = await _refresh(client, tokens["refresh_token"])
     assert rotated.status_code == 200
-    newer = rotated.json()["refresh_token"]
-    assert newer != tokens["refresh_token"]
+    newer = cookie_value(rotated)
+    assert newer is not None and newer != tokens["refresh_token"]
+    assert "refresh_token" not in rotated.json()
 
-    reused = await client.post(REFRESH, json={"refresh_token": tokens["refresh_token"]})
+    # Once the recovery window has passed, presenting the old token is
+    # confirmed reuse: the session (and so the newer token) is revoked.
+    await db_session.execute(
+        update(RefreshTokens)
+        .where(RefreshTokens.recovery_ciphertext.is_not(None))
+        .where(RefreshTokens.token_hash == hash_refresh_token(newer))
+        .values(recovery_expires_at=datetime.now(UTC) - timedelta(seconds=1))
+    )
+    await db_session.commit()
+    reused = await _refresh(client, tokens["refresh_token"])
     assert reused.status_code == 401
-    after = await client.post(REFRESH, json={"refresh_token": newer})
+    after = await _refresh(client, newer)
     assert after.status_code == 401
 
 
 async def _session_for(db_session, user) -> str:
-    """A session created outside the sign-in checks (e.g. before Phase 1)."""
-    tokens = await IdentityService(db_session)._issue_tokens(user.id, None)
-    await db_session.flush()
-    return tokens.refresh_token
+    """A session whose owner lost verification after signing in."""
+    issued = await SessionService(db_session).login(user.id)
+    await db_session.execute(
+        update(Users).where(Users.id == user.id).values(email_verified_at=None)
+    )
+    await db_session.commit()
+    return issued.refresh_token
 
 
 async def _revoked(db_session, user_id) -> list[bool]:
@@ -645,16 +662,16 @@ async def _revoked(db_session, user_id) -> list[bool]:
 async def test_refresh_of_an_unverified_account_is_401_and_revokes_the_session(
     client, db_session, make_user
 ):
-    unverified = await make_user(email_verified=False)
+    unverified = await make_user()
+    unverified_id = unverified.id
     refresh_token = await _session_for(db_session, unverified)
 
-    r = await client.post(REFRESH, json={"refresh_token": refresh_token})
+    r = await _refresh(client, refresh_token)
 
     assert r.status_code == 401
     assert "access_token" not in r.text
-    assert await _revoked(db_session, unverified.id) == [True]
-    # Still refused afterwards (and now as reuse of a revoked token).
-    again = await client.post(REFRESH, json={"refresh_token": refresh_token})
+    assert await _revoked(db_session, unverified_id) == [True]
+    again = await _refresh(client, refresh_token)
     assert again.status_code == 401
 
 
@@ -663,17 +680,24 @@ async def test_email_change_unverifies_and_blocks_refresh(
 ):
     user = await make_user()
     emails.used.append(user.email)
+    user_id = user.id
     tokens = await sign_in(client, sender, user.email)
 
-    updated = await UserRepository(db_session).update_user(
-        user.id, email=f"New-{uuid.uuid4().hex[:8]}@Example.com"
+    await IdentityService(db_session).change_email(
+        user_id, f"New-{uuid.uuid4().hex[:8]}@Example.com"
     )
+    updated = await UserRepository(db_session).get_user_by_id(user_id)
+    await db_session.refresh(updated)
     assert updated is not None
     assert updated.email_verified_at is None
     assert updated.email == updated.email.lower()
 
-    r = await client.post(REFRESH, json={"refresh_token": tokens["refresh_token"]})
+    r = await _refresh(client, tokens["refresh_token"])
     assert r.status_code == 401
+    me = await client.get(
+        "/v1/me", headers={"Authorization": f"Bearer {tokens['access_token']}"}
+    )
+    assert me.status_code == 401
 
 
 # ───────────────────────── Registration ─────────────────────────
@@ -771,7 +795,7 @@ async def test_register_accepts_an_optional_phone(client, sender, emails):
     me = await client.get(
         "/v1/me", headers={"Authorization": f"Bearer {r.json()['access_token']}"}
     )
-    assert me.json()["phone"] == f"+20{phone_digits}"
+    assert me.json()["user"]["phone"] == f"+20{phone_digits}"
 
 
 # ───────────────────────── Rate limits ─────────────────────────

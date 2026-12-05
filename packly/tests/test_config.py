@@ -39,7 +39,15 @@ _ENV_VARS = (
     "EMAIL_PROVIDER",
     "RESEND_API_KEY",
     "EMAIL_FROM",
+    "EMAIL_OUTBOX_DIR",
+    "AUTH_ALLOWED_ORIGINS",
+    "AUTH_COOKIE_SECURE",
+    "SESSION_ABSOLUTE_DAYS",
+    "SESSION_IDLE_DAYS",
+    "SESSION_REFRESH_RECOVERY_SECONDS",
 )
+APP_ORIGIN = "https://app.example.invalid"
+DEV_ORIGIN = "http://localhost:5173"
 
 
 @pytest.fixture(autouse=True)
@@ -60,6 +68,8 @@ def make(**overrides: Any) -> Settings:
         "email_provider": "resend",
         "resend_api_key": RESEND_KEY,
         "email_from": SENDER,
+        "auth_allowed_origins": APP_ORIGIN,
+        "auth_cookie_secure": True,
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)  # type: ignore[call-arg]
@@ -109,6 +119,8 @@ def make_from_dotenv(env_file):
         redis_url=REDIS,
         jwt_secret_key="dev-jwt",
         otp_secret_key="dev-otp",
+        auth_allowed_origins=DEV_ORIGIN,
+        auth_cookie_secure=False,
     )
 
 
@@ -239,6 +251,8 @@ def test_dotenv_is_read_with_the_configured_encoding(tmp_path, encoding):
             redis_url=REDIS,
             jwt_secret_key="dev-jwt",
             otp_secret_key="dev-otp",
+            auth_allowed_origins=DEV_ORIGIN,
+            auth_cookie_secure=False,
         )
 
 
@@ -246,12 +260,15 @@ def test_dotenv_without_legacy_variable_loads(tmp_path):
     env_file = tmp_path / ".env"
     env_file.write_text(
         f"APP_ENV=development\nDATABASE_URL={DB}\nREDIS_URL={REDIS}\n"
-        "JWT_SECRET_KEY=dev-jwt\nOTP_SECRET_KEY=dev-otp\n",
+        "JWT_SECRET_KEY=dev-jwt\nOTP_SECRET_KEY=dev-otp\n"
+        f"AUTH_ALLOWED_ORIGINS={DEV_ORIGIN}\nAUTH_COOKIE_SECURE=false\n",
         encoding="utf-8",
     )
     settings = Settings(_env_file=env_file)  # type: ignore[call-arg]
     assert settings.app_env == "development"
     assert settings.is_production is False
+    assert settings.allowed_origins == (DEV_ORIGIN,)
+    assert settings.cookie_secure is False
 
 
 def test_is_production_is_derived_not_a_field():
@@ -289,6 +306,8 @@ def settings_from(env_file: Any, **kwargs: Any) -> Settings:
         redis_url=REDIS,
         jwt_secret_key="dev-jwt",
         otp_secret_key="dev-otp",
+        auth_allowed_origins=DEV_ORIGIN,
+        auth_cookie_secure=False,
         **kwargs,
     )
 
@@ -428,6 +447,8 @@ def test_env_file_depth_from_model_config(nested_cwd):
             redis_url=REDIS,
             jwt_secret_key="dev-jwt",
             otp_secret_key="dev-otp",
+            auth_allowed_origins=DEV_ORIGIN,
+            auth_cookie_secure=False,
         )
 
 
@@ -471,7 +492,8 @@ def test_rediss_is_accepted():
         "otp_ttl",
         "max_attempts",
         "access_token_expire_seconds",
-        "refresh_token_expire_days",
+        "session_absolute_days",
+        "session_idle_days",
     ],
 )
 @pytest.mark.parametrize("value", [0, -1])
@@ -652,3 +674,131 @@ def test_resend_api_key_never_appears_in_repr_or_errors():
     with pytest.raises(ConfigError) as excinfo:
         make(email_from="no-sender-address")
     assert_no_leak(excinfo.value, RESEND_KEY, SENTINEL)
+
+
+# ───────────────────────── Outbox provider (O8, Step 2.2) ─────────────────────────
+@pytest.mark.parametrize("env", ["development", "production"])
+def test_outbox_provider_is_refused_outside_test(env):
+    match = "must be 'resend'" if env == "production" else "only with APP_ENV=test"
+    with pytest.raises(ConfigError, match=match):
+        make(
+            app_env=env,
+            email_provider="outbox",
+            email_outbox_dir="outbox",
+            auth_allowed_origins=DEV_ORIGIN if env == "development" else APP_ORIGIN,
+        )
+
+
+@pytest.mark.parametrize("directory", [None, "", "  "])
+def test_outbox_provider_requires_a_directory(directory):
+    with pytest.raises(ConfigError, match="EMAIL_OUTBOX_DIR is required"):
+        make(app_env="test", email_provider="outbox", email_outbox_dir=directory)
+
+
+def test_outbox_provider_is_accepted_under_test():
+    settings = make(app_env="test", email_provider="outbox", email_outbox_dir="outbox")
+    assert settings.email_provider == "outbox"
+
+
+# ───────────────────────── Browser auth (Step 2.1, D2, D25) ─────────────────────────
+def _without_auth(**overrides: Any) -> dict[str, Any]:
+    values: dict[str, Any] = {
+        "app_env": "production",
+        "database_url": DB,
+        "redis_url": REDIS,
+        "jwt_secret_key": JWT_STRONG,
+        "otp_secret_key": OTP_STRONG,
+        "forwarded_allow_ips": PROXIES,
+        "email_provider": "resend",
+        "resend_api_key": RESEND_KEY,
+        "email_from": SENDER,
+    }
+    values.update(overrides)
+    return values
+
+
+@pytest.mark.parametrize("env", ["development", "production"])
+def test_auth_settings_are_required_outside_test(env):
+    with pytest.raises(ConfigError, match="AUTH_ALLOWED_ORIGINS is required"):
+        Settings(_env_file=None, **_without_auth(app_env=env, auth_cookie_secure=True))  # type: ignore[call-arg]
+    with pytest.raises(ConfigError, match="AUTH_COOKIE_SECURE is required"):
+        Settings(  # type: ignore[call-arg]
+            _env_file=None,
+            **_without_auth(app_env=env, auth_allowed_origins=APP_ORIGIN),
+        )
+
+
+def test_test_defaults_apply_only_under_app_env_test():
+    settings = Settings(_env_file=None, **_without_auth(app_env="test"))  # type: ignore[call-arg]
+    assert settings.allowed_origins == ("https://test",)
+    assert settings.cookie_secure is True
+
+
+@pytest.mark.parametrize("env", ["test", "production"])
+def test_insecure_cookie_only_in_development(env):
+    with pytest.raises(ConfigError, match="AUTH_COOKIE_SECURE=false"):
+        make(app_env=env, auth_cookie_secure=False)
+    assert make(app_env="development", auth_cookie_secure=False).cookie_secure is False
+
+
+def test_production_requires_https_origins():
+    with pytest.raises(ConfigError, match="https:// in production"):
+        make(auth_allowed_origins="http://app.example.invalid")
+    assert make(app_env="development", auth_allowed_origins="http://localhost:5173")
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "*",
+        "null",
+        "https://app.example.invalid/",
+        "https://app.example.invalid/path",
+        "https://app.example.invalid?q=1",
+        "https://user@app.example.invalid",
+        "ftp://app.example.invalid",
+        "app.example.invalid",
+        "https://*.example.invalid",
+        "https://a.example.invalid,,https://b.example.invalid",
+        "",
+    ],
+)
+def test_invalid_origins_are_rejected_without_echo(raw):
+    with pytest.raises(ConfigError, match="AUTH_ALLOWED_ORIGINS") as exc:
+        make(
+            auth_allowed_origins=raw + SENTINEL if raw not in ("", "*", "null") else raw
+        )
+    assert_no_leak(exc.value)
+
+
+def test_origins_are_canonicalized():
+    settings = make(
+        auth_allowed_origins="HTTPS://App.Example.Invalid:443, https://b.example.invalid:8443"
+    )
+    assert settings.allowed_origins == (
+        "https://app.example.invalid",
+        "https://b.example.invalid:8443",
+    )
+
+
+@pytest.mark.parametrize("value", [4, 31, 60, 0, -1])
+def test_recovery_window_cannot_be_weakened(value):
+    with pytest.raises(ConfigError, match="SESSION_REFRESH_RECOVERY_SECONDS"):
+        make(session_refresh_recovery_seconds=value)
+
+
+@pytest.mark.parametrize("value", [5, 17, 30])
+def test_recovery_window_accepts_5_to_30(value):
+    assert (
+        make(session_refresh_recovery_seconds=value).session_refresh_recovery_seconds
+        == value
+    )
+
+
+def test_recovery_window_defaults_to_30():
+    assert make().session_refresh_recovery_seconds == 30
+
+
+def test_idle_cannot_exceed_absolute():
+    with pytest.raises(ConfigError, match="SESSION_IDLE_DAYS"):
+        make(session_idle_days=31, session_absolute_days=30)

@@ -46,6 +46,14 @@ async def test_user_update(db_session, make_user):
 
 
 @pytest.mark.asyncio
+async def test_user_update_refuses_email(db_session, make_user):
+    """Email changes go only through IdentityService.change_email (D23)."""
+    user = await make_user()
+    with pytest.raises(ValueError, match="email"):
+        await UserRepository(db_session).update_user(user.id, email="x@example.com")
+
+
+@pytest.mark.asyncio
 async def test_user_update_rejects_invalid_field(db_session, make_user):
     user = await make_user()
 
@@ -73,7 +81,6 @@ async def test_organization_create_and_get(db_session):
     org = await repo.create_organization(unique_name(), OrgType.buyer, "Cairo")
 
     assert (await repo.get_organization_by_id(org.id)).id == org.id
-    assert (await repo.get_organization_by_name(org.name)).id == org.id
 
 
 @pytest.mark.asyncio
@@ -233,38 +240,60 @@ async def test_membership_delete(db_session, make_user):
 
 
 @pytest.mark.asyncio
-async def test_session_create_get_and_revoke(db_session, make_user):
+async def test_session_create_find_and_revoke(db_session, make_user):
     user = await make_user()
     repo = SessionRepository(db_session)
-    token_hash = uuid.uuid4().hex
+    now = datetime.now(UTC)
+    token_hash = uuid.uuid4().hex + uuid.uuid4().hex
 
-    session = await repo.create_session(
-        user_id=user.id,
-        organization_id=None,
-        refresh_token_hash=token_hash,
-        expires_at=datetime.now(UTC) + timedelta(days=1),
+    session_id = await repo.create_session(user.id, now + timedelta(days=1), now)
+    token_id = uuid.uuid4()
+    await repo.create_token(
+        token_id=token_id,
+        session_id=session_id,
+        token_hash=token_hash,
+        expires_at=now + timedelta(days=1),
     )
 
-    found = await repo.get_by_token_hash(token_hash)
-
-    assert found.id == session.id
-    assert await repo.revoke_session(session.id) is True
-    assert await repo.revoke_session(session.id) is False
+    found = await repo.find_token(token_hash)
+    assert found is not None
+    assert (found.id, found.session_id) == (token_id, session_id)
+    assert await repo.find_token("0" * 64) is None
+    assert await repo.is_session_live(session_id, user.id, now)
+    assert await repo.revoke_session(session_id, "logout", now) is True
+    assert await repo.revoke_session(session_id, "logout", now) is False
+    assert not await repo.is_session_live(session_id, user.id, now)
 
 
 @pytest.mark.asyncio
 async def test_revoke_all_sessions(db_session, make_user):
     user = await make_user()
+    other = await make_user()
     repo = SessionRepository(db_session)
-    expires = datetime.now(UTC) + timedelta(days=1)
+    now = datetime.now(UTC)
+    expires = now + timedelta(days=1)
 
-    first = await repo.create_session(user.id, None, uuid.uuid4().hex, expires)
-    second = await repo.create_session(user.id, None, uuid.uuid4().hex, expires)
+    first = await repo.create_session(user.id, expires, now)
+    second = await repo.create_session(user.id, expires, now)
+    kept = await repo.create_session(other.id, expires, now)
 
-    await repo.revoke_all_for_user(user.id)
+    await repo.lock_user(user.id, share=False)
+    revoked = await repo.revoke_all_for_user(user.id, "logout_all", now)
 
-    await db_session.refresh(first)
-    await db_session.refresh(second)
+    assert set(revoked) == {first, second}
+    assert not await repo.is_session_live(first, user.id, now)
+    assert not await repo.is_session_live(second, user.id, now)
+    assert await repo.is_session_live(kept, other.id, now)
 
-    assert first.revoked_at is not None
-    assert second.revoked_at is not None
+
+@pytest.mark.asyncio
+async def test_unknown_revoke_reason_is_rejected_by_the_database(db_session, make_user):
+    from sqlalchemy.exc import IntegrityError
+
+    user = await make_user()
+    repo = SessionRepository(db_session)
+    now = datetime.now(UTC)
+    session_id = await repo.create_session(user.id, now + timedelta(days=1), now)
+    with pytest.raises(IntegrityError, match="ck_sessions_revoke_reason_known"):
+        async with db_session.begin_nested():
+            await repo.revoke_session(session_id, "because", now)

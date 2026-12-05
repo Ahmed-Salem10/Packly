@@ -1,8 +1,9 @@
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 from typing import ClassVar
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import and_, delete, func, insert, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from packly.modules.identity.models import (
@@ -10,6 +11,7 @@ from packly.modules.identity.models import (
     MembershipType,
     Organizations,
     OrgType,
+    RefreshTokens,
     Sessions,
     Users,
 )
@@ -57,16 +59,12 @@ class UserRepository:
         user_id: uuid.UUID,
         **kwargs,
     ) -> Users | None:
-        allowed_fields = {"name", "email", "phone"}
+        # Email changes go only through IdentityService.change_email, which
+        # revokes every session in the same transaction (D23).
+        allowed_fields = {"name", "phone"}
         invalid = set(kwargs) - allowed_fields
         if invalid:
             raise ValueError(f"Fields cannot be updated: {sorted(invalid)}")
-
-        if "email" in kwargs:
-            # A new address is unproven: the account becomes unverified and
-            # can no longer sign in or refresh (fail-closed).
-            kwargs["email"] = normalize_email(kwargs["email"])
-            kwargs["email_verified_at"] = None
 
         if kwargs:
             await self.session.execute(
@@ -75,6 +73,19 @@ class UserRepository:
             await self.session.flush()
 
         return await self.get_user_by_id(user_id)
+
+    async def set_email_unverified(self, user_id: uuid.UUID, email: str) -> None:
+        """New, unproven address: the account becomes unverified (fail-closed).
+
+        Only for ``IdentityService.change_email``, which holds the user row
+        lock and revokes all sessions in the same transaction.
+        """
+        await self.session.execute(
+            update(Users)
+            .where(Users.id == user_id)
+            .values(email=normalize_email(email), email_verified_at=None)
+            .execution_options(synchronize_session=False)
+        )
 
     async def delete_user(self, user_id: uuid.UUID) -> None:
         await self.session.execute(delete(Users).where(Users.id == user_id))
@@ -89,7 +100,7 @@ class OrganizationRepository:
         self,
         name: str,
         org_type: OrgType,
-        address: str,
+        address: str | None,
     ) -> Organizations:
         new_org = Organizations(
             name=name,
@@ -119,15 +130,6 @@ class OrganizationRepository:
         )
         return result.scalar_one_or_none()
 
-    async def get_organization_by_name(
-        self,
-        name: str,
-    ) -> Organizations | None:
-        result = await self.session.execute(
-            select(Organizations).where(Organizations.name == name)
-        )
-        return result.scalar_one_or_none()
-
     async def get_user_organizations(
         self,
         user_id: uuid.UUID,
@@ -143,6 +145,40 @@ class OrganizationRepository:
         return [
             (organization, MembershipType(role)) for organization, role in result.all()
         ]
+
+    async def list_member_organizations(
+        self,
+        user_id: uuid.UUID,
+        *,
+        after: tuple[datetime, uuid.UUID] | None,
+        limit: int,
+    ) -> list[tuple[Organizations, Memberships]]:
+        """Buyer and factory organizations the user belongs to (exception in
+        plan 1.7: scoped by ``user_id``). Oldest membership first; keyset on
+        the membership's ``(created_at, id)``. Never the staff organization."""
+        query = (
+            select(Organizations, Memberships)
+            .join(Memberships, Memberships.organization_id == Organizations.id)
+            .where(
+                Memberships.user_id == user_id,
+                Organizations.type != OrgType.staff,
+            )
+        )
+        if after is not None:
+            created_at, membership_id = after
+            query = query.where(
+                or_(
+                    Memberships.created_at > created_at,
+                    and_(
+                        Memberships.created_at == created_at,
+                        Memberships.id > membership_id,
+                    ),
+                )
+            )
+        result = await self.session.execute(
+            query.order_by(Memberships.created_at, Memberships.id).limit(limit)
+        )
+        return [(org, membership) for org, membership in result.all()]
 
     async def update_organization(
         self,
@@ -232,6 +268,14 @@ class MembershipRepository:
         )
         await self.session.flush()
 
+    async def count_members(self, organization_id: uuid.UUID) -> int:
+        result = await self.session.execute(
+            select(func.count())
+            .select_from(Memberships)
+            .where(Memberships.organization_id == organization_id)
+        )
+        return result.scalar_one()
+
     async def count_owners(self, organization_id: uuid.UUID) -> int:
         result = await self.session.execute(
             select(func.count())
@@ -260,6 +304,26 @@ class MembershipRepository:
 
     _UPDATABLE_FIELDS: ClassVar[set[str]] = {"role"}
 
+    async def list_for_me(self, user_id: uuid.UUID) -> list:
+        """Memberships with their organizations, for ``/v1/me`` (design 5.10).
+
+        Column-level rows ordered by membership creation time, then
+        organization id. Staff organizations included; the caller splits them.
+        """
+        result = await self.session.execute(
+            select(
+                Organizations.id,
+                Organizations.name,
+                Organizations.type,
+                Organizations.verified,
+                Memberships.role,
+            )
+            .join(Organizations, Organizations.id == Memberships.organization_id)
+            .where(Memberships.user_id == user_id)
+            .order_by(Memberships.created_at, Organizations.id)
+        )
+        return list(result.all())
+
     async def update_membership(
         self,
         user_id: uuid.UUID,
@@ -284,54 +348,312 @@ class MembershipRepository:
         return await self.get_membership(user_id, organization_id)
 
 
+@dataclass(frozen=True)
+class TokenRef:
+    id: uuid.UUID
+    session_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class LockedSession:
+    id: uuid.UUID
+    user_id: uuid.UUID
+    expires_at: datetime
+    revoked_at: datetime | None
+
+
+@dataclass(frozen=True)
+class LockedToken:
+    used_at: datetime | None
+    expires_at: datetime
+
+
+@dataclass(frozen=True)
+class Successor:
+    id: uuid.UUID
+    token_hash: str
+    expires_at: datetime
+    used_at: datetime | None
+    recovery_ciphertext: bytes | None
+    recovery_nonce: bytes | None
+    recovery_expires_at: datetime | None
+    recovery_version: int | None
+
+
+_CLEAR_RECOVERY = {
+    "recovery_ciphertext": None,
+    "recovery_nonce": None,
+    "recovery_expires_at": None,
+    "recovery_version": None,
+}
+
+
 class SessionRepository:
+    """Sessions and refresh tokens (design 9.2).
+
+    Rules: column-level reads only (never ORM entities, so the identity map
+    can never serve a stale row), Core writes with ``synchronize_session=False``
+    and ``RETURNING`` where the row count decides an outcome. Locks are taken
+    in the global order users, sessions, refresh_tokens (parent before child).
+    """
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def create_session(
-        self,
-        user_id: uuid.UUID,
-        organization_id: uuid.UUID | None,
-        refresh_token_hash: str,
-        expires_at: datetime,
-    ) -> Sessions:
-        new_session = Sessions(
-            user_id=user_id,
-            organization_id=organization_id,
-            refresh_token_hash=refresh_token_hash,
-            expires_at=expires_at,
-        )
-        self.session.add(new_session)
-        await self.session.flush()
-        return new_session
+    async def transaction_isolation(self) -> str:
+        result = await self.session.execute(text("SHOW transaction_isolation"))
+        return str(result.scalar_one())
 
-    async def get_by_token_hash(self, token_hash: str) -> Sessions | None:
+    # ───── users (locks first in the global order) ─────
+    async def lock_user(self, user_id: uuid.UUID, *, share: bool) -> datetime | None:
+        """Lock the user row (FOR SHARE or FOR UPDATE).
+
+        Returns ``email_verified_at``; raises ``LookupError`` if the user does
+        not exist.
+        """
+        stmt = select(Users.id, Users.email_verified_at).where(Users.id == user_id)
+        stmt = stmt.with_for_update(read=share)
+        row = (await self.session.execute(stmt)).one_or_none()
+        if row is None:
+            raise LookupError("user not found")
+        return row.email_verified_at
+
+    async def user_verified_at(self, user_id: uuid.UUID) -> datetime | None:
+        """Plain read, no lock (refresh must not wait on ``users``)."""
         result = await self.session.execute(
-            select(Sessions).where(Sessions.refresh_token_hash == token_hash)
+            select(Users.email_verified_at).where(Users.id == user_id)
         )
         return result.scalar_one_or_none()
 
-    async def revoke_session(self, session_id: uuid.UUID) -> bool:
-        """Atomically revoke only if the session is not already revoked."""
-        result = await self.session.execute(
-            update(Sessions)
-            .where(
-                Sessions.id == session_id,
-                Sessions.revoked_at.is_(None),
+    # ───── creation ─────
+    async def create_session(
+        self, user_id: uuid.UUID, expires_at: datetime, now: datetime
+    ) -> uuid.UUID:
+        session_id = uuid.uuid4()
+        await self.session.execute(
+            insert(Sessions).values(
+                id=session_id,
+                user_id=user_id,
+                expires_at=expires_at,
+                last_refreshed_at=now,
             )
-            .values(revoked_at=func.now())
-            .returning(Sessions.id)
         )
-        await self.session.flush()
+        return session_id
+
+    async def create_token(
+        self,
+        *,
+        token_id: uuid.UUID,
+        session_id: uuid.UUID,
+        token_hash: str,
+        expires_at: datetime,
+        parent_id: uuid.UUID | None = None,
+        recovery_ciphertext: bytes | None = None,
+        recovery_nonce: bytes | None = None,
+        recovery_expires_at: datetime | None = None,
+        recovery_version: int | None = None,
+    ) -> None:
+        await self.session.execute(
+            insert(RefreshTokens).values(
+                id=token_id,
+                session_id=session_id,
+                parent_id=parent_id,
+                token_hash=token_hash,
+                expires_at=expires_at,
+                recovery_ciphertext=recovery_ciphertext,
+                recovery_nonce=recovery_nonce,
+                recovery_expires_at=recovery_expires_at,
+                recovery_version=recovery_version,
+            )
+        )
+
+    # ───── rotation reads ─────
+    async def find_token(self, token_hash: str) -> TokenRef | None:
+        row = (
+            await self.session.execute(
+                select(RefreshTokens.id, RefreshTokens.session_id).where(
+                    RefreshTokens.token_hash == token_hash
+                )
+            )
+        ).one_or_none()
+        return None if row is None else TokenRef(row.id, row.session_id)
+
+    async def lock_session(self, session_id: uuid.UUID) -> LockedSession | None:
+        row = (
+            await self.session.execute(
+                select(
+                    Sessions.id,
+                    Sessions.user_id,
+                    Sessions.expires_at,
+                    Sessions.revoked_at,
+                )
+                .where(Sessions.id == session_id)
+                .with_for_update()
+            )
+        ).one_or_none()
+        if row is None:
+            return None
+        return LockedSession(row.id, row.user_id, row.expires_at, row.revoked_at)
+
+    async def lock_token(self, token_id: uuid.UUID) -> LockedToken | None:
+        row = (
+            await self.session.execute(
+                select(RefreshTokens.used_at, RefreshTokens.expires_at)
+                .where(RefreshTokens.id == token_id)
+                .with_for_update()
+            )
+        ).one_or_none()
+        return None if row is None else LockedToken(row.used_at, row.expires_at)
+
+    async def lock_successor(self, parent_id: uuid.UUID) -> Successor | None:
+        row = (
+            await self.session.execute(
+                select(
+                    RefreshTokens.id,
+                    RefreshTokens.token_hash,
+                    RefreshTokens.expires_at,
+                    RefreshTokens.used_at,
+                    RefreshTokens.recovery_ciphertext,
+                    RefreshTokens.recovery_nonce,
+                    RefreshTokens.recovery_expires_at,
+                    RefreshTokens.recovery_version,
+                )
+                .where(RefreshTokens.parent_id == parent_id)
+                .with_for_update()
+            )
+        ).one_or_none()
+        if row is None:
+            return None
+        return Successor(
+            id=row.id,
+            token_hash=row.token_hash,
+            expires_at=row.expires_at,
+            used_at=row.used_at,
+            recovery_ciphertext=row.recovery_ciphertext,
+            recovery_nonce=row.recovery_nonce,
+            recovery_expires_at=row.recovery_expires_at,
+            recovery_version=row.recovery_version,
+        )
+
+    # ───── rotation writes ─────
+    async def clear_expired_recovery(
+        self, session_id: uuid.UUID, now: datetime
+    ) -> None:
+        await self.session.execute(
+            update(RefreshTokens)
+            .where(
+                RefreshTokens.session_id == session_id,
+                RefreshTokens.recovery_expires_at <= now,
+            )
+            .values(**_CLEAR_RECOVERY)
+            .execution_options(synchronize_session=False)
+        )
+
+    async def mark_used(self, token_id: uuid.UUID, now: datetime) -> bool:
+        """``used_at`` is set only if still NULL; also ends the token's recovery."""
+        result = await self.session.execute(
+            update(RefreshTokens)
+            .where(RefreshTokens.id == token_id, RefreshTokens.used_at.is_(None))
+            .values(used_at=now, **_CLEAR_RECOVERY)
+            .returning(RefreshTokens.id)
+            .execution_options(synchronize_session=False)
+        )
         return result.scalar_one_or_none() is not None
 
-    async def revoke_all_for_user(self, user_id: uuid.UUID) -> None:
+    async def touch_session(self, session_id: uuid.UUID, now: datetime) -> None:
         await self.session.execute(
             update(Sessions)
+            .where(Sessions.id == session_id)
+            .values(last_refreshed_at=now)
+            .execution_options(synchronize_session=False)
+        )
+
+    # ───── revocation ─────
+    async def _clear_recovery_of(self, session_filter) -> None:
+        await self.session.execute(
+            update(RefreshTokens)
             .where(
+                RefreshTokens.session_id.in_(session_filter),
+                RefreshTokens.recovery_ciphertext.is_not(None),
+            )
+            .values(**_CLEAR_RECOVERY)
+            .execution_options(synchronize_session=False)
+        )
+
+    async def revoke_session(
+        self, session_id: uuid.UUID, reason: str, now: datetime
+    ) -> bool:
+        """Revoke one live session and erase its recovery data. Idempotent."""
+        result = await self.session.execute(
+            update(Sessions)
+            .where(Sessions.id == session_id, Sessions.revoked_at.is_(None))
+            .values(revoked_at=now, revoke_reason=reason)
+            .returning(Sessions.id)
+            .execution_options(synchronize_session=False)
+        )
+        revoked = result.scalar_one_or_none() is not None
+        await self._clear_recovery_of(
+            select(Sessions.id).where(Sessions.id == session_id)
+        )
+        return revoked
+
+    async def revoke_all_for_user(
+        self, user_id: uuid.UUID, reason: str, now: datetime
+    ) -> list[uuid.UUID]:
+        """Revoke every live session of the user.
+
+        The caller must hold the user row ``FOR UPDATE`` (design 9.2 rule 4).
+        """
+        result = await self.session.execute(
+            update(Sessions)
+            .where(Sessions.user_id == user_id, Sessions.revoked_at.is_(None))
+            .values(revoked_at=now, revoke_reason=reason)
+            .returning(Sessions.id)
+            .execution_options(synchronize_session=False)
+        )
+        revoked = list(result.scalars().all())
+        await self._clear_recovery_of(
+            select(Sessions.id).where(Sessions.user_id == user_id)
+        )
+        return revoked
+
+    # ───── maintenance (design 14.4) ─────
+    async def delete_ended_sessions(self, before: datetime) -> int:
+        """Delete sessions revoked or expired before ``before`` (tokens cascade)."""
+        result = await self.session.execute(
+            delete(Sessions)
+            .where(
+                (Sessions.revoked_at < before)
+                | ((Sessions.revoked_at.is_(None)) & (Sessions.expires_at < before))
+            )
+            .returning(Sessions.id)
+            .execution_options(synchronize_session=False)
+        )
+        return len(result.scalars().all())
+
+    async def clear_all_expired_recovery(self, now: datetime) -> int:
+        result = await self.session.execute(
+            update(RefreshTokens)
+            .where(RefreshTokens.recovery_expires_at <= now)
+            .values(**_CLEAR_RECOVERY)
+            .returning(RefreshTokens.id)
+            .execution_options(synchronize_session=False)
+        )
+        return len(result.scalars().all())
+
+    # ───── per-request check (layer 1) ─────
+    async def is_session_live(
+        self, session_id: uuid.UUID, user_id: uuid.UUID, now: datetime
+    ) -> bool:
+        result = await self.session.execute(
+            select(Sessions.id)
+            .join(Users, Users.id == Sessions.user_id)
+            .where(
+                Sessions.id == session_id,
                 Sessions.user_id == user_id,
                 Sessions.revoked_at.is_(None),
+                Sessions.expires_at > now,
+                Users.email_verified_at.is_not(None),
             )
-            .values(revoked_at=func.now())
         )
-        await self.session.flush()
+        return result.scalar_one_or_none() is not None

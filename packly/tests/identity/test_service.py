@@ -13,7 +13,6 @@ from packly.modules.identity.service import (
     IdentityService,
     LastOwnerError,
     MembershipAlreadyExistsError,
-    OrganizationAlreadyExistsError,
     OrganizationNotFoundError,
     PermissionDeniedError,
     UserAlreadyExistsError,
@@ -130,7 +129,7 @@ async def test_create_organization_success(db_session, make_user):
         user.id,
         OrganizationCreate(
             name=unique_name(),
-            org_type=OrgType.buyer,
+            type=OrgType.buyer,
             address="Cairo",
         ),
     )
@@ -143,34 +142,37 @@ async def test_create_organization_success(db_session, make_user):
 
 @pytest.mark.asyncio
 async def test_create_organization_rejects_staff(db_session, make_user):
+    """The schema refuses ``staff`` (422); the service refuses it again if a
+    caller bypasses validation."""
     user = await make_user()
 
     with pytest.raises(PermissionDeniedError):
         await IdentityService(db_session).create_organization(
             user.id,
-            OrganizationCreate(
+            OrganizationCreate.model_construct(
                 name=unique_name(),
-                org_type=OrgType.staff,
+                type=OrgType.staff,
                 address="Cairo",
             ),
         )
 
 
 @pytest.mark.asyncio
-async def test_create_organization_duplicate_name(db_session, make_user):
+async def test_create_organization_allows_duplicate_names(db_session, make_user):
+    """Step 2.3 (Q2): names are display attributes; ids are the identity."""
     user = await make_user()
     service = IdentityService(db_session)
 
     data = OrganizationCreate(
         name=unique_name(),
-        org_type=OrgType.buyer,
+        type=OrgType.buyer,
         address="Cairo",
     )
 
-    await service.create_organization(user.id, data)
-
-    with pytest.raises(OrganizationAlreadyExistsError):
-        await service.create_organization(user.id, data)
+    first = await service.create_organization(user.id, data)
+    second = await service.create_organization(user.id, data)
+    assert first.id != second.id
+    assert first.name == second.name
 
 
 @pytest.mark.asyncio
@@ -180,7 +182,7 @@ async def test_create_organization_missing_creator(db_session):
             uuid.uuid4(),
             OrganizationCreate(
                 name=unique_name(),
-                org_type=OrgType.buyer,
+                type=OrgType.buyer,
                 address="Cairo",
             ),
         )
@@ -195,7 +197,7 @@ async def test_get_user_organizations(db_session, make_user):
         user.id,
         OrganizationCreate(
             name=unique_name(),
-            org_type=OrgType.buyer,
+            type=OrgType.buyer,
             address="Cairo",
         ),
     )
@@ -227,7 +229,7 @@ async def test_add_member_success(db_session, make_user):
         owner.id,
         OrganizationCreate(
             name=unique_name(),
-            org_type=OrgType.buyer,
+            type=OrgType.buyer,
             address="Cairo",
         ),
     )
@@ -255,7 +257,7 @@ async def test_add_member_rejects_non_owner(db_session, make_user):
         owner.id,
         OrganizationCreate(
             name=unique_name(),
-            org_type=OrgType.buyer,
+            type=OrgType.buyer,
             address="Cairo",
         ),
     )
@@ -280,7 +282,7 @@ async def test_add_member_unknown_email(db_session, make_user):
         owner.id,
         OrganizationCreate(
             name=unique_name(),
-            org_type=OrgType.buyer,
+            type=OrgType.buyer,
             address="Cairo",
         ),
     )
@@ -306,7 +308,7 @@ async def test_add_member_duplicate(db_session, make_user):
         owner.id,
         OrganizationCreate(
             name=unique_name(),
-            org_type=OrgType.buyer,
+            type=OrgType.buyer,
             address="Cairo",
         ),
     )
@@ -332,7 +334,7 @@ async def test_change_member_role_success(db_session, make_user):
         owner.id,
         OrganizationCreate(
             name=unique_name(),
-            org_type=OrgType.buyer,
+            type=OrgType.buyer,
             address="Cairo",
         ),
     )
@@ -366,7 +368,7 @@ async def test_change_member_role_rejects_non_owner(db_session, make_user):
         owner.id,
         OrganizationCreate(
             name=unique_name(),
-            org_type=OrgType.buyer,
+            type=OrgType.buyer,
             address="Cairo",
         ),
     )
@@ -398,7 +400,7 @@ async def test_cannot_demote_last_owner(db_session, make_user):
         owner.id,
         OrganizationCreate(
             name=unique_name(),
-            org_type=OrgType.buyer,
+            type=OrgType.buyer,
             address="Cairo",
         ),
     )
@@ -422,7 +424,7 @@ async def test_remove_member_success(db_session, make_user):
         owner.id,
         OrganizationCreate(
             name=unique_name(),
-            org_type=OrgType.buyer,
+            type=OrgType.buyer,
             address="Cairo",
         ),
     )
@@ -450,7 +452,7 @@ async def test_cannot_remove_last_owner(db_session, make_user):
         owner.id,
         OrganizationCreate(
             name=unique_name(),
-            org_type=OrgType.buyer,
+            type=OrgType.buyer,
             address="Cairo",
         ),
     )
@@ -469,7 +471,7 @@ async def test_list_members_requires_membership(db_session, make_user):
         owner.id,
         OrganizationCreate(
             name=unique_name(),
-            org_type=OrgType.buyer,
+            type=OrgType.buyer,
             address="Cairo",
         ),
     )
@@ -488,7 +490,7 @@ async def test_list_members_success(db_session, make_user):
         owner.id,
         OrganizationCreate(
             name=unique_name(),
-            org_type=OrgType.buyer,
+            type=OrgType.buyer,
             address="Cairo",
         ),
     )
@@ -509,13 +511,19 @@ async def test_list_members_success(db_session, make_user):
 
 @pytest.mark.asyncio
 async def test_login_refuses_an_unverified_account(db_session, make_user):
-    """Fail-closed for every caller of login(), not only the HTTP route."""
-    from packly.modules.identity.service import EmailNotVerifiedError
+    """Fail-closed for every caller of login(), not only the HTTP route.
 
-    unverified = await make_user(email_verified=False)
+    Since Step 2.1 sign-in lives in SessionService.login(user_id).
+    """
+    from packly.modules.identity.sessions import (
+        AccountNotVerifiedError,
+        SessionService,
+    )
 
-    with pytest.raises(EmailNotVerifiedError):
-        await IdentityService(db_session).login(unverified)
+    unverified_id = (await make_user(email_verified=False)).id
+
+    with pytest.raises(AccountNotVerifiedError):
+        await SessionService(db_session).login(unverified_id)
 
 
 @pytest.mark.asyncio

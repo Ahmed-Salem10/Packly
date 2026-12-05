@@ -20,6 +20,10 @@ Safety
    test database, confirms ``current_database()`` ends with ``_test`` and
    that the schema is at the Alembic head. It never migrates, truncates,
    drops or recreates anything; on mismatch it stops the run.
+5. Tests marked ``e2e_db`` drop and recreate the end-to-end database
+   ``packly_e2e`` (``scripts/e2e_server.py prepare``). An ordinary run
+   deselects them, so it can never destroy that database; they run only when
+   ``PACKLY_RUN_E2E_DB_TESTS=1`` is set explicitly (CI: its own step).
 
 Commit / rollback behavior
 --------------------------
@@ -50,6 +54,7 @@ Verification and known limitations
 
 import os
 import uuid
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -88,6 +93,7 @@ from packly.core.ratelimit import limiter
 from packly.main import app
 from packly.modules.identity.models import Users
 from packly.modules.identity.repository import UserRepository
+from packly.modules.identity.sessions import IssuedTokens, SessionService
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -95,6 +101,29 @@ _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 def _is_local(host: str | None) -> bool:
     return (host or "").strip("[]").lower() in _LOCAL_HOSTS
+
+
+# ───────────── Destructive end-to-end database tests: explicit opt-in ─────────────
+E2E_DB_OPT_IN = "PACKLY_RUN_E2E_DB_TESTS"
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers",
+        f"e2e_db: drops and recreates packly_e2e; runs only with {E2E_DB_OPT_IN}=1",
+    )
+
+
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    """Deselect (not skip) ``e2e_db`` tests unless explicitly opted in."""
+    if os.environ.get(E2E_DB_OPT_IN) == "1":
+        return
+    destructive = [item for item in items if item.get_closest_marker("e2e_db")]
+    if destructive:
+        config.hook.pytest_deselected(items=destructive)
+        items[:] = [item for item in items if not item.get_closest_marker("e2e_db")]
 
 
 # ───────────────────────── Post-import verification (no I/O) ─────────────
@@ -180,19 +209,61 @@ async def db_session(verified_test_db: GuardResult):
         await engine.dispose()
 
 
-@pytest_asyncio.fixture
-async def client(db_session: AsyncSession):
+# Browser-like defaults: every request carries an allowed Origin and the CSRF
+# header, like the real frontend (design 6.5). CSRF tests use ``bare_client``.
+TEST_ORIGIN = "https://test"
+BROWSER_HEADERS = {"Origin": TEST_ORIGIN, "X-Packly-CSRF": "1"}
+
+
+@asynccontextmanager
+async def _app_client(
+    db_session: AsyncSession, headers: dict[str, str], *, raise_errors: bool = True
+):
     async def _override():
         yield db_session
 
     app.dependency_overrides[get_db] = _override
     limiter.enabled = False  # rate limits live in Redis and would leak between runs
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as c:
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app, raise_app_exceptions=raise_errors),
+            base_url=TEST_ORIGIN,
+            headers=headers,
+        ) as c:
+            yield c
+    finally:
+        app.dependency_overrides.clear()
+        limiter.enabled = True
+
+
+@pytest_asyncio.fixture
+async def client(db_session: AsyncSession):
+    async with _app_client(db_session, BROWSER_HEADERS) as c:
         yield c
-    app.dependency_overrides.clear()
-    limiter.enabled = True
+
+
+@pytest_asyncio.fixture
+async def bare_client(db_session: AsyncSession):
+    """No Origin and no CSRF header: for AuthCsrfMiddleware tests."""
+    async with _app_client(db_session, {}) as c:
+        yield c
+
+
+@pytest_asyncio.fixture
+async def internal_client(db_session: AsyncSession):
+    """Like ``client``, but unhandled errors become the app's 500 response."""
+    async with _app_client(db_session, BROWSER_HEADERS, raise_errors=False) as c:
+        yield c
+
+
+@pytest_asyncio.fixture
+async def sign_in(db_session: AsyncSession):
+    """Create a real session for a user (as OTP verify would) and return it."""
+
+    async def _sign_in(user: Users) -> IssuedTokens:
+        return await SessionService(db_session).login(user.id)
+
+    return _sign_in
 
 
 @pytest_asyncio.fixture

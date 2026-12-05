@@ -1,0 +1,237 @@
+import * as Dialog from "@radix-ui/react-dialog";
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import { useState } from "react";
+import { NavLink, Outlet, useLocation, useMatch, useNavigate } from "react-router";
+import { useAuth } from "../auth/AuthProvider";
+import type { Me } from "../api/http";
+import {
+  BoxIcon,
+  BuildingIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  CloseIcon,
+  FactoryIcon,
+  LogoutIcon,
+  MenuIcon,
+  PlusIcon,
+} from "../components/icons";
+import { Notice, cx } from "../components/ui";
+import { ROLE_LABEL, TYPE_LABEL } from "../features/organizations/labels";
+import { navFor } from "./nav";
+import { SessionExpiredDialog } from "./SessionExpiredDialog";
+
+type Membership = Me["memberships"][number];
+
+/** The organization in the URL, if `/v1/me` lists it (the server still checks). */
+function useActiveMembership(me: Me): Membership | null {
+  const match = useMatch("/o/:orgId/*");
+  const orgId = match?.params.orgId;
+  return me.memberships.find((m) => m.organization.id === orgId) ?? null;
+}
+
+export function AppShell({ me }: { me: Me }) {
+  const [drawer, setDrawer] = useState(false);
+  const active = useActiveMembership(me);
+  return (
+    <div className="flex min-h-dvh">
+      <aside className="sticky top-0 hidden h-dvh w-sidebar shrink-0 flex-col border-s border-outline-variant bg-surface-lowest lg:flex">
+        <SidebarContent active={active} />
+      </aside>
+      <Dialog.Root open={drawer} onOpenChange={setDrawer}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-on-surface/40 lg:hidden" />
+          <Dialog.Content className="fixed inset-y-0 start-0 z-50 flex w-[min(18rem,85vw)] flex-col bg-surface-lowest shadow-[var(--shadow-raised)] lg:hidden">
+            <Dialog.Title className="sr-only">القائمة</Dialog.Title>
+            <Dialog.Description className="sr-only">التنقل الرئيسي في Packly</Dialog.Description>
+            <Dialog.Close className="absolute end-3 top-4 grid size-9 place-items-center rounded-control text-on-surface-variant hover:bg-surface-low" aria-label="إغلاق القائمة">
+              <CloseIcon size={20} />
+            </Dialog.Close>
+            <SidebarContent active={active} onNavigate={() => { setDrawer(false); }} />
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-header items-center gap-3 border-b border-outline-variant bg-surface-lowest px-4 sm:px-6">
+          <button
+            type="button"
+            onClick={() => { setDrawer(true); }}
+            className="grid size-10 place-items-center rounded-control text-on-surface-variant hover:bg-surface-low lg:hidden"
+            aria-label="فتح القائمة"
+          >
+            <MenuIcon />
+          </button>
+          <OrgSwitcher me={me} active={active} />
+          <div className="flex-1" />
+          <UserMenu me={me} />
+        </header>
+        <main id="main" className="mx-auto w-full max-w-[90rem] flex-1 px-4 py-6 sm:px-6 sm:py-8">
+          <Outlet />
+        </main>
+      </div>
+      <SessionExpiredDialog previousUserId={me.user.id} />
+    </div>
+  );
+}
+
+function SidebarContent({ active, onNavigate }: { active: Membership | null; onNavigate?: () => void }) {
+  return (
+    <div className="flex h-full flex-col gap-6 p-4">
+      <div className="flex items-center gap-3 px-2 pt-1">
+        <span className="grid size-9 place-items-center rounded-control bg-primary text-on-primary">
+          <BoxIcon size={20} />
+        </span>
+        <span className="text-title font-bold">Packly</span>
+      </div>
+      {active && (
+        <div className="flex flex-col gap-0.5 rounded-control bg-surface-low px-3 py-2.5">
+          <span className="truncate text-label font-semibold">{active.organization.name}</span>
+          <span className="text-body-sm text-on-surface-variant">
+            {TYPE_LABEL[active.organization.type]} · {ROLE_LABEL[active.role]}
+          </span>
+        </div>
+      )}
+      <nav aria-label="التنقل الرئيسي" className="flex flex-col gap-1">
+        {navFor(active?.organization.id ?? null).map(({ to, label, Icon, end }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={end === true}
+            {...(onNavigate ? { onClick: onNavigate } : {})}
+            className={({ isActive }) =>
+              cx(
+                "flex items-center gap-3 rounded-control px-3 py-2.5 text-label font-semibold transition-colors duration-[var(--duration-state)]",
+                isActive
+                  ? "bg-primary-container text-on-primary-container"
+                  : "text-on-surface-variant hover:bg-surface-low hover:text-on-surface",
+              )
+            }
+          >
+            <Icon size={20} />
+            {label}
+          </NavLink>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+/** Switching is navigation only: no new code and no new token (plan 1.2). */
+function OrgSwitcher({ me, active }: { me: Me; active: Membership | null }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  if (me.memberships.length === 0) return null;
+  return (
+    // Non-modal: the page is not aria-hidden while its links stay focusable.
+    <Menu.Root key={location.pathname} modal={false}>
+      <Menu.Trigger
+        aria-label={active ? `المنشأة الحالية: ${active.organization.name}. تبديل المنشأة` : "اختيار منشأة"}
+        className="flex min-w-0 max-w-[min(18rem,55vw)] items-center gap-2 rounded-control border border-outline-variant px-3 py-2 text-start hover:bg-surface-low"
+      >
+        <BuildingIcon size={18} className="shrink-0 text-on-surface-variant" />
+        <span className="truncate text-label font-semibold">{active ? active.organization.name : "اختر منشأة"}</span>
+        <ChevronDownIcon size={16} className="shrink-0 text-on-surface-variant" />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content
+          align="start"
+          sideOffset={6}
+          className="z-50 max-h-[min(24rem,70vh)] min-w-64 max-w-[90vw] overflow-y-auto rounded-control border border-outline-variant bg-surface-lowest p-1.5 shadow-[var(--shadow-raised)]"
+        >
+          <Menu.Label className="px-2.5 pb-1.5 pt-1 text-label-sm font-semibold text-on-surface-variant">منشآتك</Menu.Label>
+          {me.memberships.map((m) => {
+            const current = m.organization.id === active?.organization.id;
+            return (
+              <Menu.Item
+                key={m.organization.id}
+                textValue={m.organization.name}
+                onSelect={() => void navigate(`/o/${m.organization.id}`)}
+                className="flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-2 outline-none data-[highlighted]:bg-surface-low"
+              >
+                <span className="text-on-surface-variant">
+                  {m.organization.type === "factory" ? <FactoryIcon size={18} /> : <BuildingIcon size={18} />}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-label font-semibold">{m.organization.name}</span>
+                  <span className="text-body-sm text-on-surface-variant">
+                    {TYPE_LABEL[m.organization.type]} · {ROLE_LABEL[m.role]}
+                  </span>
+                </span>
+                {current && (
+                  <>
+                    <CheckIcon size={18} className="text-primary" />
+                    <span className="sr-only">(المنشأة الحالية)</span>
+                  </>
+                )}
+              </Menu.Item>
+            );
+          })}
+          <Menu.Separator className="my-1 h-px bg-outline-variant" />
+          <Menu.Item
+            onSelect={() => void navigate("/organizations/new")}
+            className="flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-2 text-label font-semibold text-primary outline-none data-[highlighted]:bg-surface-low"
+          >
+            <PlusIcon size={18} />
+            منشأة جديدة
+          </Menu.Item>
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "؟";
+}
+
+function UserMenu({ me }: { me: Me }) {
+  const { logout, logoutAll } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [failed, setFailed] = useState(false);
+  const run = async (action: () => Promise<boolean>) => {
+    setFailed(false);
+    if (await action()) void navigate("/login", { replace: true });
+    else setFailed(true);
+  };
+  return (
+    <div className="flex items-center gap-3">
+      {failed && (
+        <div className="hidden sm:block">
+          <Notice tone="error">تعذر تسجيل الخروج. تحقق من الاتصال ثم حاول مرة أخرى.</Notice>
+        </div>
+      )}
+      <Menu.Root key={location.pathname}>
+        <Menu.Trigger className="flex items-center gap-2.5 rounded-control px-2 py-1.5 text-start hover:bg-surface-low">
+          <span aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-primary-container text-label font-bold text-on-primary-container">
+            {initials(me.user.name)}
+          </span>
+          <span className="hidden flex-col leading-tight sm:flex">
+            <span className="text-label font-semibold">{me.user.name}</span>
+            <bdi dir="ltr" className="text-body-sm text-on-surface-variant">{me.user.email}</bdi>
+          </span>
+          <span className="sr-only">قائمة الحساب</span>
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Content align="end" sideOffset={6} className="z-50 min-w-56 rounded-control border border-outline-variant bg-surface-lowest p-1.5 shadow-[var(--shadow-raised)]">
+            <Menu.Item
+              onSelect={() => void run(logout)}
+              className="flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-2 text-label outline-none data-[highlighted]:bg-surface-low"
+            >
+              <LogoutIcon size={18} />
+              تسجيل الخروج
+            </Menu.Item>
+            <Menu.Item
+              onSelect={() => void run(logoutAll)}
+              className="flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-2 text-label text-on-error-container outline-none data-[highlighted]:bg-error-container"
+            >
+              <LogoutIcon size={18} />
+              الخروج من كل الأجهزة
+            </Menu.Item>
+          </Menu.Content>
+        </Menu.Portal>
+      </Menu.Root>
+    </div>
+  );
+}
+

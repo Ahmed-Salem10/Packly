@@ -11,6 +11,7 @@ from packly.core.models import Base
 from packly.modules.identity.models import Users,Organizations,Memberships,Sessions
 from packly.modules.catalog.models import Factory,Capability
 import packly.core.idempotency  # noqa: F401
+import packly.core.audit  # noqa: F401
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config

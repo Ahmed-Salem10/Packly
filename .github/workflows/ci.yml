@@ -123,3 +123,126 @@ jobs:
       # 11. Run tests
       - name: Pytest
         run: uv run pytest -q
+
+      # 12. End-to-end database lifecycle (drops and recreates packly_e2e on
+      #     this disposable service only). Deselected from the run above;
+      #     opted in explicitly here.
+      - name: E2E database lifecycle tests (packly_e2e)
+        env:
+          PACKLY_RUN_E2E_DB_TESTS: "1"
+        run: uv run pytest -q tests/test_e2e_lifecycle.py
+
+  frontend:
+    name: Frontend (types, lint, unit tests, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ./frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Fails when src/api/schema.d.ts differs from packly/openapi.json.
+      - name: API types match the backend schema
+        run: npm run api:check
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  e2e:
+    name: Browser tests BT0–BT12 (Chromium, Firefox, WebKit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [quality-and-tests, frontend]
+    services:
+      postgres-test:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: packly_test
+          POSTGRES_PASSWORD: packly_test_only
+          POSTGRES_DB: packly_test
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -U packly_test -d packly_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis-test:
+        image: redis:7-alpine
+        ports:
+          - 6380:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    # Same TEST_* targets as the backend job; scripts/e2e_server.py derives
+    # packly_e2e and Redis db 14 from them after the test guard validates them.
+    env:
+      APP_ENV: test
+      TEST_DATABASE_URL: postgresql+asyncpg://packly_test:packly_test_only@localhost:5434/packly_test
+      TEST_REDIS_URL: redis://localhost:6380/0
+      JWT_SECRET_KEY: ci-jwt-secret
+      OTP_SECRET_KEY: ci-otp-secret
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+        with:
+          version: "0.13.6"
+          enable-cache: true
+
+      - name: Setup Python
+        run: uv python install 3.13
+
+      - name: Install backend dependencies
+        working-directory: ./packly
+        run: uv sync --locked --all-groups
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies and browsers
+        working-directory: ./frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium firefox webkit
+
+      - name: Browser tests
+        working-directory: ./frontend
+        run: npm run e2e
+
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
+          retention-days: 7

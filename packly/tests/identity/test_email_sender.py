@@ -13,8 +13,10 @@ from packly.modules.identity.email_sender import (
     RESEND_API_URL,
     ConsoleEmailSender,
     EmailDeliveryError,
+    OutboxEmailSender,
     ResendEmailSender,
     get_email_sender,
+    outbox_file_name,
 )
 
 API_KEY = "re_FAKEkey_sentinel_0123456789"  # fake, never sent anywhere
@@ -130,3 +132,32 @@ async def test_console_sender_logs_the_code_for_development(caplog):
 def test_tests_use_the_console_provider_by_default():
     # The test settings never select Resend: no real email is sent by the suite.
     assert isinstance(get_email_sender(), ConsoleEmailSender)
+
+
+# ───────────── Outbox sender (O8, end-to-end tests only) ─────────────
+async def test_outbox_sender_writes_the_code_under_a_hashed_name(tmp_path):
+    await OutboxEmailSender(str(tmp_path)).send_otp("Ali@Example.com ", "123456", 300)
+    files = list(tmp_path.iterdir())
+    assert [f.name for f in files] == [outbox_file_name("ali@example.com")]
+    assert files[0].read_text(encoding="ascii") == "123456"
+    assert "ali" not in files[0].name.lower()
+
+
+async def test_outbox_sender_replaces_the_previous_code(tmp_path):
+    sender = OutboxEmailSender(str(tmp_path))
+    await sender.send_otp("a@example.com", "111111", 300)
+    await sender.send_otp("a@example.com", "222222", 300)
+    assert (tmp_path / outbox_file_name("a@example.com")).read_text() == "222222"
+    assert len(list(tmp_path.iterdir())) == 1
+
+
+def test_outbox_sender_is_selected_only_under_test(monkeypatch, tmp_path):
+    from packly.core import config
+
+    settings = config.get_settings()
+    monkeypatch.setattr(settings, "email_provider", "outbox")
+    monkeypatch.setattr(settings, "email_outbox_dir", str(tmp_path))
+    assert isinstance(get_email_sender(), OutboxEmailSender)
+    monkeypatch.setattr(settings, "app_env", "development")
+    with pytest.raises(RuntimeError, match="end-to-end tests only"):
+        get_email_sender()

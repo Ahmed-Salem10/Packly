@@ -4,13 +4,19 @@ from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
     Index,
+    LargeBinary,
+    SmallInteger,
     String,
     UniqueConstraint,
+    Uuid,
+    false,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -54,19 +60,38 @@ class MembershipType(str, enum.Enum):
 
 
 class Organizations(Base, IdMixin, TimestampMixin):
+    """A buyer, a factory, or Packly's own staff organization (at most one).
+
+    Names are not unique (Q2) and the address is optional (Q12).
+    """
+
     __tablename__ = "organizations"
-    name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    __table_args__ = (
+        CheckConstraint("type IN ('buyer', 'factory', 'staff')", name="type_known"),
+        Index(
+            "uq_organizations_one_staff",
+            "type",
+            unique=True,
+            postgresql_where=text("type = 'staff'"),
+        ),
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
     type: Mapped[OrgType] = mapped_column(
         Enum(OrgType, native_enum=False, length=20), nullable=False
     )
-    verified: Mapped[bool] = mapped_column(Boolean, default=False)
-    address: Mapped[str] = mapped_column(String(200), nullable=False)
+    verified: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    address: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
 
 class Memberships(Base, IdMixin, TimestampMixin):
     __tablename__ = "memberships"
 
-    __table_args__ = (UniqueConstraint("user_id", "organization_id"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "organization_id"),
+        CheckConstraint("role IN ('owner', 'member', 'viewer')", name="role_known"),
+    )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"),
@@ -83,23 +108,183 @@ class Memberships(Base, IdMixin, TimestampMixin):
     )
 
 
-class Sessions(Base, IdMixin, TimestampMixin):
-    """One row per refresh token (a login on one device). Only the hash is stored."""
+SESSION_REVOKE_REASONS = (
+    "logout",
+    "logout_all",
+    "refresh_reuse",
+    "idle_timeout",
+    "email_changed",
+    "email_unverified",
+    "migration",
+)
+
+
+class Sessions(Base, TimestampMixin):
+    """One sign-in in one browser (design 9.1). Its id is the token's ``sid``.
+
+    Ids are standard-library UUID4 (D18), not the UUID7 of ``IdMixin``: a sid
+    travels in every access token and must not reveal when the user signed in.
+    """
 
     __tablename__ = "sessions"
+    __table_args__ = (
+        CheckConstraint(
+            "(revoked_at IS NULL) = (revoke_reason IS NULL)",
+            name="revocation_consistent",
+        ),
+        CheckConstraint(
+            "revoke_reason IN ("
+            + ", ".join(f"'{r}'" for r in SESSION_REVOKE_REASONS)
+            + ")",
+            name="revoke_reason_known",
+        ),
+    )
 
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    organization_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True
-    )
-    refresh_token_hash: Mapped[str] = mapped_column(
-        String(64), unique=True, nullable=False
     )
     expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )
+    last_refreshed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
     revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    revoke_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class RefreshTokens(Base, TimestampMixin):
+    """One refresh token of a session; exactly one is unused at a time.
+
+    Only ``sha256(token)`` is stored. While a token is unused and inside its
+    recovery window it also carries its own AES-256-GCM ciphertext, sealed
+    with its parent token (design 7.3); never a plaintext token.
+    """
+
+    __tablename__ = "refresh_tokens"
+    __table_args__ = (
+        Index(
+            "uq_refresh_tokens_one_active",
+            "session_id",
+            unique=True,
+            postgresql_where=text("used_at IS NULL"),
+        ),
+        CheckConstraint(
+            "(recovery_ciphertext IS NULL) = (recovery_nonce IS NULL)",
+            name="recovery_nonce_paired",
+        ),
+        CheckConstraint(
+            "(recovery_ciphertext IS NULL) = (recovery_expires_at IS NULL)",
+            name="recovery_expiry_paired",
+        ),
+        CheckConstraint(
+            "(recovery_ciphertext IS NULL) = (recovery_version IS NULL)",
+            name="recovery_version_paired",
+        ),
+        CheckConstraint(
+            "used_at IS NULL OR recovery_ciphertext IS NULL",
+            name="no_recovery_when_used",
+        ),
+        CheckConstraint(
+            "recovery_nonce IS NULL OR octet_length(recovery_nonce) = 12",
+            name="recovery_nonce_length",
+        ),
+        CheckConstraint(
+            "recovery_version IS NULL OR recovery_version = 1",
+            name="recovery_version_known",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("refresh_tokens.id", ondelete="CASCADE"),
+        nullable=True,
+        unique=True,
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    used_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    recovery_ciphertext: Mapped[bytes | None] = mapped_column(
+        LargeBinary, nullable=True
+    )
+    recovery_nonce: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    recovery_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    recovery_version: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+
+
+INVITATION_STATUSES = ("pending", "accepted", "declined", "revoked", "expired")
+
+
+class OrganizationInvitations(Base, IdMixin, TimestampMixin):
+    """An invitation to join an organization (endpoints arrive in Step 2.6).
+
+    No secret link: the invitee proves the address by signing in with an
+    email OTP (plan 1.5).
+    """
+
+    __tablename__ = "organization_invitations"
+    __table_args__ = (
+        CheckConstraint("email = lower(btrim(email))", name="email_normalized"),
+        CheckConstraint("role IN ('member', 'viewer')", name="role_known"),
+        CheckConstraint(
+            "status IN ('pending', 'accepted', 'declined', 'revoked', 'expired')",
+            name="status_known",
+        ),
+        CheckConstraint(
+            "(responded_at IS NULL) = (status = 'pending')",
+            name="responded_when_not_pending",
+        ),
+        CheckConstraint(
+            "accepted_user_id IS NULL OR status = 'accepted'",
+            name="accepted_user_only_when_accepted",
+        ),
+        Index(
+            "uq_organization_invitations_one_pending",
+            "organization_id",
+            "email",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+        ),
+        Index(
+            "ix_organization_invitations_pending_email",
+            "email",
+            postgresql_where=text("status = 'pending'"),
+        ),
+        Index(
+            "ix_organization_invitations_organization_id_status",
+            "organization_id",
+            "status",
+        ),
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    email: Mapped[str] = mapped_column(String(100), nullable=False)
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default="pending"
+    )
+    invited_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    accepted_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    responded_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

@@ -13,6 +13,7 @@ from functools import lru_cache
 from itertools import islice
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
 from pydantic import PositiveInt, SecretStr, model_validator
@@ -23,7 +24,7 @@ from pydantic_settings import (
 )
 
 AppEnv = Literal["development", "test", "production"]
-EmailProvider = Literal["console", "resend"]
+EmailProvider = Literal["console", "resend", "outbox"]
 
 MIN_PRODUCTION_SECRET_LENGTH = 32
 _MIN_DISTINCT_SECRET_CHARS = 8
@@ -139,6 +140,72 @@ def _secret_problem(value: str) -> str | None:
     return None
 
 
+# Test-only defaults for the browser-auth settings (design 14.6). They apply
+# ONLY when APP_ENV=test; every other environment must set both explicitly.
+TEST_DEFAULT_ALLOWED_ORIGINS = ("https://test",)
+TEST_DEFAULT_COOKIE_SECURE = True
+
+# The refresh-recovery window may be shortened but never lengthened (D25).
+MIN_REFRESH_RECOVERY_SECONDS = 5
+MAX_REFRESH_RECOVERY_SECONDS = 30
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def parse_allowed_origins(raw: str, *, production: bool) -> tuple[str, ...]:
+    """Validate AUTH_ALLOWED_ORIGINS and return canonical origins.
+
+    Each entry must be ``scheme://host[:port]`` with no path, query, fragment,
+    user info or wildcard, and not ``null``. Production accepts HTTPS only.
+    The canonical form lower-cases scheme and host and drops a default port,
+    exactly as the CSRF middleware canonicalizes the request's Origin.
+    Never echoes the value back.
+    """
+    entries = [part.strip() for part in raw.split(",")]
+    if not entries or any(not entry for entry in entries):
+        raise ConfigError(
+            "AUTH_ALLOWED_ORIGINS must be a comma-separated list of origins, "
+            "with no empty entries."
+        )
+    origins: list[str] = []
+    for entry in entries:
+        origin = canonical_origin(entry)
+        if origin is None:
+            raise ConfigError(
+                "AUTH_ALLOWED_ORIGINS contains an entry that is not an origin "
+                "(scheme://host[:port], no path, query, wildcard or 'null')."
+            )
+        if production and not origin.startswith("https://"):
+            raise ConfigError("AUTH_ALLOWED_ORIGINS must use https:// in production.")
+        origins.append(origin)
+    return tuple(dict.fromkeys(origins))
+
+
+def canonical_origin(value: str) -> str | None:
+    """``scheme://host[:port]`` in canonical form, or None if not an origin."""
+    if not value or value.strip() != value or value.lower() == "null" or "*" in value:
+        return None
+    try:
+        parts = urlsplit(value)
+        port = parts.port
+    except ValueError:
+        return None
+    scheme = parts.scheme.lower()
+    host = (parts.hostname or "").lower()
+    if scheme not in _DEFAULT_PORTS or not host:
+        return None
+    if parts.username is not None or parts.password is not None:
+        return None
+    # Only "scheme://host[:port]" is an origin; a trailing "/" is a path too.
+    if parts.path or parts.query or parts.fragment or "?" in value or "#" in value:
+        return None
+    if ":" in host:  # IPv6 literal
+        host = f"[{host}]"
+    if port is None or port == _DEFAULT_PORTS[scheme]:
+        return f"{scheme}://{host}"
+    return f"{scheme}://{host}:{port}"
+
+
 def parse_forwarded_allow_ips(raw: str) -> list[str]:
     """Validate a FORWARDED_ALLOW_IPS value: explicit IPs or CIDR ranges only.
 
@@ -186,7 +253,15 @@ class Settings(BaseSettings):
     jwt_secret_key: SecretStr
     jwt_algorithm: Literal["HS256"] = "HS256"
     access_token_expire_seconds: PositiveInt = 900
-    refresh_token_expire_days: PositiveInt = 30
+
+    # Browser sessions (Step 2.1 design, D2, D5, D25). The two security
+    # settings below have defaults ONLY under APP_ENV=test (see
+    # allowed_origins / cookie_secure); other environments must set them.
+    auth_allowed_origins: str | None = None
+    auth_cookie_secure: bool | None = None
+    session_absolute_days: PositiveInt = 30
+    session_idle_days: PositiveInt = 7
+    session_refresh_recovery_seconds: int = MAX_REFRESH_RECOVERY_SECONDS
 
     # The same variable uvicorn reads for --forwarded-allow-ips. Required in
     # production; when unset elsewhere, uvicorn trusts only 127.0.0.1 and ::1.
@@ -198,6 +273,9 @@ class Settings(BaseSettings):
     email_provider: EmailProvider = "console"
     resend_api_key: SecretStr | None = None
     email_from: str | None = None  # e.g. "Packly <no-reply@your-domain>"
+    # "outbox" (O8): writes each code to a file in this directory so browser
+    # end-to-end tests can read it. Accepted ONLY under APP_ENV=test.
+    email_outbox_dir: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -247,14 +325,70 @@ class Settings(BaseSettings):
             parse_forwarded_allow_ips(proxies)
 
         self._validate_email_provider()
+        self._validate_auth()
 
         if self.is_production:
             self._validate_production(proxies)
         return self
 
+    @property
+    def allowed_origins(self) -> tuple[str, ...]:
+        """Canonical allowed browser origins (validated at startup)."""
+        if self.auth_allowed_origins is None:
+            return TEST_DEFAULT_ALLOWED_ORIGINS  # only reachable under APP_ENV=test
+        return parse_allowed_origins(
+            self.auth_allowed_origins, production=self.is_production
+        )
+
+    @property
+    def cookie_secure(self) -> bool:
+        if self.auth_cookie_secure is None:
+            return TEST_DEFAULT_COOKIE_SECURE  # only reachable under APP_ENV=test
+        return self.auth_cookie_secure
+
+    def _validate_auth(self) -> None:
+        if self.app_env != "test":
+            if self.auth_allowed_origins is None:
+                raise ConfigError(
+                    "AUTH_ALLOWED_ORIGINS is required (the browser origins allowed "
+                    "to call the authentication endpoints)."
+                )
+            if self.auth_cookie_secure is None:
+                raise ConfigError("AUTH_COOKIE_SECURE is required (true or false).")
+        if self.auth_allowed_origins is not None:
+            parse_allowed_origins(
+                self.auth_allowed_origins, production=self.is_production
+            )
+        if self.auth_cookie_secure is False and self.app_env != "development":
+            raise ConfigError(
+                "AUTH_COOKIE_SECURE=false is allowed only with APP_ENV=development."
+            )
+        if self.session_idle_days > self.session_absolute_days:
+            raise ConfigError(
+                "SESSION_IDLE_DAYS must not exceed SESSION_ABSOLUTE_DAYS."
+            )
+        window = self.session_refresh_recovery_seconds
+        if isinstance(window, bool) or not (
+            MIN_REFRESH_RECOVERY_SECONDS <= window <= MAX_REFRESH_RECOVERY_SECONDS
+        ):
+            raise ConfigError(
+                "SESSION_REFRESH_RECOVERY_SECONDS must be between "
+                f"{MIN_REFRESH_RECOVERY_SECONDS} and {MAX_REFRESH_RECOVERY_SECONDS}."
+            )
+
     def _validate_email_provider(self) -> None:
         if self.is_production and self.email_provider != "resend":
             raise ConfigError("EMAIL_PROVIDER must be 'resend' in production.")
+        if self.email_provider == "outbox":
+            if self.app_env != "test":
+                raise ConfigError(
+                    "EMAIL_PROVIDER=outbox is accepted only with APP_ENV=test."
+                )
+            if not (self.email_outbox_dir or "").strip():
+                raise ConfigError(
+                    "EMAIL_OUTBOX_DIR is required when EMAIL_PROVIDER=outbox."
+                )
+            return
         if self.email_provider != "resend":
             return
         key = (

@@ -1,17 +1,11 @@
 import uuid
-from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import ClassVar
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from packly.core.config import get_settings
-from packly.core.security import (
-    create_access_token,
-    create_refresh_token,
-    hash_refresh_token,
-)
+from packly.core import audit
 from packly.modules.identity.models import (
     Memberships,
     MembershipType,
@@ -28,7 +22,15 @@ from packly.modules.identity.repository import (
 from packly.modules.identity.schemas import (
     MemberAdd,
     MemberRoleUpdate,
+    MeMembership,
+    MeOrganization,
+    MeResponse,
+    MeStaff,
+    MeUser,
     OrganizationCreate,
+    OrganizationDetail,
+    OrganizationRead,
+    OrganizationUpdate,
     UserCreate,
 )
 from packly.modules.identity.utils.email import normalize_email
@@ -47,10 +49,6 @@ class IdentityError(Exception):
 
 
 class UserAlreadyExistsError(IdentityError):
-    pass
-
-
-class OrganizationAlreadyExistsError(IdentityError):
     pass
 
 
@@ -76,25 +74,6 @@ class PermissionDeniedError(IdentityError):
 
 class LastOwnerError(IdentityError):
     """Raised when an action would leave an organization without an owner."""
-
-
-class InvalidRefreshTokenError(IdentityError):
-    pass
-
-
-class EmailNotVerifiedError(IdentityError):
-    """The account's email address was never verified.
-
-    Such accounts can never sign in or refresh a session (fail-closed). There
-    is no re-verification flow: accounts created before Phase 1 were
-    development test accounts only (see PROGRESS.md).
-    """
-
-
-@dataclass(frozen=True)
-class TokenPair:
-    access_token: str
-    refresh_token: str
 
 
 # ───────────────────────── Service ─────────────────────────
@@ -169,23 +148,30 @@ class IdentityService:
         try:
             await self._require_user(creator_id)
 
-            if data.org_type not in self.SELF_SERVICE_ORG_TYPES:
+            # The schema already refuses other types; checked again here.
+            if data.type not in self.SELF_SERVICE_ORG_TYPES:
                 raise PermissionDeniedError(
                     "This organization type cannot be created here."
                 )
 
-            if await self.orgs.get_organization_by_name(data.name):
-                raise OrganizationAlreadyExistsError("Organization name already taken.")
-
             org = await self.orgs.create_organization(
                 name=data.name,
-                org_type=data.org_type,
+                org_type=data.type,
                 address=data.address,
             )
             await self.memberships.create_membership(
                 user_id=creator_id,
                 organization_id=org.id,
                 role=MembershipType.owner,
+            )
+            audit.record(
+                self.session,
+                action="organization.created",
+                target_type="organization",
+                target_id=org.id,
+                actor_user_id=creator_id,
+                organization_id=org.id,
+                metadata={"type": OrgType(data.type).value},
             )
             await self.session.commit()
             return org
@@ -200,6 +186,72 @@ class IdentityService:
 
     async def get_organization(self, org_id: uuid.UUID) -> Organizations:
         return await self._require_org(org_id)
+
+    async def organization_detail(
+        self, org_id: uuid.UUID, role: MembershipType
+    ) -> OrganizationDetail:
+        """For a caller whose membership ``OrgAccess`` already checked."""
+        org = await self._require_org(org_id)
+        return OrganizationDetail(
+            organization=OrganizationRead.model_validate(org),
+            role=role,
+            member_count=await self.memberships.count_members(org_id),
+        )
+
+    async def update_organization(
+        self,
+        actor_id: uuid.UUID,
+        org_id: uuid.UUID,
+        data: OrganizationUpdate,
+    ) -> OrganizationDetail:
+        """Owner-only edit of name and address, audited in the same transaction.
+
+        The organization row is locked and the actor's role re-read under the
+        lock, so a concurrent demotion (Step 2.5 locks the same row) is either
+        seen here or applied after this edit. Only fields whose value actually
+        changes are written and named in the audit event; no change, no event.
+        """
+        try:
+            org = await self._require_org_for_update(org_id)
+            membership = await self.memberships.get_membership(actor_id, org_id)
+            if membership is None or org.type == OrgType.staff:
+                raise OrganizationNotFoundError("Organization not found.")
+            if membership.role != MembershipType.owner:
+                raise PermissionDeniedError("Only an owner can do this.")
+
+            requested = data.model_dump(include=data.model_fields_set)
+            changes = {
+                field: value
+                for field, value in requested.items()
+                if getattr(org, field) != value
+            }
+            if changes:
+                await self.orgs.update_organization(org_id, **changes)
+                audit.record(
+                    self.session,
+                    action="organization.updated",
+                    target_type="organization",
+                    target_id=org_id,
+                    actor_user_id=actor_id,
+                    organization_id=org_id,
+                    metadata={"fields": sorted(changes)},
+                )
+            await self.session.commit()
+        except Exception:
+            await self.session.rollback()
+            raise
+        return await self.organization_detail(org_id, MembershipType.owner)
+
+    async def list_member_organizations(
+        self,
+        user_id: uuid.UUID,
+        *,
+        after: tuple[datetime, uuid.UUID] | None,
+        limit: int,
+    ) -> list[tuple[Organizations, Memberships]]:
+        return await self.orgs.list_member_organizations(
+            user_id, after=after, limit=limit
+        )
 
     async def get_user_organizations(
         self,
@@ -389,145 +441,55 @@ class IdentityService:
         if not await self.memberships.user_is_platform_staff(user_id):
             raise PermissionDeniedError("Platform staff only.")
 
-    # ───────── Authentication / Sessions ─────────
-    async def login(
-        self,
-        user: Users,
-        organization_id: uuid.UUID | None = None,
-    ) -> TokenPair:
-        """Issue tokens. Accounts with an unverified email are always refused."""
-        if user.email_verified_at is None:
-            raise EmailNotVerifiedError(
-                "This account's email address has not been verified."
-            )
-        try:
-            memberships = await self.memberships.get_user_memberships(user.id)
+    # ───────── Email change (D23) ─────────
+    async def change_email(self, user_id: uuid.UUID, new_email: str) -> None:
+        """Change the address and end every session, in one transaction.
 
-            membership: Memberships | None = None
-            if organization_id is not None:
-                membership = next(
-                    (
-                        item
-                        for item in memberships
-                        if item.organization_id == organization_id
+        Lock order users then sessions (design 9.2): the user row is locked
+        FOR UPDATE first, the account becomes unverified (fail-closed: it can
+        no longer sign in or refresh) and all live sessions are revoked.
+        """
+        now = datetime.now(UTC)
+        try:
+            try:
+                await self.sessions.lock_user(user_id, share=False)
+            except LookupError:
+                raise UserNotFoundError("User not found.") from None
+            await self.users.set_email_unverified(user_id, new_email)
+            await self.sessions.revoke_all_for_user(user_id, "email_changed", now)
+            await self.session.commit()
+        except IntegrityError as exc:
+            await self.session.rollback()
+            error_text = str(exc.orig)
+            if "ix_users_lower_email" in error_text or "uq_users_email" in error_text:
+                raise UserAlreadyExistsError("Email already registered.") from None
+            raise
+        except Exception:
+            await self.session.rollback()
+            raise
+
+    async def me(self, user_id: uuid.UUID) -> MeResponse:
+        """``/v1/me`` built only from the database (design 5.5)."""
+        user = await self._require_user(user_id)
+        memberships: list[MeMembership] = []
+        staff: MeStaff | None = None
+        for row in await self.memberships.list_for_me(user_id):
+            org_type = OrgType(row.type)
+            role = MembershipType(row.role)
+            if org_type == OrgType.staff:
+                if staff is None:
+                    staff = MeStaff(role=role)
+                continue
+            memberships.append(
+                MeMembership(
+                    organization=MeOrganization(
+                        id=row.id, name=row.name, type=org_type, verified=row.verified
                     ),
-                    None,
+                    role=role,
                 )
-                if membership is None:
-                    raise PermissionDeniedError(
-                        "You are not a member of this organization."
-                    )
-            elif memberships:
-                # Existing behavior: select the oldest membership by creation time.
-                membership = min(
-                    memberships,
-                    key=lambda item: item.created_at,
-                )
-
-            tokens = await self._issue_tokens(user.id, membership)
-            await self.session.commit()
-            return tokens
-
-        except Exception:
-            await self.session.rollback()
-            raise
-
-    async def refresh_tokens(self, refresh_token: str) -> TokenPair:
-        """Rotate a refresh token once; reject expired, unknown or reused tokens."""
-        try:
-            stored = await self.sessions.get_by_token_hash(
-                hash_refresh_token(refresh_token)
             )
-            if stored is None:
-                raise InvalidRefreshTokenError("Invalid refresh token.")
-
-            if stored.revoked_at is not None:
-                # Reuse of a previously consumed token: revoke all user's sessions.
-                await self.sessions.revoke_all_for_user(stored.user_id)
-                await self.session.commit()
-                raise InvalidRefreshTokenError("Refresh token reuse detected.")
-
-            if stored.expires_at <= datetime.now(UTC):
-                raise InvalidRefreshTokenError("Refresh token expired.")
-
-            # Fail-closed: a session of an unverified (or deleted) account is
-            # revoked instead of rotated, whenever it was created.
-            owner = await self.users.get_user_by_id(stored.user_id)
-            if owner is None or owner.email_verified_at is None:
-                await self.sessions.revoke_session(stored.id)
-                await self.session.commit()
-                raise InvalidRefreshTokenError("Invalid refresh token.")
-
-            # This is an atomic UPDATE ... WHERE revoked_at IS NULL.
-            if not await self.sessions.revoke_session(stored.id):
-                await self.session.rollback()
-
-                # Re-read after losing the race. If the token is now revoked,
-                # treat it as reuse and revoke the user's remaining sessions.
-                latest = await self.sessions.get_by_token_hash(
-                    hash_refresh_token(refresh_token)
-                )
-                if latest is not None and latest.revoked_at is not None:
-                    await self.sessions.revoke_all_for_user(latest.user_id)
-                    await self.session.commit()
-
-                raise InvalidRefreshTokenError("Refresh token already used.")
-
-            membership = None
-            if stored.organization_id is not None:
-                membership = await self.memberships.get_membership(
-                    stored.user_id,
-                    stored.organization_id,
-                )
-
-            tokens = await self._issue_tokens(stored.user_id, membership)
-            await self.session.commit()
-            return tokens
-
-        except InvalidRefreshTokenError:
-            # Preserve an intentional commit performed by the reuse-detection path.
-            # Rollback is safe after a commit and clears any remaining transaction.
-            await self.session.rollback()
-            raise
-        except Exception:
-            await self.session.rollback()
-            raise
-
-    async def logout(self, refresh_token: str) -> None:
-        try:
-            stored = await self.sessions.get_by_token_hash(
-                hash_refresh_token(refresh_token)
-            )
-            if stored is not None:
-                await self.sessions.revoke_session(stored.id)
-
-            await self.session.commit()
-        except Exception:
-            await self.session.rollback()
-            raise
-
-    async def get_current_user(self, user_id: uuid.UUID) -> Users:
-        return await self._require_user(user_id)
-
-    async def _issue_tokens(
-        self,
-        user_id: uuid.UUID,
-        membership: Memberships | None,
-    ) -> TokenPair:
-        settings = get_settings()
-        org_id = membership.organization_id if membership else None
-        role = MembershipType(membership.role).value if membership is not None else None
-
-        refresh = create_refresh_token()
-        await self.sessions.create_session(
-            user_id=user_id,
-            organization_id=org_id,
-            refresh_token_hash=hash_refresh_token(refresh),
-            expires_at=datetime.now(UTC)
-            + timedelta(days=settings.refresh_token_expire_days),
-        )
-
-        return TokenPair(
-            access_token=create_access_token(user_id, org_id, role),
-            refresh_token=refresh,
+        return MeResponse(
+            user=MeUser(id=user.id, name=user.name, email=user.email, phone=user.phone),
+            memberships=memberships,
+            staff=staff,
         )

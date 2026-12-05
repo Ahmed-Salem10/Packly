@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+/* Self-hosted fonts (no CDN): only the subsets and weights the UI uses. */
+@import "@fontsource/cairo/arabic-400.css";
+@import "@fontsource/cairo/arabic-600.css";
+@import "@fontsource/cairo/arabic-700.css";
+@import "@fontsource/cairo/latin-400.css";
+@import "@fontsource/cairo/latin-600.css";
+@import "@fontsource/cairo/latin-700.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
+
+/*
+ * Packly tokens, recreated from the design reference (design/ is never
+ * imported). Changes from the reference, for accessibility:
+ * - input borders use the stronger `outline` (#94A3B8 → #64748B on hover)
+ *   instead of the hairline, so fields are visible (WCAG 1.4.11);
+ * - every interactive element gets a visible 2px focus ring.
+ */
+@theme {
+  --color-primary: #6c2bd9;
+  --color-primary-hover: #591ec0;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #f3eeff;
+  --color-on-primary-container: #3e008e;
+
+  --color-surface: #f8f9fc;
+  --color-surface-lowest: #ffffff;
+  --color-surface-low: #f1f3f9;
+  --color-surface-container: #e8ecf4;
+  --color-on-surface: #0f172a;
+  --color-on-surface-variant: #475569;
+  --color-outline: #94a3b8;
+  --color-outline-strong: #64748b;
+  --color-outline-variant: #e2e8f0;
+
+  --color-success: #047857;
+  --color-success-container: #ecfdf5;
+  --color-on-success-container: #065f46;
+  --color-warning: #b45309;
+  --color-warning-container: #fffbeb;
+  --color-on-warning-container: #92400e;
+  --color-error: #dc2626;
+  --color-error-container: #fef2f2;
+  --color-on-error-container: #991b1b;
+
+  --font-sans: "Cairo", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --text-display: 2rem;
+  --text-display--line-height: 2.5rem;
+  --text-headline: 1.5rem;
+  --text-headline--line-height: 2rem;
+  --text-title: 1.125rem;
+  --text-title--line-height: 1.625rem;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.375rem;
+  --text-body-sm: 0.8125rem;
+  --text-body-sm--line-height: 1.25rem;
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.25rem;
+  --text-label-sm: 0.75rem;
+  --text-label-sm--line-height: 1rem;
+  --text-mono: 0.8125rem;
+  --text-mono--line-height: 1.125rem;
+
+  --radius-sm: 6px;
+  --radius-control: 10px;
+  --radius-card: 16px;
+
+  --shadow-card: 0 1px 3px rgb(15 23 42 / 0.04);
+  --shadow-raised: 0 4px 24px rgb(15 23 42 / 0.06);
+
+  --ease-out-state: ease-out;
+  --ease-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1);
+  --duration-state: 120ms;
+  --duration-enter: 220ms;
+  --duration-exit: 150ms;
+
+  --spacing-sidebar: 16rem;
+  --spacing-header: 4rem;
+}
+
+@layer base {
+  html {
+    background: var(--color-surface);
+    color: var(--color-on-surface);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    min-height: 100dvh;
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+  /* Latin numerals with tabular figures, per the reference voice guide. */
+  .nums {
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+    }
+  }
+}
+
+/* Browser surfaces carry the palette too. */
+@layer base {
+  ::selection {
+    background: var(--color-primary-container);
+    color: var(--color-on-primary-container);
+  }
+  input,
+  textarea {
+    caret-color: var(--color-primary);
+  }
+  html {
+    scrollbar-color: var(--color-outline) transparent;
+  }
+  a {
+    text-underline-offset: 3px;
+  }
+}
