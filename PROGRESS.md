@@ -1,10 +1,10 @@
 # Packly — Progress
 
 Status: **pre-production. Not production-ready.** Phase 1 (Email OTP via
-Resend) is implemented on branch `feat/phase-1-email-otp`, in review and not
-merged; it is not verified against the real Resend service. Phase 0B is
-complete; neither phase makes Packly production-ready (see Known
-limitations).
+Resend) is complete: merged into `main` through PR #3 (merge commit
+`458669b`) and verified on GitHub Actions; it is not verified against the
+real Resend service. Phase 0B is complete; neither phase makes Packly
+production-ready (see Known limitations).
 
 ## Completed
 
@@ -12,6 +12,7 @@ limitations).
 |---|---|---|
 | 0A | Test database and Redis isolated behind a mandatory safety guard (`tests/__init__.py`, `tests/_safety.py`); disposable `postgres-test` / `redis-test` services; CI uses dedicated test services | `4679024` |
 | 0B | Production foundation (0B.0 to 0B.6, below); verified locally and on GitHub Actions (run `47428348411`) | `b436073` |
+| 1 | Email OTP authentication (below); merged through PR #3; verified locally and on GitHub Actions (runs `47439490504` and `47439808027`) | `90a057c` (merge `458669b`) |
 
 ## Phase 0B — Production foundation (complete)
 
@@ -391,11 +392,12 @@ numbers refer to `b436073`.
 13. `PROGRESS.md`: the 0B.1 and 0B.2 rows still said "in review". Resolved by
     this closure update.
 
-## Phase 1 — Email authentication (in review, not merged)
+## Phase 1 — Email authentication (complete)
 
 Branch `feat/phase-1-email-otp`, created from `main` at `261bdd7` (the merge
-commit of PR #2, which merged Phase 0B). The branch has not been pushed to
-`origin`.
+commit of PR #2, which merged Phase 0B). Its single commit `90a057c` was
+merged into `main` through PR #3 as merge commit
+`458669b1751a01cc5cac19b0dceb100ac06d0674` (2026-12-04 22:37 UTC).
 
 | Step | Scope | Status |
 |---|---|---|
@@ -405,7 +407,8 @@ commit of PR #2, which merged Phase 0B). The branch has not been pushed to
 | 1.3 | Email OTP endpoints, registration, sign-in | implemented; tested locally |
 | 1.4 | Tests and regression checks | 487 passed locally |
 | 1.5 | Documentation | this section, READMEs, `.env.example` |
-| 1.6 | Review (2026-12-05) and fix pass | review findings H1, M1 to M6, L1 to L8 fixed; awaiting review |
+| 1.6 | Review (2026-12-05) and fix pass | review findings H1, M1 to M6, L1 to L8 fixed; approved |
+| 1.7 | Merge and GitHub Actions verification | merged through PR #3 (`458669b`); CI runs `47439490504` and `47439808027` succeeded |
 
 ### Sign-in security model
 
@@ -489,6 +492,26 @@ commit of PR #2, which merged Phase 0B). The branch has not been pushed to
   provider; the migration's own `upgrade()`/`downgrade()` refusing blocking
   data with the schema and rows left unchanged (rolled back).
 
+### GitHub Actions verification (2026-12-04)
+
+- PR run `47439490504` (event `pull_request`, commit `90a057c`, attempt 1):
+  conclusion **success**.
+  https://github.com/Ahmed-Salem10/Packly/actions/runs/47439490504
+- Post-merge run `47439808027` (event `push` to `main`, merge commit
+  `458669b`, attempt 1): conclusion **success**.
+  https://github.com/Ahmed-Salem10/Packly/actions/runs/47439808027
+- In both runs the job "Code Quality & Tests" succeeded with every step
+  successful: install dependencies, Ruff lint, Ruff format, Mypy, migration
+  `upgrade head`, `downgrade base`, `upgrade head`, `check` (drift), and
+  pytest. Both runs have 0 check-run annotations.
+- Evidence: run, job and step conclusions from the GitHub API. The job logs
+  were not read (downloading them requires an authenticated account), so the
+  CI test count was not observed; the suite has no skip or xfail markers and
+  CI runs `pytest -q` without filters, so a successful pytest step means every
+  collected test passed (487 locally at `90a057c`).
+- GitHub Actions does not use Resend: CI runs with the console email provider
+  and fake senders, so it does not verify real delivery.
+
 ### Needs real Resend credentials (not verified)
 
 - Delivery through the real Resend API.
@@ -512,7 +535,6 @@ commit of PR #2, which merged Phase 0B). The branch has not been pushed to
 - Concurrent sign-in through the HTTP layer is not tested (the test database
   session cannot be shared by concurrent requests); the guarantees are
   tested at the Redis level.
-- Phase 1 has not run in CI yet.
 
 ### Open decisions
 
