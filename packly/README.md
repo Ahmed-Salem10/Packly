@@ -36,8 +36,9 @@ Each module follows the same layers: `models.py` (SQLAlchemy), `schemas.py`
 
 - **Models:** `users` (email, name, optional phone, `email_verified_at`), `organizations` (type `buyer`,
   `factory` or `staff`; `verified` flag), `memberships` (role `owner`,
-  `member` or `viewer`; one per user and organization), `sessions` (hashed
-  refresh tokens with expiry and revocation).
+  `member` or `viewer`; one per user and organization), `sessions` (one
+  sign-in in one browser; UUID4 id carried as `sid` in access tokens) and
+  `refresh_tokens` (the session's token chain; only SHA-256 hashes).
 - **Email identity** (`utils/email.py`): email is the sign-in identifier,
   ASCII only, stored trimmed and lower-cased; a unique index on
   `lower(email)` rejects case-insensitive duplicates. Phone is optional contact information (still
@@ -66,10 +67,34 @@ Each module follows the same layers: `models.py` (SQLAlchemy), `schemas.py`
   registration_required` without using the code, which `register` then
   consumes. Accounts whose email was never verified get `403
   email_not_verified`; there is no re-verification flow.
-- **Tokens:** HS256 JWT access tokens; refresh tokens are random, stored only
-  as hashes in `sessions`, and rotated on every refresh. Reusing a consumed
-  refresh token revokes all of that user's sessions. Refreshing a session of
-  an account with an unverified email revokes that session (`401`).
+- **Sessions and tokens (Phase 2 Step 2.1; design:
+  `docs/phase-2/step-2.1-auth-csrf-design.md`):**
+  - Access token: HS256 JWT, 15 minutes, held in memory by the client. Claims
+    `iss`, `aud`, `sub`, `sid`, `type`, `iat`, `exp`, `jti`; no organization
+    or role. Every request checks the live session and the verified user in
+    the database (`authenticated_session`), so logout, revocation, email
+    change and user deletion apply on the next request.
+  - Refresh token: random 384-bit value, only in the HttpOnly cookie
+    `__Host-packly_rt` (`Path=/; Secure; SameSite=Strict`, no Domain), never in
+    a response body. Rotated on every refresh; sessions end 30 days after
+    sign-in and after 7 days without a refresh.
+  - Idempotent recovery: a retry with the previous token within 30 s
+    (`SESSION_REFRESH_RECOVERY_SECONDS`, 5 to 30) returns the same successor
+    instead of signing the user out. The successor is stored sealed with
+    AES-256-GCM under a key derived (HKDF-SHA256) from the previous token and
+    `JWT_SECRET_KEY`, never in plaintext. Trade-off: whoever holds the
+    previous token during those 30 s can obtain the successor.
+  - Reuse after the window (or a consumed successor, or any failed opening)
+    revokes that one session only. Unverified owner at refresh: session
+    revoked.
+  - CSRF: `AuthCsrfMiddleware` refuses every non-GET/HEAD/OPTIONS request
+    under `/v1/auth` unless it carries exactly one allowed `Origin` and
+    `X-Packly-CSRF: 1` (403 `csrf_rejected`, before any body, database or
+    Redis access). No CORS middleware: the browser app must be same-origin.
+  - Authorization: `StaffAccess` (staff routes) and `OrgAccess` (routes with
+    `{org_id}`; non-member 404, role too low 403) read memberships from the
+    database. Email changes only through `IdentityService.change_email`,
+    which revokes every session in the same transaction.
 - **Organizations and memberships:** creation, verification and member
   management exist in `IdentityService` but have **no HTTP endpoints** yet.
 
@@ -91,11 +116,12 @@ HTTP. Create endpoints require an
 | Method and path | Purpose | Rate limit |
 |---|---|---|
 | `POST /v1/auth/email/otp/request` | Send a sign-in code to an email address (always 202) | 3/minute |
-| `POST /v1/auth/email/otp/verify` | Sign in with email and code, optional `organization_id`, get tokens | 5/minute |
-| `POST /v1/auth/register` | Register with email, code, name and optional phone; get tokens | 5/minute |
-| `POST /v1/auth/refresh` | Rotate the refresh token, get new tokens | 20/minute |
-| `POST /v1/auth/logout` | Revoke a refresh token | 20/minute |
-| `GET /v1/me` | Current user | |
+| `POST /v1/auth/email/otp/verify` | Sign in with email and code; access token in the body, refresh cookie set | 5/minute |
+| `POST /v1/auth/register` | Register with email, code, name and optional phone; as verify | 5/minute |
+| `POST /v1/auth/refresh` | Cookie only, no body: rotate (or replay within 30 s); 401 clears the cookie, 429/503 keep it | 10/minute per token, 120/minute per IP |
+| `POST /v1/auth/logout` | Revoke the cookie's session (even for a used token); always 204 and clears the cookie | 20/minute |
+| `POST /v1/auth/logout-all` | Bearer: revoke every session of the user | 5/minute |
+| `GET /v1/me` | User, organization memberships and staff role, read from the database | |
 | `POST /v1/admin/factories` | Create a factory (staff, `Idempotency-Key`) | |
 | `GET /v1/admin/factories` | List factories (staff, cursor pagination) | |
 | `GET /v1/admin/factories/{factory_id}` | Factory with capabilities (staff) | |
@@ -105,7 +131,10 @@ HTTP. Create endpoints require an
 | `GET /healthz` | Liveness | |
 | `GET /readyz` | Readiness | |
 
-Interactive API docs are served by FastAPI at `/docs`.
+Every unsafe request under `/v1/auth` needs an allowed `Origin` and
+`X-Packly-CSRF: 1`. The schema is committed as `openapi.json`; a test fails
+when it drifts (regenerate: `PACKLY_WRITE_OPENAPI=1 uv run pytest
+tests/test_openapi.py`). Interactive API docs are served by FastAPI at `/docs`.
 
 ## Core infrastructure (`src/packly/core/`)
 
@@ -116,6 +145,10 @@ Interactive API docs are served by FastAPI at `/docs`.
 | `redis.py` | Async Redis client |
 | `ratelimit.py` | slowapi limiter on Redis (1 s connect and socket timeouts; synchronous) |
 | `security.py` | JWT creation and decoding, refresh-token generation and hashing |
+| `recovery_crypto.py` | Sealing of refresh successors for idempotent recovery (HKDF-SHA256, AES-256-GCM) |
+| `csrf.py` | `AuthCsrfMiddleware` (Origin and `X-Packly-CSRF` on `/v1/auth`) |
+| `auth_ratelimit.py` | Refresh limits per token hash and per IP (atomic Lua) |
+| `db_errors.py` | Which database errors mean 503 during authentication |
 | `errors.py` | Application errors and JSON exception handlers |
 | `middleware.py` | Request ID (`X-Request-ID`, generated if absent or invalid) and access logging |
 | `logging.py` | structlog JSON logging |
@@ -139,7 +172,11 @@ directory (the environment wins). `.env.example` lists the values to set.
 | `OTP_SECRET_KEY` | yes | Same rules; must differ from `JWT_SECRET_KEY` in production |
 | `FORWARDED_ALLOW_IPS` | production | Proxy IPs or CIDR ranges; `*`, `0.0.0.0/0`, `::/0` rejected. Also read by uvicorn |
 | `ACCESS_TOKEN_EXPIRE_SECONDS` | no | Default 900 |
-| `REFRESH_TOKEN_EXPIRE_DAYS` | no | Default 30 |
+| `AUTH_ALLOWED_ORIGINS` | yes (except `APP_ENV=test`) | Comma-separated browser origins allowed to call `/v1/auth` (`scheme://host[:port]`; HTTPS only in production; no wildcard, `null` or path). Test default `https://test` |
+| `AUTH_COOKIE_SECURE` | yes (except `APP_ENV=test`) | `true`; `false` only with `APP_ENV=development` (cookie then named `packly_rt`, without `Secure`). Test default `true` |
+| `SESSION_ABSOLUTE_DAYS` | no | Default 30 |
+| `SESSION_IDLE_DAYS` | no | Default 7; must not exceed the absolute limit |
+| `SESSION_REFRESH_RECOVERY_SECONDS` | no | Default 30; only 5 to 30 accepted |
 | `OTP_TTL` | no | Seconds, default 300 |
 | `MAX_ATTEMPTS` | no | Wrong guesses allowed per code before it is deleted, default 5 |
 | `EMAIL_PROVIDER` | production | `console` (default; development and test) or `resend` (required in production) |
@@ -241,6 +278,28 @@ process; `migrations/env.py` stops before creating an engine if the URL
 differs. It accepts only `upgrade head`, `upgrade head --sql` (offline SQL,
 no connection), `downgrade base`, `check` and `current`. `downgrade base`
 drops every table: only for the disposable CI database.
+
+## Session operations (Step 2.1)
+
+- **Migration `7a3e9c1b5d20`:** upgrade revokes every existing session
+  (`revoke_reason = 'migration'`), so everyone signs in again. **Downgrade
+  deletes all session data** (`refresh_tokens` dropped, every `sessions` row
+  deleted); users, organizations and memberships are untouched.
+- **Signing-key change:** replace `JWT_SECRET_KEY` and restart. Every access
+  token becomes invalid at once; clients refresh with their cookies and get
+  tokens signed with the new key, so nobody is signed out. Recoveries sealed
+  in the last 30 s before the change can no longer be opened and count as
+  reuse: a user whose refresh response was lost in those seconds signs in
+  again. There is no key overlap (`kid`).
+- **Cleanup:** `uv run python scripts/cleanup_sessions.py [--retention-days
+  30]` deletes sessions that ended more than 30 days ago (tokens by cascade)
+  and erases expired recovery data, in the database named by
+  `DATABASE_URL`. Prints only counts. Not scheduled yet (needs hosting).
+- **Monitoring:** watch the rates of `auth.refresh_reuse`,
+  `auth.refresh_replayed`, `auth.csrf_rejected` and `auth.unavailable`.
+- **Existing development `.env`:** add `AUTH_ALLOWED_ORIGINS` (the frontend's
+  origin) and `AUTH_COOKIE_SECURE`; the application refuses to start
+  without them outside `APP_ENV=test`.
 
 ## Development and testing commands
 

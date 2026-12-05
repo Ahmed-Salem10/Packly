@@ -47,8 +47,11 @@ ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/v1/auth/email/otp/request"): "public",
     ("POST", "/v1/auth/email/otp/verify"): "public",
     ("POST", "/v1/auth/register"): "public",
+    # Refresh cookie, no bearer token (Step 2.1); CSRF-guarded like every
+    # unsafe method under /v1/auth.
     ("POST", "/v1/auth/refresh"): "public",
     ("POST", "/v1/auth/logout"): "public",
+    ("POST", "/v1/auth/logout-all"): "authenticated",
     # Current user
     ("GET", "/v1/me"): "authenticated",
     # Staff catalog
@@ -125,3 +128,26 @@ async def test_protected_routes_reject_anonymous_requests(
     assert r.status_code == 401
     assert r.json()["code"] == "unauthorized"
     assert r.headers.get("WWW-Authenticate") == "Bearer"
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    sorted(key for key, access in ROUTES.items() if access != "public"),
+)
+async def test_refresh_cookie_alone_never_authenticates(
+    client: AsyncClient, db_session, make_user, method: str, path: str
+):
+    """T3 (P5): a valid refresh cookie without a bearer token gets 401 on
+    every protected route, and so does the cookie with an invalid token."""
+    from packly.modules.identity.sessions import SessionService
+
+    user_id = (await make_user()).id
+    issued = await SessionService(db_session).login(user_id)
+    concrete = path.replace("{factory_id}", _ZERO_ID)
+    concrete = concrete.replace("{capability_id}", _ZERO_ID)
+    cookie = {"Cookie": f"__Host-packly_rt={issued.refresh_token}"}
+    for headers in (cookie, {**cookie, "Authorization": "Bearer invalid"}):
+        client.cookies.clear()
+        r = await client.request(method, concrete, json={}, headers=headers)
+        assert r.status_code == 401
+        assert r.json()["code"] == "unauthorized"

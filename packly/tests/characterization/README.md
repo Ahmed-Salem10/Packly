@@ -20,21 +20,35 @@ Created in Phase 2 Step 2.0, on unchanged production code (base `77af054`).
 | Test | Current behavior | Step | Required change |
 |---|---|---|---|
 | `test_char_catalog.py::test_characterization_any_staff_role_can_write_catalog[viewer]` | Staff viewer can write the catalog | 2.7 | 403 on every write; database unchanged (`owner`/`member` cases stay allowed) |
-| `test_char_identity.py::test_characterization_access_token_carries_oldest_org_and_role` | Token has `org`/`role` from the oldest membership; no `sid` | 2.1 | No `org`/`role` claims; `sid` present |
-| `test_char_identity.py::test_characterization_login_without_memberships_has_no_org_claim` | `org`/`role` claims are null | 2.1 | Claims absent |
-| `test_char_identity.py::test_characterization_login_into_a_foreign_organization_is_refused` | `login(user, organization_id)` refuses a foreign org | 2.1 | Delete with organization selection at sign-in; guarantee moves to org routes (non-member → 404) |
-| `test_char_identity.py::test_characterization_me_reports_the_token_role_not_the_database` | `/me` echoes token org/role | 2.1 | `/me` lists memberships read from the database |
-| `test_char_identity.py::test_characterization_refresh_reissues_the_role_claim_from_the_database` | Refresh re-issues `role` from the DB | 2.1 | Replace: role change applies on the next org request |
-| `test_char_identity.py::test_characterization_refresh_after_removal_silently_drops_the_org` | Refresh after removal succeeds with no org | 2.1 | Replace: tokens carry no org authority; removed member gets 404 on org routes |
-| `test_char_identity.py::test_characterization_access_token_survives_logout` | Access token works after logout | 2.1 | **401** (sid + per-request session check) |
-| `test_char_identity.py::test_characterization_access_token_survives_loss_of_email_verification` | Access token works after email verification is lost; refresh refused | 2.1 | Access token **401** (to be confirmed in the 2.1 auth design); refresh refusal **preserved** |
-| `test_char_identity.py::test_characterization_deleted_users_token` | `/me` 401, `/v1/admin` 403 for a deleted user | 2.1 | `/me` 401 **preserved**; `/v1/admin` becomes **401** |
 | `test_char_identity.py::test_characterization_any_role_in_a_staff_org_is_staff` | Any role in any of several staff orgs = staff | 2.3, 2.7 | 2.3: one staff organization only; 2.7: graded staff roles |
 | `test_char_identity.py::test_characterization_names_are_unique_but_case_sensitive` | Org names globally unique (case-sensitive) | 2.3 | Names not unique (Q2) |
 | `test_char_identity.py::test_characterization_address_is_required` | Address mandatory | 2.3, 2.4 | Optional (Q12) |
 | `test_char_identity.py::test_characterization_identity_schemas_ignore_unknown_fields` | Unknown fields silently dropped | 2.4, 2.5, 2.6 | 422 for unknown fields |
 | `test_char_identity.py::test_characterization_database_accepts_any_type_and_role_text` | No CHECK on `type`/`role` | 2.3 | Inserts rejected by CHECK constraints |
 | `test_char_identity.py::test_characterization_owner_can_add_a_member_directly_as_owner` | Direct add, any role, no consent | 2.6 | Invitations, member/viewer only |
+
+## Done in Step 2.1 (same diff as the production change)
+
+| Former test | Outcome |
+|---|---|
+| `test_characterization_access_token_carries_oldest_org_and_role` | Inverted: `test_access_token_has_a_session_id_and_no_org_or_role` |
+| `test_characterization_login_without_memberships_has_no_org_claim` | Folded into the test above (user without memberships) |
+| `test_characterization_login_into_a_foreign_organization_is_refused` | Deleted with organization selection at sign-in; guarantee moved to `tests/identity/test_access_layers.py::test_non_member_gets_404` |
+| `test_characterization_me_reports_the_token_role_not_the_database` | Inverted: `test_me_reads_memberships_from_the_database` |
+| `test_characterization_refresh_reissues_the_role_claim_from_the_database` | Replaced: `test_access_layers.py::test_role_change_and_removal_apply_on_the_next_request` |
+| `test_characterization_refresh_after_removal_silently_drops_the_org` | Replaced: same test (removed member gets 404) |
+| `test_characterization_access_token_survives_logout` | Inverted: `test_access_token_dies_with_logout` (401) |
+| `test_characterization_access_token_survives_loss_of_email_verification` | Inverted: `test_email_change_ends_every_session` (401 on `/me` and `/v1/admin`, refresh refusal kept) plus `test_update_user_cannot_change_the_email` |
+| `test_characterization_deleted_users_token` | Inverted: `test_deleted_users_token_gets_401_everywhere` (`/v1/admin` now 401) |
+| `tests/identity/test_auth.py` (whole file) | Removed; every case re-expressed for the cookie and `sid` model in `test_sessions.py` (`/me`, expired token, rotation, reuse now revokes one session per D3, unknown token, logout) and `test_access_layers.py` (`require_role` replaced by `OrgAccess`) |
+| `tests/identity/test_security.py` access-token tests | Rewritten for the claims of design 5.1 (T1) |
+| `tests/identity/test_router.py` organization selection at verify (2 tests) | Replaced by `test_verify_rejects_an_organization_id` (422) |
+| `tests/identity/test_router.py` refresh tests and body-token readers | Now read the cookie; reuse is tested after the recovery window closes (D19) |
+| `tests/identity/test_repository.py` session tests | Rewritten for `sessions` + `refresh_tokens`; `test_user_update_refuses_email` added |
+| `tests/identity/test_service.py::test_login_refuses_an_unverified_account` | Now calls `SessionService.login(user_id)` |
+| `tests/test_email_identity_migration.py` | Re-checked with `7a3e9c1b5d20` as head: passes unchanged |
+| `test_char_catalog.py` | `_login` uses `SessionService`; the forged-claims test forges `org`/`role` claims on a live-session token (still 403) |
+| `test_char_routes.py` | `POST /v1/auth/logout-all` added (authenticated); T3 cookie-alone test added |
 
 Fixture note: `test_char_catalog.py::staff_user` (and the helpers that create
 staff organizations in `test_char_identity.py`) create a new staff
@@ -45,18 +59,9 @@ and must adapt them to reuse the one staff organization.
 
 | Test | Depends on | Step |
 |---|---|---|
-| `tests/identity/test_auth.py::test_me_returns_user_and_role` | `/me` `role`/`organization_id` from the token | 2.1 |
-| `tests/identity/test_auth.py::test_wrong_role_is_403` | `require_role` (token-trusting, removed) | 2.1 |
-| `tests/identity/test_auth.py::test_me_expired_token_is_401` | `create_access_token(user_id, org_id, role)` signature | 2.1 |
-| `tests/identity/test_security.py::test_access_token_roundtrip` | `org`/`role` claims | 2.1 |
-| `tests/identity/test_security.py::test_access_token_without_org` | `org` claim | 2.1 |
-| `tests/identity/test_security.py::test_expired_token_rejected` | `create_access_token` signature | 2.1 |
-| `tests/identity/test_router.py::test_verify_with_an_organization_the_user_is_not_in_is_403` | `organization_id` at OTP verify | 2.1 |
-| `tests/identity/test_router.py::test_verify_selects_the_requested_membership` | `organization_id` at OTP verify; `org`/`role` claims | 2.1 |
 | `tests/identity/test_service.py::test_create_organization_duplicate_name` | Unique organization names | 2.3 / 2.4 |
 | `tests/identity/test_service.py::test_add_member_success`, `test_add_member_rejects_non_owner`, `test_add_member_unknown_email`, `test_add_member_duplicate` | Direct member add (`MemberAdd`) under test | 2.6 |
 | `tests/identity/test_service.py::test_change_member_role_success`, `test_change_member_role_rejects_non_owner`, `test_remove_member_success`, `test_list_members_success` | `add_member(MemberAdd)` used as setup | 2.6 (re-seed memberships another way; assertions stay) |
-| `tests/test_email_identity_migration.py` (rolled-back `upgrade()`/`downgrade()` of `5f1c2a9e7d40`) | Phase 1 migration run while the database is at head | 2.3 (re-check once a newer head exists) |
 
 Other tests that call `create_access_token`, `login(..., organization_id)` or
 `MemberAdd` must be re-checked by the step that changes those interfaces.

@@ -1,63 +1,173 @@
+"""Request layers (Step 2.1 design 5.2 to 5.4).
+
+1. ``authenticated_session``: the bearer token's signature and claims, then the
+   live session and verified user in the database. Never reads the refresh
+   cookie, never reads organization or role from the token.
+2. ``StaffAccess(min_role)``: membership in the staff organization, from the
+   database, on staff routes only.
+3. ``OrgAccess(min_role)``: membership in the organization named in the URL
+   path, from the database, on organization routes only. Non-members get 404.
+"""
+
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from enum import Enum
 from typing import Annotated
 
+import structlog
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from packly.core.db import get_db
+from packly.core.db_errors import is_db_unavailable, service_unavailable
+from packly.core.errors import Forbidden, NotFound
 from packly.core.security import TokenError, decode_token
+from packly.modules.identity.models import (
+    Memberships,
+    MembershipType,
+    Organizations,
+    OrgType,
+)
 from packly.modules.identity.service import IdentityService
+from packly.modules.identity.sessions import SessionService
+
+log = structlog.get_logger("auth")
 
 bearer = HTTPBearer(auto_error=False)
 
+ROLE_RANK = {
+    MembershipType.viewer: 0,
+    MembershipType.member: 1,
+    MembershipType.owner: 2,
+}
+
 
 @dataclass(frozen=True)
-class CurrentUser:
-    id: uuid.UUID
-    org_id: uuid.UUID | None
-    role: str | None
+class Principal:
+    """Who is calling. Nothing else: no organization, no role."""
+
+    user_id: uuid.UUID
+    session_id: uuid.UUID
 
 
-def _unauthorized(detail: str) -> HTTPException:
+@dataclass(frozen=True)
+class OrgContext:
+    user_id: uuid.UUID
+    org_id: uuid.UUID
+    role: MembershipType
+
+
+@dataclass(frozen=True)
+class StaffContext:
+    user_id: uuid.UUID
+    role: MembershipType
+
+
+def unauthorized() -> HTTPException:
+    # One generic answer for every layer-1 failure (D16).
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail=detail,
+        detail="Not authenticated",
         headers={"WWW-Authenticate": "Bearer"},
     )
 
 
-async def current_user(
+async def authenticated_session(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-) -> CurrentUser:
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Principal:
     if credentials is None:
-        raise _unauthorized("Not authenticated")
+        raise unauthorized()
     try:
-        payload = decode_token(credentials.credentials)
-    except TokenError as exc:
-        raise _unauthorized(str(exc)) from exc
-    return CurrentUser(id=payload.user_id, org_id=payload.org_id, role=payload.role)
+        claims = decode_token(credentials.credentials)
+    except TokenError:
+        raise unauthorized() from None
+    try:
+        live = await SessionService(db).is_live(claims.session_id, claims.user_id)
+    except Exception as exc:
+        if is_db_unavailable(exc):
+            log.warning("auth.unavailable", error=type(exc).__name__)
+            raise service_unavailable() from None
+        raise
+    if not live:
+        raise unauthorized()
+    return Principal(user_id=claims.user_id, session_id=claims.session_id)
 
 
-def require_role(*roles: str | Enum):
-    """Usage: dependencies=[Depends(require_role("owner"))]"""
-    allowed = {r.value if isinstance(r, Enum) else r for r in roles}
+CurrentPrincipal = Annotated[Principal, Depends(authenticated_session)]
 
-    async def checker(
-        user: Annotated[CurrentUser, Depends(current_user)],
-    ) -> CurrentUser:
-        if user.role not in allowed:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient role"
+
+def StaffAccess(
+    min_role: MembershipType = MembershipType.viewer,
+) -> Callable[..., Awaitable[StaffContext]]:
+    """Layer 2. Not staff (or below ``min_role``): 403."""
+
+    async def check(
+        principal: CurrentPrincipal,
+        db: Annotated[AsyncSession, Depends(get_db)],
+    ) -> StaffContext:
+        role = await db.scalar(
+            select(Memberships.role)
+            .join(Organizations, Organizations.id == Memberships.organization_id)
+            .where(
+                Memberships.user_id == principal.user_id,
+                Organizations.type == OrgType.staff,
             )
-        return user
+            .order_by(Memberships.created_at)
+            .limit(1)
+        )
+        if role is None:
+            raise Forbidden("Staff access required")
+        role = MembershipType(role)
+        if ROLE_RANK[role] < ROLE_RANK[min_role]:
+            raise Forbidden("Insufficient staff role")
+        return StaffContext(user_id=principal.user_id, role=role)
 
-    return checker
+    return check
+
+
+def OrgAccess(
+    min_role: MembershipType = MembershipType.viewer,
+) -> Callable[..., Awaitable[OrgContext]]:
+    """Layer 3 for routes with an ``{org_id}`` path parameter.
+
+    Not a member, or a staff organization: 404 (Q3). Below ``min_role``: 403.
+    """
+
+    async def check(
+        org_id: uuid.UUID,
+        principal: CurrentPrincipal,
+        db: Annotated[AsyncSession, Depends(get_db)],
+    ) -> OrgContext:
+        row = (
+            await db.execute(
+                select(Memberships.role, Organizations.type)
+                .join(Organizations, Organizations.id == Memberships.organization_id)
+                .where(
+                    Memberships.user_id == principal.user_id,
+                    Memberships.organization_id == org_id,
+                )
+            )
+        ).one_or_none()
+        if row is None or OrgType(row.type) == OrgType.staff:
+            raise NotFound("organization")
+        role = MembershipType(row.role)
+        if ROLE_RANK[role] < ROLE_RANK[min_role]:
+            raise Forbidden("Insufficient role")
+        return OrgContext(user_id=principal.user_id, org_id=org_id, role=role)
+
+    return check
 
 
 async def get_identity_service(
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> IdentityService:
     return IdentityService(session)
+
+
+async def get_session_service(
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> SessionService:
+    return SessionService(session)

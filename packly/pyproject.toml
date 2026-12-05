@@ -22,6 +22,7 @@ dependencies = [
     "uvicorn[standard]>=0.54.0",
     "pyjwt>=2.15.1",
     "pgvector>=0.5.1",
+    "cryptography>=46",
 ]
 
 [build-system]

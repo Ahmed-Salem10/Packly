@@ -10,9 +10,9 @@ correct.
 
 Already covered elsewhere and not repeated: owner-only member management by
 an outsider of the same organization, last-owner protection and staff-type
-refusal (tests/identity/test_service.py), token-role trust by
-``require_role`` (tests/identity/test_auth.py), and organization selection at
-OTP verification (tests/identity/test_router.py).
+refusal (tests/identity/test_service.py). Step 2.1 removed token-role trust
+(``require_role``) and organization selection at sign-in; their replacements
+are in tests/identity/test_access_layers.py and test_sessions.py.
 
 ORM objects are never read after a refused service call: the service rolls
 back the shared test session, which expires loaded objects. Ids are copied
@@ -20,17 +20,15 @@ into plain values first.
 """
 
 import uuid
-from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
 import sqlalchemy as sa
 from pydantic import ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from packly.core.config import get_settings
-from packly.core.security import decode_token
 from packly.modules.identity.models import (
     Memberships,
     MembershipType,
@@ -52,6 +50,7 @@ from packly.modules.identity.service import (
     MembershipNotFoundError,
     PermissionDeniedError,
 )
+from packly.modules.identity.sessions import SessionService
 
 
 def _auth(token: str) -> dict[str, str]:
@@ -64,6 +63,7 @@ def _claims(token: str) -> dict:
         token,
         settings.jwt_secret_key.get_secret_value(),
         algorithms=[settings.jwt_algorithm],
+        audience="packly-api",
     )
 
 
@@ -91,9 +91,8 @@ async def _new_org(db_session, owner_id: uuid.UUID) -> uuid.UUID:
     ).id
 
 
-async def _login(db_session, user_id: uuid.UUID, org_id: uuid.UUID | None = None):
-    service = IdentityService(db_session)
-    return await service.login(await service.get_user(user_id), org_id)
+async def _login(db_session, user_id: uuid.UUID):
+    return await SessionService(db_session).login(user_id)
 
 
 @pytest.fixture
@@ -103,87 +102,41 @@ async def owner_with_org(db_session, make_user) -> tuple[uuid.UUID, uuid.UUID]:
     return owner_id, await _new_org(db_session, owner_id)
 
 
-# ───────────────────────── Access token contents (Step 2.1) ─────────────────────────
-async def test_characterization_access_token_carries_oldest_org_and_role(
-    db_session, make_user
-):
-    """CURRENT: the access token carries ``org`` and ``role`` claims, taken from
-    the user's OLDEST membership at sign-in, and has no ``sid`` claim.
+# ───────────────────────── Access token contents (inverted in Step 2.1) ─────────────────────────
+async def test_access_token_has_a_session_id_and_no_org_or_role(db_session, make_user):
+    """Lasting guarantee since Step 2.1 (inverts
+    ``test_characterization_access_token_carries_oldest_org_and_role`` and
+    folds in ``..._login_without_memberships_has_no_org_claim``): the token
+    names the user and the session only. Authorization is read from the
+    database (design 5.1, T1)."""
+    with_orgs = (await make_user()).id
+    await _new_org(db_session, with_orgs)
+    await _new_org(db_session, with_orgs)
+    without_orgs = (await make_user()).id
 
-    Step 2.1 removes ``org`` and ``role`` (authorization moves to the URL path
-    plus a database check) and adds ``sid``.
-    """
-    user_id = (await make_user()).id
-    first_org = await _new_org(db_session, user_id)
-    older_org = await _new_org(db_session, user_id)
-    # Every row in one test shares the transaction timestamp: make the second
-    # membership explicitly older so the choice is deterministic.
-    await db_session.execute(
-        update(Memberships)
-        .where(Memberships.user_id == user_id, Memberships.organization_id == older_org)
-        .values(created_at=datetime.now(UTC) - timedelta(days=1))
-    )
-    await db_session.commit()
-    await MembershipRepository(db_session).update_membership(
-        user_id, older_org, role=MembershipType.viewer
-    )
-    await db_session.commit()
-
-    claims = _claims((await _login(db_session, user_id)).access_token)
-
-    assert claims["sub"] == str(user_id)
-    assert claims["org"] == str(older_org) != str(first_org)
-    assert claims["role"] == "viewer"
-    assert claims["type"] == "access"
-    assert "sid" not in claims
+    for user_id in (with_orgs, without_orgs):
+        issued = await _login(db_session, user_id)
+        claims = _claims(issued.access_token)
+        assert claims["sub"] == str(user_id)
+        assert claims["sid"] == str(issued.session_id)
+        assert claims["type"] == "access"
+        assert "org" not in claims and "role" not in claims
 
 
-async def test_characterization_login_without_memberships_has_no_org_claim(
-    db_session, make_user
-):
-    """CURRENT: a user without memberships gets ``org`` and ``role`` claims set
-    to null. Step 2.1 removes both claims from every token."""
-    user_id = (await make_user()).id
-    claims = _claims((await _login(db_session, user_id)).access_token)
-    assert claims["org"] is None and claims["role"] is None
+# Deleted in Step 2.1 with organization selection at sign-in:
+# ``test_characterization_login_into_a_foreign_organization_is_refused``. The
+# guarantee moved to organization routes (OrgAccess: non-member gets 404),
+# tests/identity/test_access_layers.py.
 
 
-async def test_characterization_login_into_a_foreign_organization_is_refused(
-    db_session, make_user, owner_with_org
-):
-    """CURRENT contract: ``login(user, organization_id)`` binds the session to
-    an organization and refuses one the user does not belong to, creating no
-    session.
-
-    Step 2.1 removes organization selection at sign-in (and
-    ``organization_id`` from OTP verify); this test is then deleted, and the
-    lasting guarantee moves to organization routes: a non-member gets 404.
-    """
-    _, foreign_org = owner_with_org
-    outsider_id = (await make_user()).id
-    service = IdentityService(db_session)
-    outsider = await service.get_user(outsider_id)
-
-    with pytest.raises(PermissionDeniedError):
-        await service.login(outsider, foreign_org)
-
-    sessions = await db_session.scalar(
-        select(sa.func.count())
-        .select_from(Sessions)
-        .where(Sessions.user_id == outsider_id)
-    )
-    assert sessions == 0
-
-
-# ───────────────────────── /me trusts the token (Step 2.1) ─────────────────────────
-async def test_characterization_me_reports_the_token_role_not_the_database(
+# ───────────────────────── /me reads the database (inverted in Step 2.1) ─────────────────────────
+async def test_me_reads_memberships_from_the_database(
     client, db_session, owner_with_org
 ):
-    """CURRENT: /me returns organization and role from the token, so a role
-    change or a removal is not visible until the token is replaced.
-
-    Step 2.1 makes /me list memberships read from the database.
-    """
+    """Lasting guarantee since Step 2.1 (inverts
+    ``test_characterization_me_reports_the_token_role_not_the_database``): a
+    role change or removal is visible on the very next /me with the same
+    access token (T15)."""
     user_id, org_id = owner_with_org
     tokens = await _login(db_session, user_id)
     memberships = MembershipRepository(db_session)
@@ -195,91 +148,38 @@ async def test_characterization_me_reports_the_token_role_not_the_database(
     await db_session.commit()
     after_removal = await client.get("/v1/me", headers=_auth(tokens.access_token))
 
-    assert await _members(db_session, org_id) == set()
     assert after_demotion.status_code == after_removal.status_code == 200
-    assert after_demotion.json()["role"] == "owner"
-    assert after_removal.json()["organization_id"] == str(org_id)
-    assert after_removal.json()["role"] == "owner"
+    assert [
+        (m["organization"]["id"], m["role"])
+        for m in after_demotion.json()["memberships"]
+    ] == [(str(org_id), "viewer")]
+    assert after_removal.json()["memberships"] == []
 
 
-# ───────────────────────── Refresh and membership changes (Step 2.1) ─────────────────────────
-async def test_characterization_refresh_reissues_the_role_claim_from_the_database(
-    client, db_session, owner_with_org
-):
-    """CURRENT: refresh re-reads the membership, so the new token's ``role``
-    claim reflects a role change, and the session keeps its organization.
-
-    Step 2.1 removes the ``role`` and ``org`` claims; the lasting guarantee
-    becomes "a role change applies on the next request", tested on
-    organization routes.
-    """
-    user_id, org_id = owner_with_org
-    tokens = await _login(db_session, user_id)
-    await MembershipRepository(db_session).update_membership(
-        user_id, org_id, role=MembershipType.viewer
-    )
-    await db_session.commit()
-
-    r = await client.post(
-        "/v1/auth/refresh", json={"refresh_token": tokens.refresh_token}
-    )
-
-    assert r.status_code == 200
-    payload = decode_token(r.json()["access_token"])
-    assert payload.role == "viewer" and payload.org_id == org_id
+# Replaced in Step 2.1 (tokens carry no organization authority; role changes
+# and removals apply on the next organization request, OrgAccess tests in
+# tests/identity/test_access_layers.py):
+# ``test_characterization_refresh_reissues_the_role_claim_from_the_database``
+# and ``test_characterization_refresh_after_removal_silently_drops_the_org``.
 
 
-async def test_characterization_refresh_after_removal_silently_drops_the_org(
-    client, db_session, owner_with_org, make_user
-):
-    """CURRENT: after removal from the organization bound to the session,
-    refresh still succeeds and issues a token without organization or role.
-
-    Step 2.1 replaces organization-bound sessions: tokens carry no
-    organization authority and every organization request re-checks the
-    membership in the database.
-    """
-    owner_id, org_id = owner_with_org
-    member = await make_user()
-    member_id, member_email = member.id, member.email
-    service = IdentityService(db_session)
-    await service.add_member(owner_id, org_id, MemberAdd(email=member_email))
-    tokens = await _login(db_session, member_id, org_id)
-    await service.remove_member(owner_id, org_id, member_id)
-
-    r = await client.post(
-        "/v1/auth/refresh", json={"refresh_token": tokens.refresh_token}
-    )
-
-    assert r.status_code == 200
-    payload = decode_token(r.json()["access_token"])
-    assert payload.org_id is None and payload.role is None
-    assert (member_id, "member") not in await _members(db_session, org_id)
-
-
-# ───────────────────────── Token lifetime vs. account state (Step 2.1) ─────────────────────────
-async def test_characterization_access_token_survives_logout(
-    client, db_session, make_user
-):
-    """CURRENT: logout revokes the refresh token only; the access token keeps
-    working until it expires (up to ACCESS_TOKEN_EXPIRE_SECONDS).
-
-    Step 2.1 MUST CHANGE this: the ``sid`` claim and a per-request session
-    check make this request return 401.
-    """
+# ───────────────────────── Token lifetime vs. account state (inverted in Step 2.1) ─────────────────────────
+async def test_access_token_dies_with_logout(client, db_session, make_user):
+    """Lasting guarantee since Step 2.1 (inverts
+    ``test_characterization_access_token_survives_logout``): the ``sid`` claim
+    and the per-request session check end the access token at logout (T5)."""
     user_id = (await make_user()).id
     tokens = await _login(db_session, user_id)
+    cookie = {"Cookie": f"__Host-packly_rt={tokens.refresh_token}"}
 
-    out = await client.post(
-        "/v1/auth/logout", json={"refresh_token": tokens.refresh_token}
-    )
+    client.cookies.clear()
+    out = await client.post("/v1/auth/logout", headers=cookie)
     me = await client.get("/v1/me", headers=_auth(tokens.access_token))
-    refresh = await client.post(
-        "/v1/auth/refresh", json={"refresh_token": tokens.refresh_token}
-    )
+    client.cookies.clear()
+    refresh = await client.post("/v1/auth/refresh", headers=cookie)
 
     assert out.status_code == 204
-    assert me.status_code == 200 and me.json()["id"] == str(user_id)
+    assert me.status_code == 401
     assert refresh.status_code == 401
 
 
@@ -293,50 +193,55 @@ async def _staff_member(db_session, user_id: uuid.UUID) -> None:
     await db_session.commit()
 
 
-async def test_characterization_access_token_survives_loss_of_email_verification(
-    client, db_session, make_user
-):
-    """CURRENT: changing a user's email clears ``email_verified_at``
-    (repository.update_user). The refresh token is then refused (Phase 1
-    fail-closed rule, PRESERVED), but the existing access token keeps working
-    on /me and, for staff, on /v1/admin until it expires.
-
-    Step 2.1 MUST CHANGE the access-token part to 401, so an unverified
-    account can never use a session (consistent with refresh). The exact rule
-    is to be confirmed in the Step 2.1 authentication design document.
-    """
+async def test_email_change_ends_every_session(client, db_session, make_user):
+    """Lasting guarantee since Step 2.1 (inverts
+    ``test_characterization_access_token_survives_loss_of_email_verification``):
+    an email change goes only through ``IdentityService.change_email``, which
+    unverifies the account and revokes every session in one transaction (D23).
+    The access token gets 401 on /me and /v1/admin; the refresh refusal of
+    Phase 1 is preserved (T2, T9)."""
     user_id = (await make_user()).id
     await _staff_member(db_session, user_id)
     tokens = await _login(db_session, user_id)
-    await UserRepository(db_session).update_user(
-        user_id, email=f"changed-{uuid.uuid4().hex[:8]}@example.com"
+    await IdentityService(db_session).change_email(
+        user_id, f"changed-{uuid.uuid4().hex[:8]}@example.com"
     )
-    await db_session.commit()
 
     me = await client.get("/v1/me", headers=_auth(tokens.access_token))
     admin = await client.get("/v1/admin/factories", headers=_auth(tokens.access_token))
+    client.cookies.clear()
     refresh = await client.post(
-        "/v1/auth/refresh", json={"refresh_token": tokens.refresh_token}
+        "/v1/auth/refresh",
+        headers={"Cookie": f"__Host-packly_rt={tokens.refresh_token}"},
     )
 
     db_session.expire_all()
     user = await UserRepository(db_session).get_user_by_id(user_id)
     assert user is not None and user.email_verified_at is None
-    assert me.status_code == 200
-    assert admin.status_code == 200
+    assert me.status_code == 401
+    assert admin.status_code == 401
     assert refresh.status_code == 401
+    reason = await db_session.scalar(
+        select(Sessions.revoke_reason).where(Sessions.id == tokens.session_id)
+    )
+    assert reason == "email_changed"
 
 
-async def test_characterization_deleted_users_token(client, db_session, make_user):
-    """CURRENT: after the user row is deleted (memberships and sessions are
-    removed by ON DELETE CASCADE), the still-unexpired access token gets:
-    * /v1/me: 401 ``User no longer exists`` (PRESERVED by Step 2.1);
-    * /v1/admin: 403 ``Staff access required``, because the staff check only
-      finds no membership.
+async def test_update_user_cannot_change_the_email(db_session, make_user):
+    """No path changes an email without revoking sessions (D23)."""
+    user_id = (await make_user()).id
+    with pytest.raises(ValueError, match="email"):
+        await UserRepository(db_session).update_user(
+            user_id, email=f"x-{uuid.uuid4().hex[:8]}@example.com"
+        )
 
-    Step 2.1 MUST CHANGE the /v1/admin result to 401: the per-request session
-    check finds no session (deleted with the user) before any authorization.
-    """
+
+async def test_deleted_users_token_gets_401_everywhere(client, db_session, make_user):
+    """Lasting guarantee since Step 2.1 (inverts
+    ``test_characterization_deleted_users_token``): after the user row is
+    deleted (sessions removed by ON DELETE CASCADE) the still-unexpired access
+    token gets 401 on /v1/me (preserved) and now also on /v1/admin, because
+    the session check runs before any authorization."""
     user_id = (await make_user()).id
     await _staff_member(db_session, user_id)
     tokens = await _login(db_session, user_id)
@@ -350,9 +255,9 @@ async def test_characterization_deleted_users_token(client, db_session, make_use
         select(sa.func.count()).select_from(Sessions).where(Sessions.user_id == user_id)
     )
     assert remaining_sessions == 0
-    assert me.status_code == 401 and me.json()["message"] == "User no longer exists"
-    assert admin.status_code == 403
-    assert admin.json()["message"] == "Staff access required"
+    assert me.status_code == 401
+    assert admin.status_code == 401
+    assert me.json()["message"] == admin.json()["message"] == "Not authenticated"
 
 
 # ───────────────────────── Staff detection (Steps 2.3 and 2.7) ─────────────────────────

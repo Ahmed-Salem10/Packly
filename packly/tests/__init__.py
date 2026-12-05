@@ -13,7 +13,9 @@ Order (must not change):
    written to the process environment, so every later ``packly`` import uses
    the test environment and the test targets. EMAIL_PROVIDER is forced to
    ``console`` and the Resend settings are cleared (process environment wins
-   over ``.env``), so no test can send real email.
+   over ``.env``), so no test can send real email. The browser-auth settings
+   are pinned to the test values (design 14.6), so a developer's ``.env``
+   cannot change what the tests exercise.
 
 This file must never import ``packly``. ``tests._safety`` imports only the
 standard library, pydantic-settings and SQLAlchemy, and nothing from ``tests``,
@@ -38,3 +40,8 @@ os.environ["REDIS_URL"] = GUARD.redis_url
 os.environ["EMAIL_PROVIDER"] = "console"
 os.environ["RESEND_API_KEY"] = ""
 os.environ["EMAIL_FROM"] = ""
+os.environ["AUTH_ALLOWED_ORIGINS"] = "https://test"
+os.environ["AUTH_COOKIE_SECURE"] = "true"
+os.environ["SESSION_REFRESH_RECOVERY_SECONDS"] = "30"
+os.environ["SESSION_ABSOLUTE_DAYS"] = "30"
+os.environ["SESSION_IDLE_DAYS"] = "7"

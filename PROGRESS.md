@@ -540,3 +540,74 @@ merged into `main` through PR #3 as merge commit
 
 - Removing the phone OTP endpoints is a breaking API change for any client.
 - The sender address and domain to verify in Resend.
+
+## Phase 2 — Organizations, members and frontend foundation (in progress)
+
+Authoritative documents: `docs/phase-2/phase-2-plan.md` (approved plan and
+supersessions) and `docs/phase-2/step-2.1-auth-csrf-design.md` (Revision 4,
+decisions D1–D27 approved 2026-12-05). Steps 2.1 to 2.5 authorized to run
+continuously; 2.6 and later not started. No commit, push or branch change.
+
+### Step 2.1 — Authentication core, sessions and CSRF (2026-12-05)
+
+**Scope.** Sessions plus a refresh-token chain; per-request `sid` check;
+refresh cookie `__Host-packly_rt`; `AuthCsrfMiddleware`; rotation with
+idempotent 30 s recovery (successor sealed with HKDF-SHA256 + AES-256-GCM,
+`cryptography` 51.0.1); refresh limits 10/min per token hash and 120/min per
+IP (one atomic Lua script); logout (used token too), logout everywhere,
+`IdentityService.change_email` revoking all sessions; `/me` from the
+database; `StaffAccess` and `OrgAccess`; org/role claims, `require_role` and
+OTP `organization_id` removed; 503/500 error classification; OpenAPI snapshot
+with drift test; session cleanup command.
+
+**Files.**
+- Added: `src/packly/core/{recovery_crypto,csrf,auth_ratelimit,db_errors}.py`,
+  `src/packly/modules/identity/{sessions,cookies}.py`,
+  `migrations/versions/7a3e9c1b5d20_sessions_and_refresh_tokens.py`,
+  `scripts/cleanup_sessions.py`, `openapi.json`, tests
+  `tests/identity/{auth_helpers,test_sessions,test_sessions_concurrency,test_recovery_crypto,test_access_layers,test_auth_faults,test_auth_logging}.py`,
+  `tests/{test_csrf,test_auth_ratelimit,test_openapi,test_sessions_migration}.py`.
+- Modified: `core/config.py`, `core/security.py`, `main.py`,
+  `identity/{models,repository,service,router,schemas,deps}.py`,
+  `catalog/{deps,router}.py`, `pyproject.toml`, `uv.lock`, `.env.example`,
+  `README.md`, tests (`__init__`, `conftest`, `test_config`, identity tests,
+  characterization tests and register).
+- Deleted: `tests/identity/test_auth.py` (every case re-expressed; register).
+
+**Migration `7a3e9c1b5d20`** (on `5f1c2a9e7d40`): upgrade revokes all
+existing sessions (`migration`), reshapes `sessions`, creates
+`refresh_tokens` (partial unique index: one unused token per session; unique
+`parent_id`; recovery CHECKs). Downgrade deletes all session data (D12).
+Test database: `upgrade head`, `downgrade base`, `upgrade head`, `check` all
+succeeded ("No new upgrade operations detected"); rolled-back
+upgrade/downgrade tests pass. The development database was **not** migrated.
+
+**Tests run (local, test database and test Redis only).**
+- `ruff check src tests`: pass. `ruff format --check`: 76 files formatted.
+  `mypy src/packly tests`: no issues (75 files).
+- `pytest -q`: **876 passed** (full suite, 91.9 s). One earlier full run
+  had a single failure in the unchanged
+  `test_otp.py::test_right_code_after_max_concurrent_wrong_guesses_is_rejected`;
+  it did not recur in 3 isolated runs, 2 identity-plus-rate-limit runs and
+  the next full run. Recorded as an intermittent test, not investigated
+  further.
+- Coverage of design tests: T1–T32 implemented except as noted below.
+
+**Known limitations / not done in 2.1.**
+- Browser tests BT0–BT12 (cross-tab, Origin behaviour per engine) belong to
+  Step 2.2; cross-tab safety is not claimed until they pass.
+- The concurrency tests show interleavings with gated commits; they do not
+  prove absence of every race.
+- Under more than the Redis client's connection-pool size of simultaneous
+  refreshes, the limiter fails with 503 (cookie kept), not 429.
+- Cleanup command exists but is not scheduled (needs hosting).
+- An earlier interrupted run of the real-commit tests left 5 test users in the
+  **test** database; they were identified by their test-only marker and
+  deleted (no other data touched).
+- Developers must add `AUTH_ALLOWED_ORIGINS` and `AUTH_COOKIE_SECURE` to their
+  own `.env` (template lines in `.env.example`); the app refuses to start
+  without them outside `APP_ENV=test`. The running development container is
+  on an older image and is unaffected until rebuilt.
+
+**Acceptance:** met for the backend criteria of Step 2.1 (all listed gates
+pass); the browser criteria are Step 2.2's.

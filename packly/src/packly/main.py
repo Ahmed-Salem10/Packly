@@ -3,6 +3,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from packly.core.csrf import AuthCsrfMiddleware
 from packly.core.errors import register_exception_handlers
 from packly.core.health import router as health_router
 from packly.core.lifecycle import lifespan
@@ -22,6 +23,10 @@ def create_app() -> FastAPI:
         RateLimitExceeded,
         _rate_limit_exceeded_handler,  # type: ignore[arg-type]
     )
+    # Starlette runs the LAST registered middleware first. Execution order:
+    # RequestIdMiddleware, access log, AuthCsrfMiddleware, routing. The CSRF
+    # guard therefore sees the request id and its refusals are logged.
+    app.add_middleware(AuthCsrfMiddleware)
     app.add_middleware(BaseHTTPMiddleware, dispatch=access_log_middleware)
     app.add_middleware(RequestIdMiddleware)
     register_exception_handlers(app)
@@ -31,7 +36,31 @@ def create_app() -> FastAPI:
     app.include_router(catalog_router)
     app.include_router(health_router)  # /healthz (liveness), /readyz (readiness)
 
+    _add_security_schemes(app)
     return app
+
+
+def _add_security_schemes(app: FastAPI) -> None:
+    """Document the refresh cookie as an apiKey scheme (design 5.11)."""
+    build = app.openapi
+
+    def openapi() -> dict:
+        if app.openapi_schema is None:
+            schema = build()
+            schemes = schema.setdefault("components", {}).setdefault(
+                "securitySchemes", {}
+            )
+            schemes["RefreshCookie"] = {
+                "type": "apiKey",
+                "in": "cookie",
+                "name": "__Host-packly_rt",
+                "description": "HttpOnly refresh cookie (packly_rt only in "
+                "development with AUTH_COOKIE_SECURE=false).",
+            }
+            app.openapi_schema = schema
+        return app.openapi_schema
+
+    app.openapi = openapi  # type: ignore[method-assign]
 
 
 app = create_app()

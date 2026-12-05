@@ -1,5 +1,5 @@
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
@@ -128,36 +128,47 @@ class EmailOTPVerify(_EmailMixin):
     model_config = ConfigDict(extra="forbid")
 
     code: OTPCode
-    organization_id: uuid.UUID | None = None
 
 
 class OTPRequestResponse(BaseModel):
     message: str
 
 
-class TokenResponse(BaseModel):
+class AccessTokenResponse(BaseModel):
+    """The refresh token travels only in the HttpOnly cookie (design 5.10)."""
+
     access_token: str
-    refresh_token: str
-    token_type: str = "bearer"
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int
 
 
-class RefreshRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    refresh_token: str = Field(min_length=20, max_length=200)
-
-
-class LogoutRequest(RefreshRequest):
-    pass
-
-
-class CurrentUserResponse(BaseModel):
+class MeUser(BaseModel):
     id: uuid.UUID
     name: str
     email: str
     phone: str | None
-    organization_id: uuid.UUID | None
-    role: str | None
+
+
+class MeOrganization(BaseModel):
+    id: uuid.UUID
+    name: str
+    type: OrgType
+    verified: bool
+
+
+class MeMembership(BaseModel):
+    organization: MeOrganization
+    role: MembershipType
+
+
+class MeStaff(BaseModel):
+    role: MembershipType
+
+
+class MeResponse(BaseModel):
+    user: MeUser
+    memberships: list[MeMembership]
+    staff: MeStaff | None
 
 
 class RegisterRequest(UserCreate):

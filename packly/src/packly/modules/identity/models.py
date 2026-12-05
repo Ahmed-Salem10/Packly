@@ -4,13 +4,18 @@ from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
     Index,
+    LargeBinary,
+    SmallInteger,
     String,
     UniqueConstraint,
+    Uuid,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -83,23 +88,118 @@ class Memberships(Base, IdMixin, TimestampMixin):
     )
 
 
-class Sessions(Base, IdMixin, TimestampMixin):
-    """One row per refresh token (a login on one device). Only the hash is stored."""
+SESSION_REVOKE_REASONS = (
+    "logout",
+    "logout_all",
+    "refresh_reuse",
+    "idle_timeout",
+    "email_changed",
+    "email_unverified",
+    "migration",
+)
+
+
+class Sessions(Base, TimestampMixin):
+    """One sign-in in one browser (design 9.1). Its id is the token's ``sid``.
+
+    Ids are standard-library UUID4 (D18), not the UUID7 of ``IdMixin``: a sid
+    travels in every access token and must not reveal when the user signed in.
+    """
 
     __tablename__ = "sessions"
+    __table_args__ = (
+        CheckConstraint(
+            "(revoked_at IS NULL) = (revoke_reason IS NULL)",
+            name="revocation_consistent",
+        ),
+        CheckConstraint(
+            "revoke_reason IN ("
+            + ", ".join(f"'{r}'" for r in SESSION_REVOKE_REASONS)
+            + ")",
+            name="revoke_reason_known",
+        ),
+    )
 
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    organization_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True
-    )
-    refresh_token_hash: Mapped[str] = mapped_column(
-        String(64), unique=True, nullable=False
     )
     expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )
+    last_refreshed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
     revoked_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    revoke_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class RefreshTokens(Base, TimestampMixin):
+    """One refresh token of a session; exactly one is unused at a time.
+
+    Only ``sha256(token)`` is stored. While a token is unused and inside its
+    recovery window it also carries its own AES-256-GCM ciphertext, sealed
+    with its parent token (design 7.3); never a plaintext token.
+    """
+
+    __tablename__ = "refresh_tokens"
+    __table_args__ = (
+        Index(
+            "uq_refresh_tokens_one_active",
+            "session_id",
+            unique=True,
+            postgresql_where=text("used_at IS NULL"),
+        ),
+        CheckConstraint(
+            "(recovery_ciphertext IS NULL) = (recovery_nonce IS NULL)",
+            name="recovery_nonce_paired",
+        ),
+        CheckConstraint(
+            "(recovery_ciphertext IS NULL) = (recovery_expires_at IS NULL)",
+            name="recovery_expiry_paired",
+        ),
+        CheckConstraint(
+            "(recovery_ciphertext IS NULL) = (recovery_version IS NULL)",
+            name="recovery_version_paired",
+        ),
+        CheckConstraint(
+            "used_at IS NULL OR recovery_ciphertext IS NULL",
+            name="no_recovery_when_used",
+        ),
+        CheckConstraint(
+            "recovery_nonce IS NULL OR octet_length(recovery_nonce) = 12",
+            name="recovery_nonce_length",
+        ),
+        CheckConstraint(
+            "recovery_version IS NULL OR recovery_version = 1",
+            name="recovery_version_known",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("refresh_tokens.id", ondelete="CASCADE"),
+        nullable=True,
+        unique=True,
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    used_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    recovery_ciphertext: Mapped[bytes | None] = mapped_column(
+        LargeBinary, nullable=True
+    )
+    recovery_nonce: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    recovery_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    recovery_version: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+

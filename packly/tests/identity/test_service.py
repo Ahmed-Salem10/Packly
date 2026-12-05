@@ -509,13 +509,19 @@ async def test_list_members_success(db_session, make_user):
 
 @pytest.mark.asyncio
 async def test_login_refuses_an_unverified_account(db_session, make_user):
-    """Fail-closed for every caller of login(), not only the HTTP route."""
-    from packly.modules.identity.service import EmailNotVerifiedError
+    """Fail-closed for every caller of login(), not only the HTTP route.
 
-    unverified = await make_user(email_verified=False)
+    Since Step 2.1 sign-in lives in SessionService.login(user_id).
+    """
+    from packly.modules.identity.sessions import (
+        AccountNotVerifiedError,
+        SessionService,
+    )
 
-    with pytest.raises(EmailNotVerifiedError):
-        await IdentityService(db_session).login(unverified)
+    unverified_id = (await make_user(email_verified=False)).id
+
+    with pytest.raises(AccountNotVerifiedError):
+        await SessionService(db_session).login(unverified_id)
 
 
 @pytest.mark.asyncio

@@ -4,33 +4,46 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from redis.exceptions import RedisError
 
+from packly.core.auth_ratelimit import check_refresh_limits
 from packly.core.config import get_settings
-from packly.core.errors import AppError
+from packly.core.db_errors import is_db_unavailable, service_unavailable
+from packly.core.errors import AppError, error_response
 from packly.core.ratelimit import limiter
-from packly.modules.identity.deps import CurrentUser, current_user, get_identity_service
+from packly.core.security import hash_refresh_token
+from packly.modules.identity.cookies import (
+    clear_refresh_cookie,
+    read_refresh_cookie,
+    set_refresh_cookie,
+)
+from packly.modules.identity.deps import (
+    CurrentPrincipal,
+    get_identity_service,
+    get_session_service,
+)
 from packly.modules.identity.email_sender import (
     EmailDeliveryError,
     EmailSender,
     get_email_sender,
 )
 from packly.modules.identity.schemas import (
-    CurrentUserResponse,
+    AccessTokenResponse,
     EmailOTPRequest,
     EmailOTPVerify,
-    LogoutRequest,
+    MeResponse,
     OTPRequestResponse,
-    RefreshRequest,
     RegisterRequest,
-    TokenResponse,
     UserCreate,
 )
 from packly.modules.identity.service import (
-    EmailNotVerifiedError,
     IdentityService,
-    InvalidRefreshTokenError,
-    PermissionDeniedError,
     UserAlreadyExistsError,
     UserNotFoundError,
+)
+from packly.modules.identity.sessions import (
+    AccountNotVerifiedError,
+    InvalidRefreshTokenError,
+    IssuedTokens,
+    SessionService,
 )
 from packly.modules.identity.utils.email import mask_email
 from packly.modules.identity.utils.otp import (
@@ -83,6 +96,67 @@ async def _check_code(subject: str, code: str, *, consume: bool) -> None:
         raise _invalid_code()
 
 
+# OpenAPI documentation of what AuthCsrfMiddleware enforces (design 5.11): the
+# middleware is outside routing, so FastAPI cannot infer it.
+CSRF_OPENAPI: dict = {
+    "parameters": [
+        {
+            "name": "X-Packly-CSRF",
+            "in": "header",
+            "required": True,
+            "schema": {"type": "string", "enum": ["1"]},
+            "description": "Must be exactly 1. Origin must also be an allowed origin.",
+        }
+    ],
+    "responses": {
+        "403": {
+            "description": "csrf_rejected (Origin or X-Packly-CSRF missing or "
+            "invalid), or another 403 listed for this operation."
+        }
+    },
+}
+REFRESH_COOKIE_SECURITY: dict = {"security": [{"RefreshCookie": []}]}
+
+
+def _no_store(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store"
+
+
+def _unavailable(exc: BaseException) -> bool:
+    if is_db_unavailable(exc):
+        logger.warning("Authentication database unavailable: %s", type(exc).__name__)
+        return True
+    return False
+
+
+def _issue(response: Response, tokens: IssuedTokens) -> AccessTokenResponse:
+    set_refresh_cookie(response, tokens.refresh_token, tokens.refresh_expires_at)
+    _no_store(response)
+    return AccessTokenResponse(
+        access_token=tokens.access_token,
+        expires_in=get_settings().access_token_expire_seconds,
+    )
+
+
+async def _start_session(
+    sessions: SessionService, user_id, response: Response
+) -> AccessTokenResponse:
+    try:
+        tokens = await sessions.login(user_id)
+    except AccountNotVerifiedError:
+        logger.warning("Sign-in refused: email not verified")
+        raise AppError(
+            "email_not_verified",
+            "This account's email address is not verified, so it cannot sign in.",
+            status=403,
+        ) from None
+    except Exception as exc:
+        if _unavailable(exc):
+            raise service_unavailable() from None
+        raise
+    return _issue(response, tokens)
+
+
 router = APIRouter(prefix="/v1/auth/email/otp", tags=["Email OTP Authentication"])
 
 
@@ -93,6 +167,7 @@ router = APIRouter(prefix="/v1/auth/email/otp", tags=["Email OTP Authentication"
     "/request",
     response_model=OTPRequestResponse,
     status_code=status.HTTP_202_ACCEPTED,
+    openapi_extra=CSRF_OPENAPI,
 )
 @limiter.limit("3/minute")
 async def request_email_otp(
@@ -157,15 +232,19 @@ async def _release_cooldown_quietly(subject: str) -> None:
 # ==========================================
 # POST /v1/auth/email/otp/verify
 # ==========================================
-@router.post("/verify", response_model=TokenResponse)
+@router.post("/verify", response_model=AccessTokenResponse, openapi_extra=CSRF_OPENAPI)
 @limiter.limit("5/minute")
 async def verify_email_otp(
     payload: EmailOTPVerify,
     request: Request,
     response: Response,
     service: Annotated[IdentityService, Depends(get_identity_service)],
+    sessions: Annotated[SessionService, Depends(get_session_service)],
 ):
-    """Sign in with a code sent to the account's email address."""
+    """Sign in with a code sent to the account's email address.
+
+    Sets the refresh cookie; the access token is returned in the body only.
+    """
     email = payload.email
     subject = email_subject(email)
     user = await service.get_user_by_email(email)
@@ -181,89 +260,143 @@ async def verify_email_otp(
         )
 
     await _check_code(subject, payload.code, consume=True)
-
-    try:
-        tokens = await service.login(user, payload.organization_id)
-    except EmailNotVerifiedError:
-        logger.warning("Sign-in refused for account %s: email not verified", user.id)
-        raise AppError(
-            "email_not_verified",
-            "This account's email address is not verified, so it cannot sign in.",
-            status=403,
-        ) from None
-    except PermissionDeniedError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)
-        ) from exc
-
-    return TokenResponse(
-        access_token=tokens.access_token, refresh_token=tokens.refresh_token
-    )
+    return await _start_session(sessions, user.id, response)
 
 
 auth_router = APIRouter(prefix="/v1/auth", tags=["Auth"])
 
 
-@auth_router.post("/refresh", response_model=TokenResponse)
-@limiter.limit("20/minute")
-async def refresh(
-    payload: RefreshRequest,
-    request: Request,
-    response: Response,
-    service: Annotated[IdentityService, Depends(get_identity_service)],
-):
-    try:
-        tokens = await service.refresh_tokens(payload.refresh_token)
-    except InvalidRefreshTokenError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(exc),
-            headers={"WWW-Authenticate": "Bearer"},
-        ) from exc
-    return TokenResponse(
-        access_token=tokens.access_token, refresh_token=tokens.refresh_token
+def _refresh_refused() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Not authenticated",
+        headers={"WWW-Authenticate": "Bearer"},
     )
 
 
-@auth_router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-@limiter.limit("20/minute")
-async def logout(
-    payload: LogoutRequest,
+@auth_router.post(
+    "/refresh",
+    response_model=AccessTokenResponse,
+    responses={401: {"description": "unauthorized; the cookie is cleared"}},
+    openapi_extra={**CSRF_OPENAPI, **REFRESH_COOKIE_SECURITY},
+)
+async def refresh(
     request: Request,
     response: Response,
-    service: Annotated[IdentityService, Depends(get_identity_service)],
+    sessions: Annotated[SessionService, Depends(get_session_service)],
 ):
-    await service.logout(payload.refresh_token)
+    """Rotate the refresh cookie (design 7.2) or replay its successor (7.3).
+
+    401 clears the cookie; 429 and 503 keep it.
+    """
+    token = read_refresh_cookie(request)
+    token_hash = hash_refresh_token(token) if token else None
+    client_ip = request.client.host if request.client else "unknown"
+    try:
+        limit = await check_refresh_limits(token_hash, client_ip)
+    except RedisError:
+        logger.warning("Rate-limit store unavailable during refresh")
+        raise service_unavailable() from None
+    if not limit.allowed:
+        raise AppError(
+            "rate_limited",
+            "Too many requests. Try again later.",
+            status=429,
+            headers={"Retry-After": str(limit.retry_after)},
+        )
+
+    try:
+        tokens = await sessions.refresh(token)
+    except InvalidRefreshTokenError:
+        # Returned, not raised: the error response itself must clear the cookie.
+        refused = error_response(
+            request,
+            401,
+            "unauthorized",
+            "Not authenticated",
+            headers={"WWW-Authenticate": "Bearer", "Cache-Control": "no-store"},
+        )
+        clear_refresh_cookie(refused)
+        return refused
+    except Exception as exc:
+        if _unavailable(exc):
+            raise service_unavailable() from None
+        raise
+    return _issue(response, tokens)
+
+
+@auth_router.post(
+    "/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    openapi_extra={**CSRF_OPENAPI, **REFRESH_COOKIE_SECURITY},
+)
+@limiter.limit("20/minute")
+async def logout(
+    request: Request,
+    response: Response,
+    sessions: Annotated[SessionService, Depends(get_session_service)],
+):
+    """Revoke the cookie's session (used token or not) and clear the cookie."""
+    try:
+        await sessions.logout(read_refresh_cookie(request))
+    except Exception as exc:
+        if _unavailable(exc):
+            raise service_unavailable() from None
+        raise
+    clear_refresh_cookie(response)
+    _no_store(response)
+
+
+@auth_router.post(
+    "/logout-all",
+    status_code=status.HTTP_204_NO_CONTENT,
+    openapi_extra=CSRF_OPENAPI,
+)
+@limiter.limit("5/minute")
+async def logout_all(
+    request: Request,
+    response: Response,
+    principal: CurrentPrincipal,
+    sessions: Annotated[SessionService, Depends(get_session_service)],
+):
+    """Revoke every session of the caller, on every browser (D15)."""
+    try:
+        await sessions.logout_all(principal.user_id)
+    except Exception as exc:
+        if _unavailable(exc):
+            raise service_unavailable() from None
+        raise
+    clear_refresh_cookie(response)
+    _no_store(response)
 
 
 me_router = APIRouter(prefix="/v1", tags=["Me"])
 
 
-@me_router.get("/me", response_model=CurrentUserResponse)
+@me_router.get("/me", response_model=MeResponse)
 async def me(
-    user: Annotated[CurrentUser, Depends(current_user)],
+    principal: CurrentPrincipal,
+    response: Response,
     service: Annotated[IdentityService, Depends(get_identity_service)],
 ):
+    """The caller, their organizations and staff role: read from the database."""
     try:
-        db_user = await service.get_current_user(user.id)
-    except UserNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User no longer exists",
-            headers={"WWW-Authenticate": "Bearer"},
-        ) from exc
-    return CurrentUserResponse(
-        id=db_user.id,
-        name=db_user.name,
-        email=db_user.email,
-        phone=db_user.phone,
-        organization_id=user.org_id,
-        role=user.role,
-    )
+        result = await service.me(principal.user_id)
+    except UserNotFoundError:
+        raise _refresh_refused() from None
+    except Exception as exc:
+        if _unavailable(exc):
+            raise service_unavailable() from None
+        raise
+    _no_store(response)
+    return result
 
 
 @auth_router.post(
-    "/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED
+    "/register",
+    response_model=AccessTokenResponse,
+    status_code=status.HTTP_201_CREATED,
+    openapi_extra=CSRF_OPENAPI,
 )
 @limiter.limit("5/minute")
 async def register(
@@ -271,6 +404,7 @@ async def register(
     request: Request,
     response: Response,
     service: Annotated[IdentityService, Depends(get_identity_service)],
+    sessions: Annotated[SessionService, Depends(get_session_service)],
 ):
     """Create an account. The email OTP is checked (and used up) first."""
     await _check_code(email_subject(payload.email), payload.code, consume=True)
@@ -283,7 +417,4 @@ async def register(
     except UserAlreadyExistsError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
-    tokens = await service.login(user)
-    return TokenResponse(
-        access_token=tokens.access_token, refresh_token=tokens.refresh_token
-    )
+    return await _start_session(sessions, user.id, response)

@@ -50,6 +50,7 @@ Verification and known limitations
 
 import os
 import uuid
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -88,6 +89,7 @@ from packly.core.ratelimit import limiter
 from packly.main import app
 from packly.modules.identity.models import Users
 from packly.modules.identity.repository import UserRepository
+from packly.modules.identity.sessions import IssuedTokens, SessionService
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -180,19 +182,61 @@ async def db_session(verified_test_db: GuardResult):
         await engine.dispose()
 
 
-@pytest_asyncio.fixture
-async def client(db_session: AsyncSession):
+# Browser-like defaults: every request carries an allowed Origin and the CSRF
+# header, like the real frontend (design 6.5). CSRF tests use ``bare_client``.
+TEST_ORIGIN = "https://test"
+BROWSER_HEADERS = {"Origin": TEST_ORIGIN, "X-Packly-CSRF": "1"}
+
+
+@asynccontextmanager
+async def _app_client(
+    db_session: AsyncSession, headers: dict[str, str], *, raise_errors: bool = True
+):
     async def _override():
         yield db_session
 
     app.dependency_overrides[get_db] = _override
     limiter.enabled = False  # rate limits live in Redis and would leak between runs
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as c:
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app, raise_app_exceptions=raise_errors),
+            base_url=TEST_ORIGIN,
+            headers=headers,
+        ) as c:
+            yield c
+    finally:
+        app.dependency_overrides.clear()
+        limiter.enabled = True
+
+
+@pytest_asyncio.fixture
+async def client(db_session: AsyncSession):
+    async with _app_client(db_session, BROWSER_HEADERS) as c:
         yield c
-    app.dependency_overrides.clear()
-    limiter.enabled = True
+
+
+@pytest_asyncio.fixture
+async def bare_client(db_session: AsyncSession):
+    """No Origin and no CSRF header: for AuthCsrfMiddleware tests."""
+    async with _app_client(db_session, {}) as c:
+        yield c
+
+
+@pytest_asyncio.fixture
+async def internal_client(db_session: AsyncSession):
+    """Like ``client``, but unhandled errors become the app's 500 response."""
+    async with _app_client(db_session, BROWSER_HEADERS, raise_errors=False) as c:
+        yield c
+
+
+@pytest_asyncio.fixture
+async def sign_in(db_session: AsyncSession):
+    """Create a real session for a user (as OTP verify would) and return it."""
+
+    async def _sign_in(user: Users) -> IssuedTokens:
+        return await SessionService(db_session).login(user.id)
+
+    return _sign_in
 
 
 @pytest_asyncio.fixture

@@ -47,7 +47,7 @@ async def create_factory(
     service: CatalogServiceDep,
     idem: IdemDep,
 ) -> JSONResponse:
-    if (replay := await idem.begin(scope=str(user.id))) is not None:
+    if (replay := await idem.begin(scope=str(user.user_id))) is not None:
         return replay
     factory = await service.create_factory(data, commit=False)
     body = FactoryResponse.model_validate(factory)
@@ -99,7 +99,7 @@ async def add_capability(
     service: CatalogServiceDep,
     idem: IdemDep,
 ) -> JSONResponse:
-    if (replay := await idem.begin(scope=str(user.id))) is not None:
+    if (replay := await idem.begin(scope=str(user.user_id))) is not None:
         return replay
     capability = await service.add_capability(factory_id, data, commit=False)
     body = CapabilityResponse.model_validate(capability)

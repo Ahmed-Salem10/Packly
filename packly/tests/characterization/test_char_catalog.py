@@ -19,10 +19,12 @@ Conventions:
 
 import uuid
 
+import jwt
 import pytest
 from httpx import AsyncClient, Response
 from sqlalchemy import delete, func, select
 
+from packly.core.config import get_settings
 from packly.core.security import create_access_token
 from packly.modules.catalog.models import Capability, Factory
 from packly.modules.identity.models import Memberships, MembershipType, OrgType
@@ -30,7 +32,7 @@ from packly.modules.identity.repository import (
     MembershipRepository,
     OrganizationRepository,
 )
-from packly.modules.identity.service import IdentityService
+from packly.modules.identity.sessions import SessionService
 
 ADMIN_ROUTES = [
     ("POST", "/v1/admin/factories"),
@@ -109,8 +111,18 @@ async def _add_membership(
 
 
 async def _login(db_session, user_id: uuid.UUID) -> str:
-    service = IdentityService(db_session)
-    return (await service.login(await service.get_user(user_id))).access_token
+    return (await SessionService(db_session).login(user_id)).access_token
+
+
+def _forge(user_id: uuid.UUID, session_id: uuid.UUID, org_id: uuid.UUID) -> str:
+    """A correctly signed, live-session token with extra ``org``/``role`` claims."""
+    raw = jwt.decode(
+        create_access_token(user_id, session_id), options={"verify_signature": False}
+    )
+    raw.update(org=str(org_id), role="owner")
+    return jwt.encode(
+        raw, get_settings().jwt_secret_key.get_secret_value(), algorithm="HS256"
+    )
 
 
 async def _count(db_session, model, *where) -> int:
@@ -311,7 +323,8 @@ async def test_forged_staff_claims_in_a_signed_token_grant_nothing(
     target = capability["id"] if "capabilities/{id}" in template else factory["id"]
     user_id = (await make_user()).id
     staff_org_id = await _org_id(db_session, OrgType.staff)
-    forged = create_access_token(user_id, staff_org_id, "owner")
+    session_id = (await SessionService(db_session).login(user_id)).session_id
+    forged = _forge(user_id, session_id, staff_org_id)
 
     r, body = await _call_admin(client, method, template, forged, target)
 
