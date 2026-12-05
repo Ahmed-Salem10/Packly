@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+blob-report/
+.api-check.d.ts
+# Local end-to-end run state: self-signed certificate, OTP outbox, logs.
+e2e/.run/
+*.tsbuildinfo

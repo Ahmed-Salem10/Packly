@@ -1,0 +1,125 @@
+/**
+ * Typed calls to the Packly API. Same-origin only (the dev server proxies
+ * /v1). Unsafe requests under /v1/auth carry X-Packly-CSRF (design 6.4).
+ */
+import type { RefreshResult } from "../auth/session";
+import { CSRF_HEADER, REQUEST_DEFAULTS, session } from "../auth/session";
+import type { components } from "./schema";
+
+export type Schemas = components["schemas"];
+export type Me = Schemas["MeResponse"];
+export type AccessToken = Schemas["AccessTokenResponse"];
+
+interface ErrorBody {
+  code?: unknown;
+  message?: unknown;
+  request_id?: unknown;
+  details?: unknown;
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly requestId: string | null,
+    readonly retryAfter: number | null,
+    readonly details: unknown = null,
+  ) {
+    super(code);
+    this.name = "ApiError";
+  }
+}
+
+/** No valid session (refresh said signed out) or the session state is unknown. */
+export class SessionError extends Error {
+  constructor(readonly result: Exclude<RefreshResult, { kind: "ok" }>) {
+    super(result.kind);
+    this.name = "SessionError";
+  }
+}
+
+function headersFor(path: string, method: string, json: boolean): Record<string, string> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (json) headers["Content-Type"] = "application/json";
+  if (method !== "GET" && method !== "HEAD" && path.startsWith("/v1/auth")) {
+    headers[CSRF_HEADER] = "1";
+  }
+  return headers;
+}
+
+export async function toApiError(response: Response): Promise<ApiError> {
+  let body: ErrorBody = {};
+  try {
+    body = (await response.json()) as ErrorBody;
+  } catch {
+    /* non-JSON error (proxy, network appliance) */
+  }
+  const retry = Number(response.headers.get("Retry-After"));
+  return new ApiError(
+    response.status,
+    typeof body.code === "string" ? body.code : "http_error",
+    typeof body.request_id === "string" ? body.request_id : response.headers.get("X-Request-ID"),
+    Number.isFinite(retry) && retry > 0 ? retry : null,
+    body.details ?? null,
+  );
+}
+
+async function readJson<T>(response: Response): Promise<T> {
+  if (!response.ok) throw await toApiError(response);
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+/** A request without a bearer token (sign-in endpoints). */
+export async function publicRequest<T>(
+  method: "GET" | "POST",
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const response = await fetch(path, {
+    ...REQUEST_DEFAULTS,
+    method,
+    headers: headersFor(path, method, body !== undefined),
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  return readJson<T>(response);
+}
+
+/** A request with the access token; refreshes and retries once (design 8.3). */
+export async function authRequest<T>(
+  method: "GET" | "POST" | "PATCH" | "DELETE",
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const result = await session.authorized((token) =>
+    fetch(path, {
+      ...REQUEST_DEFAULTS,
+      method,
+      headers: {
+        ...headersFor(path, method, body !== undefined),
+        Authorization: `Bearer ${token}`,
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    }),
+  );
+  if (!(result instanceof Response)) throw new SessionError(result);
+  return readJson<T>(result);
+}
+
+// ───────────── endpoints ─────────────
+export const api = {
+  requestCode: (email: string) =>
+    publicRequest<Schemas["OTPRequestResponse"]>("POST", "/v1/auth/email/otp/request", { email }),
+
+  async verifyCode(email: string, code: string): Promise<void> {
+    session.accept(
+      await publicRequest<AccessToken>("POST", "/v1/auth/email/otp/verify", { email, code }),
+    );
+  },
+
+  async register(input: { email: string; code: string; name: string; phone?: string }) {
+    session.accept(await publicRequest<AccessToken>("POST", "/v1/auth/register", input));
+  },
+
+  me: () => authRequest<Me>("GET", "/v1/me"),
+};

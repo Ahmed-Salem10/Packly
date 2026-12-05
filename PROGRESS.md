@@ -611,3 +611,117 @@ upgrade/downgrade tests pass. The development database was **not** migrated.
 
 **Acceptance:** met for the backend criteria of Step 2.1 (all listed gates
 pass); the browser criteria are Step 2.2's.
+
+### Step 2.2 — Frontend foundation and browser tests (2026-12-05)
+
+**Scope.** `frontend/` (React 19, TypeScript strict, Vite 8, Tailwind 4,
+Radix with RTL direction, React Router 8, TanStack Query 5, react-hook-form +
+zod 4, openapi-typescript types with a drift check). Arabic RTL, self-hosted
+Cairo and IBM Plex Mono, authored SVG icons, visible focus rings, reduced
+motion respected. Screens: sign-in (email → code), registration (same code;
+name and optional Egyptian mobile), app shell (sidebar on the right, header,
+user menu, mobile drawer), home (memberships from `/v1/me`, empty state),
+not found, checking-session and service-unavailable screens, and the
+session-expired sign-in dialog over the current page. Real API only; no mock
+backend.
+
+Session client (`src/auth/session.ts`) implements design section 8: access
+token only in memory; refresh via the cookie with `mode: "cors"` and
+`X-Packly-CSRF: 1`; single flight per tab; Web Lock `packly-auth-refresh`
+with a 30 s wait timeout, otherwise the 8.4 fallback; one retry after 2 s for
+a lost response only; 429/5xx never sign out; cross-tab signals `{type, at}`
+over `BroadcastChannel`, else `storage` events. An explicit logout lands on
+`/login`; a session that ended elsewhere opens the sign-in dialog and keeps
+the page (if another account signs in there, the cache is cleared and the app
+returns home).
+
+Backend support (O8 and D27): `EMAIL_PROVIDER=outbox` writes each code to
+`<EMAIL_OUTBOX_DIR>/<sha256(email)>.code`; settings accept it **only** with
+`APP_ENV=test`, and `get_email_sender()` refuses it otherwise as well.
+`packly/scripts/e2e_server.py` runs the test guard, then derives
+`packly_e2e` (same test PostgreSQL server) and Redis db 14 (same test Redis)
+and never prints settings; `prepare` creates the database if missing and
+upgrades it, `reset` migrates it down and up, `serve` runs uvicorn with
+the outbox sender, the secure cookie and the IP rate limiters switched off.
+
+**Files.**
+- Added: `frontend/**` (app, unit tests, `e2e/` specs and helpers,
+  `prepare.mjs`, `attacker-server.mjs`, Playwright config, README,
+  `package-lock.json`), `packly/scripts/e2e_server.py`.
+- Modified: `packly/src/packly/core/config.py`,
+  `packly/src/packly/modules/identity/email_sender.py`,
+  `packly/tests/test_config.py`, `packly/tests/identity/test_email_sender.py`,
+  `packly/README.md`, `.github/workflows/ci.yml` (jobs `frontend` and `e2e`).
+
+**Environment.** Database `packly_e2e` created inside the existing test
+PostgreSQL server (127.0.0.1:5434); Redis db 14 on the test Redis. No other
+database or container created, changed or dropped. Playwright browsers
+(Chromium, Firefox, WebKit) downloaded once. Self-signed certificate in
+`frontend/e2e/.run/` (ignored).
+
+**Tests run (local).**
+- Frontend: `tsc -b` clean; `eslint --max-warnings=0` clean (app and e2e);
+  `vitest`: **35 passed**; `vite build` succeeds; `api:check` matches
+  `packly/openapi.json`.
+- Backend focused: `tests/test_config.py` and
+  `tests/identity/test_email_sender.py`: **241 passed**; ruff check and
+  format, mypy clean on the changed files. (Full backend suite: at the Step
+  2.3 checkpoint.)
+- Browser tests, 18 per engine (BT0–BT12, with BT3 and BT4 in one test, plus
+  6 app flows: redirect with `next`, registration with wrong code and phone
+  validation, sign out and back in with Arabic digits and the Back button
+  after logout, logout everywhere, expired-session dialog, mobile drawer;
+  axe on login, code step, home and mobile drawer):
+  - Chromium: 18/18 in one full run. BT0 and BT3/BT4 were changed afterwards
+    (see below) and rerun: 2/2.
+  - Firefox: 18/18 in one full run.
+  - WebKit: 17/18 in one full run; BT3/BT4 passed after the change below
+    (1/1).
+  - After the deterministic-logout fix and the Back-button addition: both
+    sign-out tests 6/6 and BT8, BT11 and the expired-session test 9/9 in all
+    three engines.
+  - Earlier failing runs, all fixed in the tests or the app, never by
+    relaxing a check: tests not waiting for the backend's 60 s per-address
+    code cooldown (the page correctly showed the Arabic 429 message); a
+    role query blocked by the modal's `aria-hidden`; a logout redirect race
+    (app fixed). One Firefox run had a single "connection refused" on
+    navigation that did not recur in the next full Firefox run (not
+    explained).
+
+**Browser findings (recorded per engine).**
+- **BT2 (Chromium):** a same-origin `fetch` in `"same-origin"` mode under
+  `referrerPolicy: "no-referrer"` is sent with the **real** `Origin`, not
+  `null` as the Fetch Standard reading in design 6.5 expected, so the guard
+  accepts it (200). This is safe: the guard accepts only the exact allowed
+  app origin, and the app always uses `"cors"` mode. BT2 now records the
+  outcome per engine and asserts that the only outcomes are a refusal
+  (`csrf_rejected`) or acceptance with the genuine origin.
+- **WebKit on Windows (Playwright's port, not Safari):** its cookie store
+  does not keep `SameSite`. The server sends `SameSite=strict` (BT0 now
+  asserts the `Set-Cookie` attributes in every engine), but the stored cookie
+  reports `None`, and in BT3 the cross-site form post **carried** the cookie.
+  The guard still refused that request (`csrf_rejected`), the cookie did not
+  rotate and the session was unchanged (asserted in every engine). Only the
+  two SameSite-store assertions are skipped for WebKit on Windows, with an
+  annotation; the CI e2e job (Linux WebKit) enforces them.
+- Firefox and Chromium: all cookie and SameSite assertions enforced.
+
+**Known limitations.**
+- JavaScript bundle 587.6 kB (185.3 kB gzip): Vite warns above 500 kB. No
+  route-level code splitting yet; revisit in Step 2.8.
+- axe: the tests fail on serious and critical violations (WCAG 2.0/2.1 A and
+  AA rules); moderate and minor findings are not asserted yet.
+- The e2e backend runs with the IP rate limiters off (many sign-ins from
+  127.0.0.1); the limits themselves are covered by pytest.
+- The CI `e2e` job is written but has not run on GitHub yet.
+- BT9 simulates a closed or reloaded tab by withholding the real server
+  response from the browser (route interception) after the server rotated;
+  BT12 aborts the response delivery the same way.
+- Not done in 2.2 (plan): organization screens (2.4), members (2.5),
+  invitations, account and staff screens (later steps); the code screen has
+  no resend countdown (the 429 message gives the wait time).
+
+**Acceptance:** met. Frontend CI checks pass locally, BT0–BT12 pass in
+Chromium, Firefox and WebKit (with the Windows-WebKit exceptions above),
+E9 and the sign-in and registration part of E1 pass against the real
+backend, and axe reports no serious or critical violations.

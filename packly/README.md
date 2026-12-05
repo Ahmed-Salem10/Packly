@@ -179,7 +179,8 @@ directory (the environment wins). `.env.example` lists the values to set.
 | `SESSION_REFRESH_RECOVERY_SECONDS` | no | Default 30; only 5 to 30 accepted |
 | `OTP_TTL` | no | Seconds, default 300 |
 | `MAX_ATTEMPTS` | no | Wrong guesses allowed per code before it is deleted, default 5 |
-| `EMAIL_PROVIDER` | production | `console` (default; development and test) or `resend` (required in production) |
+| `EMAIL_PROVIDER` | production | `console` (default; development and test), `resend` (required in production), or `outbox` (browser end-to-end tests only; accepted only with `APP_ENV=test`) |
+| `EMAIL_OUTBOX_DIR` | with `outbox` | Directory where the outbox sender writes each code to `<sha256(email)>.code` |
 | `RESEND_API_KEY` | with `resend` | Resend API key; never logged |
 | `EMAIL_FROM` | with `resend` | Sender, e.g. `Packly <no-reply@your-verified-domain>`; the domain must be verified in Resend |
 | `JWT_ALGORITHM` | no | Only `HS256` is accepted |

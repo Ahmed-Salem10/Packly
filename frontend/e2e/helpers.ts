@@ -1,0 +1,106 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
+import { expect, request as playwrightRequest } from "@playwright/test";
+
+export const APP = "https://localhost:5443";
+export const SAME_SITE = "https://localhost:5444";
+export const CROSS_SITE = "https://127.0.0.1:5445";
+export const COOKIE = "__Host-packly_rt";
+const RUN = path.resolve(import.meta.dirname, ".run");
+
+export function freshEmail(tag = "u"): string {
+  return `e2e-${tag}-${Date.now()}-${crypto.randomBytes(3).toString("hex")}@example.com`;
+}
+
+const OTP_COOLDOWN_MS = 61_000; // backend: one code per address per 60 s
+const issuedAt = new Map<string, number>();
+
+/** Wait until the backend's per-address cooldown allows another code. */
+export async function waitForCooldown(page: Page, email: string): Promise<void> {
+  const since = issuedAt.get(email);
+  if (since === undefined) return;
+  const left = since + OTP_COOLDOWN_MS - Date.now();
+  if (left > 0) await page.waitForTimeout(left);
+}
+
+/** The OTP the backend's outbox sender (O8) wrote for this address. */
+export async function readCode(email: string, notEqual?: string): Promise<string> {
+  const file = path.join(
+    RUN,
+    "outbox",
+    crypto.createHash("sha256").update(email.trim().toLowerCase()).digest("hex") + ".code",
+  );
+  let code = "";
+  await expect
+    .poll(
+      () => {
+        code = fs.existsSync(file) ? fs.readFileSync(file, "ascii") : "";
+        return /^\d{6}$/.test(code) && code !== notEqual;
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(true);
+  issuedAt.set(email, Date.now());
+  return code;
+}
+
+export function backendEvents(name: string): number {
+  const text = fs.readFileSync(path.join(RUN, "backend.log"), "utf8");
+  return text.split("\n").filter((line) => line.includes(`"event": "${name}"`)).length;
+}
+
+export const home = (page: Page) => page.getByRole("heading", { level: 1, name: /^أهلاً/ });
+export const expiredDialog = (page: Page) => page.getByRole("dialog", { name: "انتهت الجلسة" });
+
+/** Register a new account through the UI; ends on the home page. */
+export async function signUp(page: Page, name = "مستخدم الاختبار"): Promise<string> {
+  const email = freshEmail();
+  await page.goto("/register");
+  await page.getByLabel("البريد الإلكتروني").fill(email);
+  await page.getByRole("button", { name: "أرسل الكود" }).click();
+  await page.getByLabel("كود الدخول").fill(await readCode(email));
+  await page.getByRole("button", { name: "تأكيد الكود" }).click();
+  await expect(page.getByRole("heading", { name: "أكمل بياناتك" })).toBeVisible();
+  await page.getByLabel("الاسم").fill(name);
+  await page.getByRole("button", { name: "إنشاء الحساب" }).click();
+  await expect(home(page)).toBeVisible();
+  return email;
+}
+
+/** Sign in an existing account through the UI, in `scope` (page or dialog). */
+export async function signInWithCode(
+  page: Page,
+  scope: Page | ReturnType<Page["getByRole"]>,
+  email: string,
+  previousCode?: string,
+): Promise<void> {
+  await waitForCooldown(page, email);
+  await scope.getByLabel("البريد الإلكتروني").fill(email);
+  await scope.getByRole("button", { name: "أرسل الكود" }).click();
+  await scope.getByLabel("كود الدخول").fill(await readCode(email, previousCode));
+  await scope.getByRole("button", { name: "تأكيد الكود" }).click();
+}
+
+export async function refreshCookie(context: BrowserContext) {
+  return (await context.cookies(APP)).find((c) => c.name === COOKIE);
+}
+
+/**
+ * A client outside the browser (its own cookie jar): used to deliver a
+ * refresh to the server whose response the browser never receives.
+ */
+export async function outsideClient(): Promise<APIRequestContext> {
+  return playwrightRequest.newContext({ ignoreHTTPSErrors: true });
+}
+
+export async function refreshOutside(api: APIRequestContext, cookieValue: string) {
+  return api.post(`${APP}/v1/auth/refresh`, {
+    headers: { Cookie: `${COOKIE}=${cookieValue}`, Origin: APP, "X-Packly-CSRF": "1" },
+  });
+}
+
+export async function openUserMenu(page: Page) {
+  await page.getByRole("button", { name: "قائمة الحساب" }).click();
+}

@@ -24,7 +24,7 @@ from pydantic_settings import (
 )
 
 AppEnv = Literal["development", "test", "production"]
-EmailProvider = Literal["console", "resend"]
+EmailProvider = Literal["console", "resend", "outbox"]
 
 MIN_PRODUCTION_SECRET_LENGTH = 32
 _MIN_DISTINCT_SECRET_CHARS = 8
@@ -273,6 +273,9 @@ class Settings(BaseSettings):
     email_provider: EmailProvider = "console"
     resend_api_key: SecretStr | None = None
     email_from: str | None = None  # e.g. "Packly <no-reply@your-domain>"
+    # "outbox" (O8): writes each code to a file in this directory so browser
+    # end-to-end tests can read it. Accepted ONLY under APP_ENV=test.
+    email_outbox_dir: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -376,6 +379,16 @@ class Settings(BaseSettings):
     def _validate_email_provider(self) -> None:
         if self.is_production and self.email_provider != "resend":
             raise ConfigError("EMAIL_PROVIDER must be 'resend' in production.")
+        if self.email_provider == "outbox":
+            if self.app_env != "test":
+                raise ConfigError(
+                    "EMAIL_PROVIDER=outbox is accepted only with APP_ENV=test."
+                )
+            if not (self.email_outbox_dir or "").strip():
+                raise ConfigError(
+                    "EMAIL_OUTBOX_DIR is required when EMAIL_PROVIDER=outbox."
+                )
+            return
         if self.email_provider != "resend":
             return
         key = (

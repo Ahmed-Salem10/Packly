@@ -1,0 +1,44 @@
+import { ApiError, SessionError } from "../api/http";
+
+/** User-facing Arabic messages. Never shows server text, ids or codes. */
+const SERVICE_UNAVAILABLE = "الخدمة غير متاحة مؤقتاً. حاول مرة أخرى بعد قليل.";
+const UNEXPECTED = "حدث خطأ غير متوقع. حاول مرة أخرى، وإن تكرر فتواصل مع الدعم.";
+
+const BY_CODE: Record<string, string | undefined> = {
+  unauthorized: "الكود غير صحيح أو انتهت صلاحيته. تأكد منه أو اطلب كوداً جديداً.",
+  rate_limited: "محاولات كثيرة في وقت قصير. انتظر قليلاً ثم حاول مرة أخرى.",
+  otp_unavailable: "تسجيل الدخول غير متاح مؤقتاً. حاول مرة أخرى بعد دقائق.",
+  email_unavailable: "تعذر إرسال الكود الآن. حاول مرة أخرى بعد دقائق.",
+  service_unavailable: SERVICE_UNAVAILABLE,
+  email_not_verified: "لا يمكن تسجيل الدخول بهذا الحساب لأن بريده الإلكتروني غير موثق.",
+  csrf_rejected: "تعذر إتمام الطلب من هذه الصفحة. أعد تحميل الصفحة ثم حاول مرة أخرى.",
+  conflict: "هذا البريد الإلكتروني أو رقم الهاتف مسجل بالفعل. سجّل الدخول بدلاً من إنشاء حساب.",
+  validation_error: "راجع البيانات المدخلة.",
+  internal_error: UNEXPECTED,
+};
+
+export const SIGNED_OUT_MESSAGE = "انتهت الجلسة. سجّل الدخول مرة أخرى للمتابعة.";
+export const OFFLINE_MESSAGE = "تعذر الاتصال بالخادم. تحقق من الاتصال ثم حاول مرة أخرى.";
+
+export function messageFor(error: unknown): string {
+  if (error instanceof SessionError) {
+    return error.result.kind === "signed_out" ? SIGNED_OUT_MESSAGE : SERVICE_UNAVAILABLE;
+  }
+  if (error instanceof ApiError) {
+    if (error.code === "rate_limited" && error.retryAfter) {
+      return `محاولات كثيرة في وقت قصير. حاول مرة أخرى بعد ${formatSeconds(error.retryAfter)}.`;
+    }
+    const known = BY_CODE[error.code];
+    if (known) return known;
+    if (error.status >= 500) return SERVICE_UNAVAILABLE;
+    return UNEXPECTED;
+  }
+  if (error instanceof TypeError) return OFFLINE_MESSAGE; // fetch network failure
+  return UNEXPECTED;
+}
+
+export function formatSeconds(seconds: number): string {
+  if (seconds < 60) return seconds === 1 ? "ثانية واحدة" : `${seconds} ثانية`;
+  const minutes = Math.ceil(seconds / 60);
+  return minutes === 1 ? "دقيقة واحدة" : `${minutes} دقيقة`;
+}

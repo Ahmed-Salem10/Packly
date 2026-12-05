@@ -39,6 +39,7 @@ _ENV_VARS = (
     "EMAIL_PROVIDER",
     "RESEND_API_KEY",
     "EMAIL_FROM",
+    "EMAIL_OUTBOX_DIR",
     "AUTH_ALLOWED_ORIGINS",
     "AUTH_COOKIE_SECURE",
     "SESSION_ABSOLUTE_DAYS",
@@ -673,6 +674,30 @@ def test_resend_api_key_never_appears_in_repr_or_errors():
     with pytest.raises(ConfigError) as excinfo:
         make(email_from="no-sender-address")
     assert_no_leak(excinfo.value, RESEND_KEY, SENTINEL)
+
+
+# ───────────────────────── Outbox provider (O8, Step 2.2) ─────────────────────────
+@pytest.mark.parametrize("env", ["development", "production"])
+def test_outbox_provider_is_refused_outside_test(env):
+    match = "must be 'resend'" if env == "production" else "only with APP_ENV=test"
+    with pytest.raises(ConfigError, match=match):
+        make(
+            app_env=env,
+            email_provider="outbox",
+            email_outbox_dir="outbox",
+            auth_allowed_origins=DEV_ORIGIN if env == "development" else APP_ORIGIN,
+        )
+
+
+@pytest.mark.parametrize("directory", [None, "", "  "])
+def test_outbox_provider_requires_a_directory(directory):
+    with pytest.raises(ConfigError, match="EMAIL_OUTBOX_DIR is required"):
+        make(app_env="test", email_provider="outbox", email_outbox_dir=directory)
+
+
+def test_outbox_provider_is_accepted_under_test():
+    settings = make(app_env="test", email_provider="outbox", email_outbox_dir="outbox")
+    assert settings.email_provider == "outbox"
 
 
 # ───────────────────────── Browser auth (Step 2.1, D2, D25) ─────────────────────────
