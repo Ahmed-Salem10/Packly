@@ -7,10 +7,10 @@ catalog of factories and their production capabilities (product types,
 materials, printing).
 
 **Status: pre-production. Not production-ready.** Phase 1 (Email OTP via
-Resend) is implemented on branch `feat/phase-1-email-otp`, in review and not
-merged; it is not verified against the real Resend service (see
-[Current limitations](#current-limitations)). Progress and decisions are
-tracked in [`PROGRESS.md`](PROGRESS.md).
+Resend) is complete: merged into `main` through PR #3 (merge commit
+`458669b`) and verified on GitHub Actions; it is not verified against the
+real Resend service (see [Current limitations](#current-limitations)).
+Progress and decisions are tracked in [`PROGRESS.md`](PROGRESS.md).
 
 ## Repository layout
 
@@ -203,7 +203,8 @@ the validated test database. It accepts only `upgrade head`,
 `develop`: locked dependency install, Ruff, formatting, Mypy, the migration
 sequence above, and the full test suite, against throwaway PostgreSQL and
 Redis service containers. It has run successfully on GitHub Actions for
-Phase 0B (runs `47428348411` and `47428916511`); Phase 1 has not been pushed.
+Phase 0B (runs `47428348411` and `47428916511`) and for Phase 1 (PR run
+`47439490504` and post-merge `main` run `47439808027`).
 
 ## Current limitations
 
