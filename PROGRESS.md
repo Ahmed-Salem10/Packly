@@ -1298,11 +1298,12 @@ audit DB CHECKs already allow the four `invitation.*` actions with
 - Frontend: types match OpenAPI; typecheck, lint, build; unit **131 passed**
   (17 new).
 - Browser (targeted, `e2e/invitations.spec.ts`, 2 tests): Chromium **2/2**,
-  WebKit **2/2**; Firefox **6/6** (`--repeat-each=3`) after the fix below.
-- **Firefox crash, found and fixed.** The first CI run on the PR (run
-  47704749342, head `89d1304`) failed only Firefox E3 with "Page crashed",
-  the same crash seen locally (Firefox logs `GraphicsCriticalError:
-  RenderCompositorSWGL failed mapping default framebuffer`), so it was not a
+  WebKit **2/2**; Firefox **6/6** (`--repeat-each=3`) after the change below.
+- **Firefox page crash, found and worked around.** The first CI run on the
+  PR (run 47704749342, head `89d1304`) failed only Firefox E3 with "Page crashed",
+  the same symptom as locally (where Firefox's log also showed
+  `GraphicsCriticalError: RenderCompositorSWGL failed mapping default
+  framebuffer`; the CI log was not checked for it), so it was not a
   local-only problem. Bisecting the page in Firefox: the crash needed an
   element with `aria-labelledby` (the pending-invitations region) together
   with a later interaction (focusing the email field, then an axe scan; or
@@ -1310,9 +1311,12 @@ audit DB CHECKs already allow the four `invitation.*` actions with
   Removing `aria-labelledby`, or replacing it with `aria-label`, stopped it
   in every run; a `div` with `aria-labelledby` still crashed. Both regions
   now use `aria-label` with the same text, so they keep their accessible
-  names. The root cause inside Firefox is not known. Before the fix, E3
-  failed 6 of 6 local Firefox runs; after it, 3 of 3 (plus 3 of 3 of the
-  second test).
+  names. The underlying cause (Firefox, Playwright's Firefox build, or axe)
+  was not determined; this is a workaround, not a diagnosed browser defect.
+  Unit tests now check that all three regions (owner's pending list, the
+  invitee's list, the welcome screen's compact list) are regions named with
+  their visible heading text. Before the change, E3 failed 6 of 6 local
+  Firefox runs; after it, 3 of 3 (plus 3 of 3 of the second test).
 
 **Known limitations.**
 - No invitation email (plan 1.5): the invitee must sign in with the invited

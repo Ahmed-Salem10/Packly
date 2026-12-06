@@ -187,9 +187,11 @@ function PendingList({ orgId }: { orgId: string }) {
   }
   const items = invitations.data.pages.flatMap((p) => p.items);
   return (
-    // aria-label, not aria-labelledby: with aria-labelledby here, Firefox
-    // (Playwright build, SWGL) crashed when axe scanned the page after the
-    // email field had been focused (Step 2.6 CI run 47704749342; bisected).
+    // aria-label, not aria-labelledby. With aria-labelledby on this region,
+    // Playwright's Firefox page process crashed in E3 (CI run 47704749342
+    // and locally) after an interaction followed by an axe scan. Swapping to
+    // aria-label stopped it in every repeat; the underlying cause (Firefox,
+    // Playwright or axe) was not determined. Same accessible name either way.
     <section aria-label="الدعوات المعلقة" className="flex flex-col gap-3">
       <h2 className="text-title font-bold">
         الدعوات المعلقة

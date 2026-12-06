@@ -11,7 +11,7 @@ import { MY_INVITATIONS_KEY, orgInvitationsKey } from "../../features/invitation
 import { orgKey } from "../../features/organizations/queries";
 import { invitationLimitMessage, messageFor } from "../../lib/messages";
 import { expectNoSeriousAxeViolations } from "../../test/axe";
-import { MyInvitationsPage } from "../invitations/MyInvitations";
+import { MyInvitationsList, MyInvitationsPage } from "../invitations/MyInvitations";
 import { InvitationsPage } from "./InvitationsPage";
 
 const ORG = "0190f2b4-0000-7000-8000-000000000001";
@@ -233,5 +233,35 @@ describe("my invitations page", () => {
   it("says when there is nothing pending", async () => {
     renderMine([]);
     expect(await screen.findByText("لا توجد دعوات بانتظارك.")).toBeInTheDocument();
+  });
+});
+
+// All three invitation regions must stay named regions (see PendingList).
+describe("invitation regions stay named", () => {
+  it("the owner's pending list is a region named like its heading", async () => {
+    renderOwnerPage("owner");
+    const region = await screen.findByRole("region", { name: "الدعوات المعلقة" });
+    expect(within(region).getByRole("heading", { level: 2, name: "الدعوات المعلقة" })).toBeInTheDocument();
+    expect(within(region).getByRole("list", { name: "الدعوات المعلقة" })).toBeInTheDocument();
+  });
+
+  it("the invitee's list is a region named like its heading", async () => {
+    renderMine();
+    const region = await screen.findByRole("region", { name: "الدعوات" });
+    expect(within(region).getByRole("heading", { level: 2, name: "الدعوات" })).toBeInTheDocument();
+  });
+
+  it("the welcome screen's compact list is named 'دعوات بانتظارك'", async () => {
+    const c = client();
+    vi.spyOn(api.myInvitations, "list").mockResolvedValue([mine]);
+    render(
+      <QueryClientProvider client={c}>
+        <MemoryRouter>
+          <MyInvitationsList compact />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const region = await screen.findByRole("region", { name: "دعوات بانتظارك" });
+    expect(within(region).getByRole("heading", { level: 2, name: "دعوات بانتظارك" })).toBeInTheDocument();
   });
 });

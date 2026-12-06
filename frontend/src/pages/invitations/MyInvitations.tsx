@@ -102,7 +102,7 @@ export function MyInvitationsList({ compact = false }: { compact?: boolean }) {
   }
   const title = compact ? "دعوات بانتظارك" : "الدعوات";
   return (
-    // aria-label, not aria-labelledby: see InvitationsPage (Firefox crash).
+    // aria-label, not aria-labelledby: see PendingList in InvitationsPage.
     <section aria-label={title} className="flex flex-col gap-3">
       <h2 className="text-title font-bold">{title}</h2>
       {error && (
