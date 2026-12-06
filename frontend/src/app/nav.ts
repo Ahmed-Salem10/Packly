@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { HomeIcon, SettingsIcon } from "../components/icons";
+import { HomeIcon, SettingsIcon, UsersIcon } from "../components/icons";
 
 export interface NavItem {
   to: string;
@@ -14,6 +14,7 @@ export function navFor(orgId: string | null): NavItem[] {
   const base = `/o/${orgId}`;
   return [
     { to: base, label: "الرئيسية", Icon: HomeIcon, end: true },
+    { to: `${base}/members`, label: "الأعضاء", Icon: UsersIcon },
     { to: `${base}/settings`, label: "ملف المنشأة", Icon: SettingsIcon },
   ];
 }

@@ -35,6 +35,21 @@ Usage (from ``packly/``)::
     uv run python scripts/e2e_server.py prepare    # drop and recreate packly_e2e; upgrade head
     uv run python scripts/e2e_server.py serve --port 8100 --origin https://localhost:5443 \\
         --outbox DIR --log-file FILE [--access-ttl SECONDS]
+    uv run python scripts/e2e_server.py seed-membership --org-id UUID \\
+        --email ADDRESS --role member|viewer
+
+``seed-membership`` (Step 2.5 design 15.6, U1) is TEST-ONLY: it adds one
+member or viewer to an existing buyer or factory organization in
+``packly_e2e``, for browser tests that need a second member before
+invitations exist (Step 2.6). It runs the same ``_targets()`` guard, then
+requires ``current_database()`` to be exactly ``packly_e2e`` at the migration
+head, and in ONE transaction, in the application's lock order: locks the
+organization row, refuses a staff organization or one without an owner,
+requires an existing verified user, refuses an existing membership, and
+inserts exactly one row. It never creates users or organizations, never
+changes a role, never grants ``owner``, writes no audit event and prints only
+two fixed lines. Every refusal exits with status 3 and changes nothing. No
+HTTP route exists for it and nothing under ``src/packly`` imports it.
 
 ``serve`` runs uvicorn with APP_ENV=test, the outbox email sender (O8), the
 secure ``__Host-`` cookie, and the IP rate limiters switched off (the e2e
@@ -47,6 +62,7 @@ import argparse
 import asyncio
 import os
 import sys
+import uuid
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -180,6 +196,124 @@ async def recreate_e2e_database(maintenance_url: str, target: str) -> None:
         await engine.dispose()
 
 
+SEED_ROLES = ("member", "viewer")  # never owner: the owner set never changes
+
+
+def seed_arguments(org_id: str, email: str, role: str) -> tuple[uuid.UUID, str, str]:
+    """Validate ``seed-membership`` arguments (pure; raises ``E2ERefused``).
+
+    Call only after ``_targets()``: the email rule is the application's own
+    (``_EmailMixin``: ASCII only, trimmed, lower case).
+    """
+    if role not in SEED_ROLES:
+        raise E2ERefused("--role must be member or viewer; refusing.")
+    try:
+        org_uuid = uuid.UUID(org_id)
+    except ValueError:
+        raise E2ERefused("--org-id must be a UUID; refusing.") from None
+
+    from pydantic import ValidationError
+
+    from packly.modules.identity.schemas import _EmailMixin
+
+    try:
+        normalized = _EmailMixin(email=email).email
+    except ValidationError:
+        raise E2ERefused("--email is not a valid ASCII address; refusing.") from None
+    return org_uuid, normalized, role
+
+
+def _migration_head() -> str:
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    cfg = Config()
+    cfg.set_main_option("script_location", str(PROJECT_ROOT / "migrations"))
+    head = ScriptDirectory.from_config(cfg).get_current_head()
+    if head is None:
+        raise E2ERefused("no migration head found; refusing.")
+    return head
+
+
+async def seed_membership(
+    db_url: str, org_id: uuid.UUID, email: str, role: str
+) -> None:
+    """Insert one membership in ``packly_e2e`` (design 15.6); refuses with
+    ``E2ERefused`` (rolled back, nothing written) on any failed guard."""
+    import sqlalchemy as sa
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    from packly.modules.identity.models import Memberships, MembershipType
+
+    head = _migration_head()
+    engine = create_async_engine(db_url, poolclass=NullPool)
+    try:
+        async with engine.connect() as conn:
+            current = await conn.scalar(sa.text("SELECT current_database()"))
+            if current != "packly_e2e":
+                raise E2ERefused("connected database is not packly_e2e; refusing.")
+            version = await conn.scalar(
+                sa.text("SELECT version_num FROM alembic_version")
+            )
+            if version != head:
+                raise E2ERefused("packly_e2e is not at the migration head; refusing.")
+            await conn.rollback()
+
+            async with conn.begin():
+                # The application's lock order: the organization row first.
+                org_type = await conn.scalar(
+                    sa.text("SELECT type FROM organizations WHERE id = :o FOR UPDATE"),
+                    {"o": org_id},
+                )
+                if org_type is None:
+                    raise E2ERefused("organization not found; refusing.")
+                if org_type not in ("buyer", "factory"):
+                    raise E2ERefused(
+                        "organization is not a buyer or factory; refusing."
+                    )
+                owners = await conn.scalar(
+                    sa.text(
+                        "SELECT count(*) FROM memberships"
+                        " WHERE organization_id = :o AND role = 'owner'"
+                    ),
+                    {"o": org_id},
+                )
+                if not owners:
+                    raise E2ERefused("organization has no owner; refusing.")
+                user_id = await conn.scalar(
+                    sa.text(
+                        "SELECT id FROM users WHERE lower(email) = :e"
+                        " AND email_verified_at IS NOT NULL"
+                    ),
+                    {"e": email},
+                )
+                if user_id is None:
+                    raise E2ERefused("no verified user with that email; refusing.")
+                existing = await conn.scalar(
+                    sa.text(
+                        "SELECT 1 FROM memberships"
+                        " WHERE organization_id = :o AND user_id = :u"
+                    ),
+                    {"o": org_id, "u": user_id},
+                )
+                if existing:
+                    raise E2ERefused("user is already a member; refusing.")
+                inserted = await conn.execute(
+                    sa.insert(Memberships.__table__)
+                    .values(
+                        user_id=user_id,
+                        organization_id=org_id,
+                        role=MembershipType(role),
+                    )
+                    .returning(Memberships.__table__.c.id)
+                )
+                if len(inserted.all()) != 1:
+                    raise E2ERefused("membership was not inserted; refusing.")
+    finally:
+        await engine.dispose()
+
+
 def _alembic(db_url: str, *steps: tuple[str, str]) -> None:
     from alembic import command
     from alembic.config import Config
@@ -200,9 +334,26 @@ def main(argv: list[str]) -> int:
     serve.add_argument("--outbox", required=True)
     serve.add_argument("--log-file", required=True)
     serve.add_argument("--access-ttl", type=int, default=900)
+    # Strings here: every value is validated after the guard (exit 3).
+    seed = sub.add_parser("seed-membership")
+    seed.add_argument("--org-id", required=True)
+    seed.add_argument("--email", required=True)
+    seed.add_argument("--role", required=True)
     args = parser.parse_args(argv)
 
     db_url, redis_url, where = _targets()
+    if args.cmd == "seed-membership":
+        database_only = where.split(", ")[0]
+        sys.stderr.write(f"e2e_server: seed-membership on {database_only}\n")
+        _point_settings_at(db_url, redis_url, {})
+        try:
+            org_id, email, role = seed_arguments(args.org_id, args.email, args.role)
+            asyncio.run(seed_membership(db_url, org_id, email, role))
+        except E2ERefused as exc:
+            raise _fail(str(exc)) from None
+        sys.stderr.write("e2e_server: 1 membership seeded\n")
+        return 0
+
     sys.stderr.write(f"e2e_server: {args.cmd} on {where}\n")
 
     if args.cmd == "prepare":

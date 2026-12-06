@@ -11,6 +11,7 @@ from packly.core.logging import setup_logging
 from packly.core.middleware import RequestIdMiddleware, access_log_middleware
 from packly.core.ratelimit import limiter
 from packly.modules.catalog.router import router as catalog_router
+from packly.modules.identity.members_router import router as members_router
 from packly.modules.identity.organizations_router import router as orgs_router
 from packly.modules.identity.router import auth_router, me_router, router
 
@@ -35,6 +36,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(me_router)
     app.include_router(orgs_router)
+    app.include_router(members_router)
     app.include_router(catalog_router)
     app.include_router(health_router)  # /healthz (liveness), /readyz (readiness)
 

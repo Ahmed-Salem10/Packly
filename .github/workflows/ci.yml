@@ -124,13 +124,22 @@ jobs:
       - name: Pytest
         run: uv run pytest -q
 
-      # 12. End-to-end database lifecycle (drops and recreates packly_e2e on
-      #     this disposable service only). Deselected from the run above;
-      #     opted in explicitly here.
+      # 12. End-to-end database lifecycle and the test-only seeding command
+      #     (drop and recreate packly_e2e on this disposable service only).
+      #     Deselected from the run above; opted in explicitly here.
       - name: E2E database lifecycle tests (packly_e2e)
         env:
           PACKLY_RUN_E2E_DB_TESTS: "1"
-        run: uv run pytest -q tests/test_e2e_lifecycle.py
+        run: uv run pytest -q tests/test_e2e_lifecycle.py tests/test_e2e_seed.py
+
+      # 13. Member concurrency (Step 2.5, design 15.4/15.7): real commits in
+      #     packly_e2e, recreated once by the module before it connects.
+      #     Entirely e2e_db: without the opt-in every item is deselected and
+      #     pytest exits 5, so this step can never pass vacuously.
+      - name: Member concurrency tests (packly_e2e)
+        env:
+          PACKLY_RUN_E2E_DB_TESTS: "1"
+        run: uv run pytest -q tests/test_members_concurrency.py
 
   frontend:
     name: Frontend (types, lint, unit tests, build)

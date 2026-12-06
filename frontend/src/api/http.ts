@@ -15,6 +15,11 @@ export type OrganizationCreate = Schemas["OrganizationCreate"];
 export type OrganizationUpdate = Schemas["OrganizationUpdate"];
 export type Role = Schemas["MembershipType"];
 export type OrgType = Schemas["OrgType"];
+export type Member = Schemas["MemberRead"];
+export type MemberPage = Schemas["Page_MemberRead_"];
+export type OwnershipTransfer = Schemas["OwnershipTransferCreate"];
+export type OwnershipTransferResult = Schemas["OwnershipTransferResult"];
+export type PreviousOwner = OwnershipTransfer["previous_owner"];
 
 interface ErrorBody {
   code?: unknown;
@@ -138,6 +143,34 @@ export const api = {
       authRequest<OrganizationDetail>(
         "PATCH",
         `/v1/organizations/${encodeURIComponent(orgId)}`,
+        input,
+      ),
+  },
+
+  members: {
+    list: (orgId: string, after: string | null, limit = 50) => {
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (after) query.set("after", after);
+      return authRequest<MemberPage>(
+        "GET",
+        `/v1/organizations/${encodeURIComponent(orgId)}/members?${query.toString()}`,
+      );
+    },
+    changeRole: (orgId: string, userId: string, role: Role) =>
+      authRequest<Member>(
+        "PATCH",
+        `/v1/organizations/${encodeURIComponent(orgId)}/members/${encodeURIComponent(userId)}`,
+        { role },
+      ),
+    remove: (orgId: string, userId: string) =>
+      authRequest<undefined>(
+        "DELETE",
+        `/v1/organizations/${encodeURIComponent(orgId)}/members/${encodeURIComponent(userId)}`,
+      ),
+    transfer: (orgId: string, input: OwnershipTransfer) =>
+      authRequest<OwnershipTransferResult>(
+        "POST",
+        `/v1/organizations/${encodeURIComponent(orgId)}/ownership-transfers`,
         input,
       ),
   },

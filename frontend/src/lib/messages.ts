@@ -17,6 +17,11 @@ const BY_CODE: Record<string, string | undefined> = {
   not_found: "هذه المنشأة غير موجودة، أو لم تعد عضواً فيها.",
   forbidden: "صلاحيتك في هذه المنشأة لا تسمح بهذا الإجراء.",
   internal_error: UNEXPECTED,
+  // Member management (Step 2.5, design 13.2)
+  last_owner: "يجب أن يبقى للمنشأة مالك واحد على الأقل. عيّن مالكاً آخر أولاً.",
+  already_owner: "هذا العضو مالك بالفعل.",
+  member_not_found: "لم يعد هذا الشخص عضواً في المنشأة.",
+  self_transfer: "لا يمكنك نقل الملكية إلى نفسك.",
 };
 
 export const SIGNED_OUT_MESSAGE = "انتهت الجلسة. سجّل الدخول مرة أخرى للمتابعة.";

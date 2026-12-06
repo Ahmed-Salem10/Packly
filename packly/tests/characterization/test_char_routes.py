@@ -18,6 +18,9 @@ Access classes:
 * org_viewer / org_owner: a membership with at least that role in the
   organization named in the path (``OrgAccess``, from the database; others
   get 404, or 403 for a role too low). Since Step 2.4.
+* org_viewer_self_or_owner: ``OrgAccess(viewer)``, then the service allows
+  the caller on their own membership (leave) and owners on anyone else's;
+  others get 403. Since Step 2.5 (member removal).
 
 Note: the framework documentation routes are public in every environment,
 including production. Whether to disable them in production is a Phase 3
@@ -62,6 +65,13 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/v1/organizations"): "authenticated",
     ("GET", "/v1/organizations/{org_id}"): "org_viewer",
     ("PATCH", "/v1/organizations/{org_id}"): "org_owner",
+    # Members (Step 2.5)
+    ("GET", "/v1/organizations/{org_id}/members"): "org_viewer",
+    ("PATCH", "/v1/organizations/{org_id}/members/{user_id}"): "org_owner",
+    ("DELETE", "/v1/organizations/{org_id}/members/{user_id}"): (
+        "org_viewer_self_or_owner"
+    ),
+    ("POST", "/v1/organizations/{org_id}/ownership-transfers"): "org_owner",
     # Staff catalog
     ("POST", "/v1/admin/factories"): "staff",
     ("GET", "/v1/admin/factories"): "staff",
@@ -133,6 +143,7 @@ async def test_protected_routes_reject_anonymous_requests(
     concrete = path.replace("{factory_id}", _ZERO_ID)
     concrete = concrete.replace("{capability_id}", _ZERO_ID)
     concrete = concrete.replace("{org_id}", _ZERO_ID)
+    concrete = concrete.replace("{user_id}", _ZERO_ID)
     r = await client.request(method, concrete, json={})
     assert r.status_code == 401
     assert r.json()["code"] == "unauthorized"
@@ -155,6 +166,7 @@ async def test_refresh_cookie_alone_never_authenticates(
     concrete = path.replace("{factory_id}", _ZERO_ID)
     concrete = concrete.replace("{capability_id}", _ZERO_ID)
     concrete = concrete.replace("{org_id}", _ZERO_ID)
+    concrete = concrete.replace("{user_id}", _ZERO_ID)
     cookie = {"Cookie": f"__Host-packly_rt={issued.refresh_token}"}
     for headers in (cookie, {**cookie, "Authorization": "Bearer invalid"}):
         client.cookies.clear()

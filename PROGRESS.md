@@ -1069,3 +1069,167 @@ closed); the out-of-order replay case of design 8.4 is unchanged.
 - Browser: new BT10b fails in all three engines against the old code and
   passes with the fix; BT10 + BT10b in WebKit with `--repeat-each=20`: 40
   passed; full suite 72 passed (Chromium, Firefox, WebKit; 21.2 min).
+
+**Delivery.** Commit `2bd116f`, merged through PR #6 (merge commit
+`498907d`, 2026-12-06). GitHub Actions passed on the PR (run
+`47665016084`) and on `main` after the merge (run `47668932493`): backend
+1051 passed, e2e lifecycle 26 passed, frontend 60 passed, browsers 72
+passed in each run.
+
+### Step 2.5 — Member management (2026-12-06, verified locally, not committed)
+
+Design: `docs/phase-2/design/phase-2.5-member-management.md`, Revision 4,
+U1–U12 and the deliberate deadlock-classification test approved 2026-12-06.
+Branch `feat/phase-2.5-member-management`, started at `c171bcc`; on
+2026-12-06 fast-forwarded to `main` at `498907d` (which contains the BT10
+hotfix above) with the Phase 2.5 changes kept uncommitted on top. No
+migration.
+
+**Scope implemented (increments 2.5.1–2.5.8).**
+- Backend (`identity/members_router.py`, service, repository, schemas,
+  `core/ratelimit.py`):
+  - `GET /v1/organizations/{id}/members`: any member; `user {id, name,
+    email}`, `role`, `joined_at`, never the phone; cursor pagination, oldest
+    membership first, limit 1–100 (default 50).
+  - `PATCH …/members/{user_id}`: owners; same role is a 200 no-op without an
+    event (U5); demoting the last owner is 409 `last_owner`.
+  - `DELETE …/members/{user_id}`: owners remove anyone; any member removes
+    themself (leave); the last owner cannot leave (409 `last_owner`, U10);
+    204.
+  - `POST …/ownership-transfers`: owners; `{target_user_id, previous_owner:
+    keep_owner|member|viewer}`; the 8.4 table (co-owner + `keep_owner` → 409
+    `already_owner`; co-owner + `member`/`viewer` → the caller steps down;
+    self → 409 `self_transfer`); 200 with both members (U4).
+  - Non-members, unknown organizations and the staff organization: 404
+    `not_found`; role too low: 403 `forbidden`; unknown target: 404
+    `member_not_found`. Staff member management is Step 2.7, through the
+    same paths and `StaffAccess` (U8; plan supersession row added).
+  - Every mutation is one transaction: organization `FOR UPDATE` first,
+    then the caller and the target re-read as columns under the lock; Core
+    writes with `RETURNING`; one audit event per change (`membership.
+    role_changed`, `membership.removed`, `membership.left`,
+    `ownership.transferred`; target = the user, U11).
+  - Per-IP flood limit 30/minute shared by the three mutations, as the first
+    route dependency (U7): 429 `rate_limited` with `Retry-After` in the
+    standard error body; limit store down → 503.
+- Test-only seeding (U1): `scripts/e2e_server.py seed-membership`, refusing
+  anything but `packly_e2e` at head, a buyer/factory organization with an
+  owner, and a verified user who is not yet a member.
+- Frontend: `/o/:orgId/members` (nav item "الأعضاء"): table from `md` up,
+  cards below; owner row menu (change role / change my role, transfer to,
+  remove); leave for everyone; transfer dialog (caller excluded, co-owners
+  included, nothing preselected, both choices required, only "أبقى مالكاً"
+  disabled for a co-owner, with the hint and exact summaries);
+  `ConfirmDialog` (no dismissal while pending, focus on cancel for
+  destructive actions, focus returned, errors as alerts); loading, empty,
+  error-with-retry states; Arabic messages for the four new codes; cache
+  invalidation per design 12.4. Leaving refetches `/v1/me` before going to
+  `/`, so `/` cannot send the user back into the organization they left
+  (a bug found by the browser test, fixed with a unit regression test).
+- CI: step 12 also runs `tests/test_e2e_seed.py`; new step 13 runs the
+  member concurrency suite on `packly_e2e`.
+
+**C5a finding (mutation check, design 15.4).** The throwaway mutation
+replaced the service's actor re-check under the lock with "the actor is an
+owner" (stale authorization). Under it, C1, C2, C5a and C7 fail; C5a is the
+decisive one: sole owner A sends two stepping-down transfers (to C and D);
+the second one, after A became a member, still succeeds: outcome (200, 200)
+with owners {C, D}. In the unmodified service the second request re-reads A
+under the lock, finds a member, and gets 403 (C5a passes). So the bypass
+exists only with the mutation; it is exactly what the re-check prevents. The
+design predicted "zero owners in C1/C2"; that was wrong (the last-owner
+count still keeps one owner, so they fail with 409 instead of 403);
+corrected in the design. Before this step, the C5a sequence (an owner who
+stepped down after the route check approved the request) was covered only
+by the opt-in concurrency suite. Six deterministic regression tests in the
+default suite now cover it: `tests/identity/test_members_service.py::
+test_a_former_owner_cannot_act_on_a_stale_owner_role[transfer|change_role|
+remove]` and `tests/test_members.py::test_owner_who_stepped_down_after_the_
+route_check_is_refused[…]` (the latter commits the step-down after
+`OrgAccess` approved and before the service's lock). All six pass on the
+unmodified code and fail under the mutation (6 failed, 112 deselected).
+With the mutation, the whole default suite has 21 failures (15 of them
+existing tests).
+
+**Final verification (local only; nothing pushed for this step, so none of
+it has run on GitHub Actions).**
+- Backend, from `packly/`:
+  - `uv run pytest -q -p no:cacheprovider`: **1197 passed, 18 deselected**.
+  - `PACKLY_RUN_E2E_DB_TESTS=1 uv run pytest -q tests/test_e2e_lifecycle.py
+    tests/test_e2e_seed.py` (CI step 12): **44 passed**.
+  - `PACKLY_RUN_E2E_DB_TESTS=1 uv run pytest -q
+    tests/test_members_concurrency.py` (CI step 13): **12 passed**; with the
+    mutation: **4 failed (C1, C2, C5a, C7), 8 passed**.
+  - Ruff, `ruff format --check` (90 files) and mypy (89 files) clean;
+    `scripts/e2e_server.py` ruff and format clean; `scripts/
+    migrate_test_db.py check`: "No new upgrade operations detected";
+    `current`: `8c4f2d6e9a71 (head)`.
+- Frontend: `npm test` **92 passed** (5 files); typecheck, lint, build and
+  `api:check` ("API types match packly/openapi.json") passed. Bundle
+  624.64 kB (193.76 kB gzip).
+- Browser (`npm run e2e`, all specs, three projects, 25.5 min): **92
+  passed, 1 failed**. Chromium 31/31, Firefox 31/31, WebKit 30/31; the 8
+  new member tests (E4–E7, step down, leave, stale page, mobile 390×844)
+  passed in all three. The failure is **BT10 in WebKit** (Step 2.1, no Web
+  Locks, five tabs reloading at once): one tab ended on sign-in after the
+  backend logged `auth.refresh_reuse` (`reuse_successor_used`) and revoked
+  the session. Re-run alone 5 times in WebKit: 1 failed, 4 passed, same
+  log pattern. The session code (frontend `src/auth`, backend sessions and
+  auth router) is unchanged against `HEAD`; BT10 passed in WebKit in every
+  earlier recorded run. A pre-existing intermittent race in the Step 2.1
+  fallback, outside Step 2.5's scope; not fixed in Step 2.5. It was fixed
+  separately by the BT10 hotfix above (PR #6, D28), now part of this
+  branch's base; the results above predate that integration.
+
+**Verification after integrating `main` (2026-12-06, local, tree = `498907d`
+plus the Phase 2.5 changes; final gate).** The branch was fast-forwarded to
+`498907d`; the only overlapping files (`PROGRESS.md`, `packly/openapi.json`,
+`frontend/src/api/schema.d.ts`) were merged three-way, keeping both sides.
+- Backend: `pytest` **1216 passed, 18 deselected** (1197 + the hotfix's 19);
+  CI step 12 **44 passed**; CI step 13 **12 passed**; ruff and `ruff format
+  --check` (91 files), mypy (90 files), `scripts/e2e_server.py` lint and
+  format clean; `migrate_test_db.py check`: "No new upgrade operations
+  detected", `current` `8c4f2d6e9a71 (head)`; OpenAPI drift test passed.
+- Frontend: **101 passed** (92 + the hotfix's 9); typecheck, lint, build and
+  `api:check` passed. Bundle 625.06 kB (193.84 kB gzip).
+- Browser, one project at a time on the same unchanged tree: Chromium
+  **32/32** (7.0 min), Firefox **32/32** (10.8 min), WebKit **32/32**
+  (11.1 min), including BT10 and BT10b: **96 passed, 0 failed**. A first
+  combined three-project run was stopped by the host for low memory (worker
+  crashes `0xC0000142`, 67 tests never ran); it is not counted.
+
+**PR #7 CI, first run (run `47695374212`, head `4bc4af8`).** Backend and
+frontend jobs passed; the browser job failed 95/96: WebKit, "leave: a seeded
+member leaves…", axe `color-contrast` on the leave dialog check. The axe
+result in the CI trace named the page's danger button **in its hover state**
+(the pointer stayed on it after the click): text `#dc2626` on
+`#fef2f2` = 4.41:1, below 4.5:1. A real defect, not flakiness, with a second
+case of the same kind found by review: the "remove" menu item when
+keyboard-highlighted, `#dc2626` on `#f1f3f9` = 4.35:1. Fix: both states use
+`on-error-container` text (`#991b1b`, 7.6:1 and 7.49:1). New unit test
+`frontend/src/test/contrast.test.ts` checks state colour pairs against the
+tokens in `styles.css` (Vitest now loads only that CSS file, as text).
+Verification: frontend **114 passed**, typecheck, lint, build; WebKit
+`members.spec.ts` **8/8**; a throwaway WebKit probe that hovers the button and
+runs axe failed without the fix (`color-contrast`) and passed with it, then
+was deleted. Local WebKit had passed this test 10/10 before the fix (the
+hover state depends on where the pointer rests).
+
+**Known limitations.**
+- WebKit BT10 intermittent failure (above): addressed by the BT10 hotfix
+  (PR #6, now in this branch's base); a refresh delayed beyond the recovery
+  window can still end the session (design 7.5).
+- Per-IP flood limit: depends on proxy trust (`FORWARDED_ALLOW_IPS`) and is
+  shared by every user behind one NAT address; no per-user limit (open
+  operational risk R8, by decision). It is off in the browser-test backend
+  and covered by pytest (P14 uses the real Redis).
+- The flood-limit check is a synchronous Redis call inside the request,
+  like slowapi's own decorator (design 13.4).
+- Removed members keep their sessions; their next request to the
+  organization gets 404 (design).
+- The transfer dialog lists only loaded members ("عرض المزيد" in the dialog
+  loads more); the sole-owner hint needs every page loaded, otherwise the
+  server's 409 message appears.
+- Staff organization members cannot be managed until Step 2.7 (404).
+- Bundle above Vite's 500 kB warning (no code splitting yet, Step 2.8).
+- No GitHub Actions run for any of this, including the new CI step 13.

@@ -755,6 +755,68 @@
         "title": "MeUser",
         "type": "object"
       },
+      "MemberRead": {
+        "description": "One member of an organization (Step 2.5 design 8.1).",
+        "properties": {
+          "joined_at": {
+            "format": "date-time",
+            "title": "Joined At",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/MembershipType"
+          },
+          "user": {
+            "$ref": "#/components/schemas/MemberUser"
+          }
+        },
+        "required": [
+          "user",
+          "role",
+          "joined_at"
+        ],
+        "title": "MemberRead",
+        "type": "object"
+      },
+      "MemberRoleUpdate": {
+        "additionalProperties": false,
+        "description": "``PATCH …/members/{user_id}``: unknown fields are 422 (Step 2.5).",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/MembershipType"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "MemberRoleUpdate",
+        "type": "object"
+      },
+      "MemberUser": {
+        "description": "The user part of a member list entry (Step 2.5, U6): never the phone.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email"
+        ],
+        "title": "MemberUser",
+        "type": "object"
+      },
       "MembershipType": {
         "enum": [
           "owner",
@@ -927,6 +989,49 @@
         "title": "OrganizationUpdate",
         "type": "object"
       },
+      "OwnershipTransferCreate": {
+        "additionalProperties": false,
+        "description": "``POST …/ownership-transfers``: both fields required (Q4, design 8.4).",
+        "properties": {
+          "previous_owner": {
+            "enum": [
+              "keep_owner",
+              "member",
+              "viewer"
+            ],
+            "title": "Previous Owner",
+            "type": "string"
+          },
+          "target_user_id": {
+            "format": "uuid",
+            "title": "Target User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_user_id",
+          "previous_owner"
+        ],
+        "title": "OwnershipTransferCreate",
+        "type": "object"
+      },
+      "OwnershipTransferResult": {
+        "description": "Both memberships after the transfer (U4); ``target.role`` is owner.",
+        "properties": {
+          "previous_owner": {
+            "$ref": "#/components/schemas/MemberRead"
+          },
+          "target": {
+            "$ref": "#/components/schemas/MemberRead"
+          }
+        },
+        "required": [
+          "target",
+          "previous_owner"
+        ],
+        "title": "OwnershipTransferResult",
+        "type": "object"
+      },
       "Page_FactoryResponse_": {
         "properties": {
           "items": {
@@ -952,6 +1057,33 @@
           "items"
         ],
         "title": "Page[FactoryResponse]",
+        "type": "object"
+      },
+      "Page_MemberRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MemberRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Page[MemberRead]",
         "type": "object"
       },
       "Page_UserOrganizationRead_": {
@@ -2062,6 +2194,306 @@
           }
         ],
         "summary": "Update Organization",
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/members": {
+      "get": {
+        "description": "Any member (viewer and above): the organization's members, oldest\nmembership first, with name and email (never the phone).",
+        "operationId": "list_members_v1_organizations__org_id__members_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_MemberRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "invalid_cursor"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "404": {
+            "description": "not_found: not a member, or no such organization"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "service_unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Members",
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/members/{user_id}": {
+      "delete": {
+        "description": "Owners remove anyone; any member removes themselves (leave). Sessions\nare not revoked: the next request to this organization gets 404.",
+        "operationId": "remove_member_v1_organizations__org_id__members__user_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden: your role does not allow this"
+          },
+          "404": {
+            "description": "not_found: not a member, or no such organization; member_not_found: the user is not a member of this organization"
+          },
+          "409": {
+            "description": "last_owner: the organization would have no owner"
+          },
+          "422": {
+            "description": "validation_error (also for unknown fields)"
+          },
+          "429": {
+            "description": "rate_limited, with Retry-After (30/minute per address)"
+          },
+          "503": {
+            "description": "service_unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Remove Member",
+        "tags": [
+          "Organizations"
+        ]
+      },
+      "patch": {
+        "description": "Owners only. Setting the current role changes nothing (no event).",
+        "operationId": "change_member_role_v1_organizations__org_id__members__user_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberRoleUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden: your role does not allow this"
+          },
+          "404": {
+            "description": "not_found: not a member, or no such organization; member_not_found: the user is not a member of this organization"
+          },
+          "409": {
+            "description": "last_owner: the organization would have no owner"
+          },
+          "422": {
+            "description": "validation_error (also for unknown fields)"
+          },
+          "429": {
+            "description": "rate_limited, with Retry-After (30/minute per address)"
+          },
+          "503": {
+            "description": "service_unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change Member Role",
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/ownership-transfers": {
+      "post": {
+        "description": "Owners only. The target becomes owner first, then the caller takes the\nchosen role (``keep_owner`` keeps them owner). One audit event.",
+        "operationId": "transfer_ownership_v1_organizations__org_id__ownership_transfers_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnershipTransferCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnershipTransferResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden: your role does not allow this"
+          },
+          "404": {
+            "description": "not_found: not a member, or no such organization; member_not_found: the user is not a member of this organization"
+          },
+          "409": {
+            "description": "self_transfer: the target is the caller; already_owner: keep_owner to an existing owner"
+          },
+          "422": {
+            "description": "validation_error (also for unknown fields)"
+          },
+          "429": {
+            "description": "rate_limited, with Retry-After (30/minute per address)"
+          },
+          "503": {
+            "description": "service_unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Transfer Ownership",
         "tags": [
           "Organizations"
         ]

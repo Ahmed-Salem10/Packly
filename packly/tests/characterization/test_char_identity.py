@@ -341,19 +341,24 @@ def test_address_is_optional():
     assert org.address is None
 
 
-def test_characterization_member_schemas_ignore_unknown_fields():
-    """CURRENT: the member request schemas silently drop unknown fields
-    (no ``extra="forbid"``). Steps 2.5 (MemberRoleUpdate) and 2.6 (MemberAdd
-    replaced by invitations) reject unknown fields with 422.
+def test_characterization_member_add_ignores_unknown_fields():
+    """CURRENT: ``MemberAdd`` silently drops unknown fields (no
+    ``extra="forbid"``). Step 2.6 replaces it with invitations, which reject
+    unknown fields with 422.
 
-    (The organization schemas reject them since Step 2.4: see
-    ``test_organization_schemas_reject_unknown_fields``.)
+    (``MemberRoleUpdate`` rejects them since Step 2.5:
+    ``test_member_role_update_rejects_unknown_fields``.)
     """
     member = MemberAdd(email="a@example.com", organization_id=str(uuid.uuid4()))  # type: ignore[call-arg]
-    role = MemberRoleUpdate(role=MembershipType.member, user_id=str(uuid.uuid4()))  # type: ignore[call-arg]
 
     assert "organization_id" not in member.model_dump()
-    assert "user_id" not in role.model_dump()
+
+
+def test_member_role_update_rejects_unknown_fields():
+    """Lasting since Step 2.5 (inverts the ``MemberRoleUpdate`` half of the
+    former ``test_characterization_member_schemas_ignore_unknown_fields``)."""
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        MemberRoleUpdate(role=MembershipType.member, user_id=str(uuid.uuid4()))  # type: ignore[call-arg]
 
 
 @pytest.mark.parametrize(

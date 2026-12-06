@@ -3,6 +3,7 @@ import { AuthPage } from "../pages/AuthPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { CreateOrganizationPage } from "../pages/organizations/CreateOrganizationPage";
 import { HomeRedirect } from "../pages/organizations/HomeRedirect";
+import { MembersPage } from "../pages/organizations/MembersPage";
 import { OrgHomePage } from "../pages/organizations/OrgHomePage";
 import { OrgLayout } from "../pages/organizations/OrgLayout";
 import { OrgSettingsPage } from "../pages/organizations/OrgSettingsPage";
@@ -23,6 +24,7 @@ export const router = createBrowserRouter([
         element: <OrgLayout />,
         children: [
           { index: true, element: <OrgHomePage /> },
+          { path: "members", element: <MembersPage /> },
           { path: "settings", element: <OrgSettingsPage /> },
           { path: "*", element: <NotFoundPage /> },
         ],

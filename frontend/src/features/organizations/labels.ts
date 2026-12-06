@@ -35,3 +35,12 @@ export function lastOrg(): string | null {
     return null;
   }
 }
+
+/** Forget the remembered organization if it is `orgId` (after leaving it). */
+export function forgetOrg(orgId: string): void {
+  try {
+    if (localStorage.getItem(LAST_ORG) === orgId) localStorage.removeItem(LAST_ORG);
+  } catch {
+    /* storage disabled: nothing remembered */
+  }
+}

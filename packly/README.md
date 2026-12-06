@@ -126,6 +126,10 @@ HTTP. Create endpoints require an
 | `GET /v1/organizations` | The caller's organizations with their role (cursor pagination, oldest first) | |
 | `GET /v1/organizations/{org_id}` | Organization, caller's role, member count (members only; others 404) | |
 | `PATCH /v1/organizations/{org_id}` | Owners: name and/or address (`null` clears it); audited with field names only | |
+| `GET /v1/organizations/{org_id}/members` | Members of the organization: `user {id, name, email}`, `role`, `joined_at` (any member; cursor pagination, oldest first, limit 1–100, default 50) | |
+| `PATCH /v1/organizations/{org_id}/members/{user_id}` | Owners: change a role (`{"role": ...}`); same role is a 200 no-op; the last owner cannot be demoted (409 `last_owner`); audited | 30/minute per IP, shared by the three member mutations |
+| `DELETE /v1/organizations/{org_id}/members/{user_id}` | Owners remove anyone; any member removes themself (leave); the last owner cannot leave (409 `last_owner`); 204; audited | shared 30/minute per IP |
+| `POST /v1/organizations/{org_id}/ownership-transfers` | Owners: `{target_user_id, previous_owner: keep_owner\|member\|viewer}`; returns both members; 409 `self_transfer` / `already_owner`, 404 `member_not_found`; audited | shared 30/minute per IP |
 | `POST /v1/admin/factories` | Create a factory (staff, `Idempotency-Key`) | |
 | `GET /v1/admin/factories` | List factories (staff, cursor pagination) | |
 | `GET /v1/admin/factories/{factory_id}` | Factory with capabilities (staff) | |
@@ -134,6 +138,11 @@ HTTP. Create endpoints require an
 | `PATCH /v1/admin/capabilities/{capability_id}` | Update a capability (staff) | |
 | `GET /healthz` | Liveness | |
 | `GET /readyz` | Readiness | |
+
+Member mutations lock the organization row (`SELECT … FOR UPDATE`) first, then
+re-read the caller's and the target's memberships, so concurrent changes are
+serialized per organization and the last-owner rule always holds. Staff
+organization members are not managed here yet (404; Step 2.7).
 
 Every unsafe request under `/v1/auth` needs an allowed `Origin` and
 `X-Packly-CSRF: 1`. The schema is committed as `openapi.json`; a test fails
@@ -318,6 +327,17 @@ uv run pytest                                            # full suite (test serv
 uv run ruff check src/ tests/
 uv run ruff format --check src/ tests/
 uv run mypy src/packly/ tests/
+```
+
+Tests marked `e2e_db` drop and recreate `packly_e2e` (derived from the
+validated test database; nothing else is touched) and are deselected unless
+opted in, as CI steps 12 and 13 do:
+
+```powershell
+$env:PACKLY_RUN_E2E_DB_TESTS = "1"
+uv run pytest -q tests/test_e2e_lifecycle.py tests/test_e2e_seed.py
+uv run pytest -q tests/test_members_concurrency.py   # real commits, Step 2.5
+Remove-Item Env:PACKLY_RUN_E2E_DB_TESTS
 ```
 
 The suite and the migration wrapper need the test services, `.env.test` (or

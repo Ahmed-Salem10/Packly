@@ -1,4 +1,5 @@
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import ClassVar
 
@@ -14,14 +15,18 @@ from packly.modules.identity.models import (
     Users,
 )
 from packly.modules.identity.repository import (
+    MemberListRow,
     MembershipRepository,
+    MembershipRow,
     OrganizationRepository,
     SessionRepository,
     UserRepository,
 )
 from packly.modules.identity.schemas import (
     MemberAdd,
+    MemberRead,
     MemberRoleUpdate,
+    MemberUser,
     MeMembership,
     MeOrganization,
     MeResponse,
@@ -31,6 +36,8 @@ from packly.modules.identity.schemas import (
     OrganizationDetail,
     OrganizationRead,
     OrganizationUpdate,
+    OwnershipTransferCreate,
+    OwnershipTransferResult,
     UserCreate,
 )
 from packly.modules.identity.utils.email import normalize_email
@@ -74,6 +81,39 @@ class PermissionDeniedError(IdentityError):
 
 class LastOwnerError(IdentityError):
     """Raised when an action would leave an organization without an owner."""
+
+
+class ActorNotMemberError(PermissionDeniedError):
+    """The caller is not (or no longer) a member, found under the lock.
+
+    A ``PermissionDeniedError`` so existing callers keep working; the API
+    answers 404 ``not_found`` for it (Step 2.5 design 10.4)."""
+
+
+class SelfTransferError(IdentityError):
+    """An ownership transfer naming the caller as the target (design 8.4)."""
+
+
+class AlreadyOwnerError(IdentityError):
+    """``keep_owner`` transfer to a member who is already an owner."""
+
+
+@dataclass(frozen=True)
+class MemberPageEntry:
+    """A member list entry plus its membership keyset (``id``, ``created_at``)
+    for the page cursor; only ``member`` is ever serialized."""
+
+    id: uuid.UUID
+    created_at: datetime
+    member: MemberRead
+
+
+def _member_read(row: MemberListRow) -> MemberRead:
+    return MemberRead(
+        user=MemberUser(id=row.user_id, name=row.name, email=row.email),
+        role=row.role,
+        joined_at=row.created_at,
+    )
 
 
 # ───────────────────────── Service ─────────────────────────
@@ -319,39 +359,38 @@ class IdentityService:
         org_id: uuid.UUID,
         target_user_id: uuid.UUID,
         data: MemberRoleUpdate,
-    ) -> Memberships:
+    ) -> MemberRead:
+        """Owner-only role change (design 8.2), one transaction.
+
+        Lock the organization first, re-read the actor under the lock, then
+        the target. The current role is a no-op: no write, no event (U5).
+        """
         try:
-            # Lock the parent organization before checking/changing owner count.
-            await self._require_org_for_update(org_id)
-            await self._require_owner(actor_id, org_id)
+            await self._lock_member_org(org_id)
+            await self._require_locked_owner(actor_id, org_id)
+            target = await self._require_target(org_id, target_user_id)
+            new_role = MembershipType(data.role)
 
-            target = await self.memberships.get_membership(
-                target_user_id,
-                org_id,
-            )
-            if target is None:
-                raise MembershipNotFoundError(
-                    "User is not a member of this organization."
+            if target.role != new_role:
+                if target.role == MembershipType.owner:
+                    await self._ensure_not_last_owner(org_id)
+                await self._set_role(org_id, target_user_id, new_role)
+                audit.record(
+                    self.session,
+                    action="membership.role_changed",
+                    target_type="user",
+                    target_id=target_user_id,
+                    target_user_id=target_user_id,
+                    actor_user_id=actor_id,
+                    organization_id=org_id,
+                    metadata={
+                        "from_role": target.role.value,
+                        "to_role": new_role.value,
+                    },
                 )
-
-            if (
-                target.role == MembershipType.owner
-                and data.role != MembershipType.owner
-            ):
-                await self._ensure_not_last_owner(org_id)
-
-            updated = await self.memberships.update_membership(
-                target_user_id,
-                org_id,
-                role=data.role,
-            )
-            if updated is None:
-                raise MembershipNotFoundError(
-                    "User is not a member of this organization."
-                )
-
+            result = await self._member_read(org_id, target_user_id)
             await self.session.commit()
-            return updated
+            return result
 
         except Exception:
             await self.session.rollback()
@@ -363,32 +402,120 @@ class IdentityService:
         org_id: uuid.UUID,
         target_user_id: uuid.UUID,
     ) -> None:
-        """Owners can remove anyone; any member can remove themselves (leave)."""
+        """Owners remove anyone; any member removes themselves (leave).
+
+        Design 8.3: lock, re-read the actor, check the owner rule for someone
+        else BEFORE looking the target up (a non-owner learns nothing about
+        other ids), then the last-owner rule.
+        """
         try:
-            # Serializes owner-removal/role-demotion operations per organization.
-            await self._require_org_for_update(org_id)
+            await self._lock_member_org(org_id)
+            actor = await self._require_locked_actor(actor_id, org_id)
+            leaving = actor_id == target_user_id
 
-            target = await self.memberships.get_membership(
-                target_user_id,
-                org_id,
-            )
-            if target is None:
-                raise MembershipNotFoundError(
-                    "User is not a member of this organization."
-                )
-
-            if actor_id != target_user_id:
-                await self._require_owner(actor_id, org_id)
+            if leaving:
+                target = actor
+            else:
+                if actor.role != MembershipType.owner:
+                    raise PermissionDeniedError("Only an owner can do this.")
+                target = await self._require_target(org_id, target_user_id)
 
             if target.role == MembershipType.owner:
                 await self._ensure_not_last_owner(org_id)
 
-            await self.memberships.delete_membership(target_user_id, org_id)
+            if not await self.memberships.delete_member(org_id, target_user_id):
+                raise MembershipNotFoundError(
+                    "User is not a member of this organization."
+                )
+            audit.record(
+                self.session,
+                action="membership.left" if leaving else "membership.removed",
+                target_type="user",
+                target_id=target_user_id,
+                target_user_id=target_user_id,
+                actor_user_id=actor_id,
+                organization_id=org_id,
+                metadata={"role": target.role.value},
+            )
             await self.session.commit()
 
         except Exception:
             await self.session.rollback()
             raise
+
+    async def transfer_ownership(
+        self,
+        actor_id: uuid.UUID,
+        org_id: uuid.UUID,
+        data: OwnershipTransferCreate,
+    ) -> OwnershipTransferResult:
+        """Design 8.4 (plan Part B 1.4), one transaction, one audit event.
+
+        The target is promoted before the caller's new role is applied, so the
+        last-owner rule always holds. A co-owner target with ``keep_owner`` is
+        ``already_owner``; with ``member`` / ``viewer`` the caller steps down.
+        The caller as target is always refused (``self_transfer``).
+        """
+        target_user_id = data.target_user_id
+        try:
+            await self._lock_member_org(org_id)
+            await self._require_locked_owner(actor_id, org_id)
+            if target_user_id == actor_id:
+                raise SelfTransferError("You cannot transfer ownership to yourself.")
+            target = await self._require_target(org_id, target_user_id)
+            keep = data.previous_owner == "keep_owner"
+            if target.role == MembershipType.owner and keep:
+                raise AlreadyOwnerError("This member is already an owner.")
+
+            if target.role != MembershipType.owner:
+                await self._set_role(org_id, target_user_id, MembershipType.owner)
+            caller_role = (
+                MembershipType.owner if keep else MembershipType(data.previous_owner)
+            )
+            if not keep:
+                await self._set_role(org_id, actor_id, caller_role)
+            # Unreachable by construction (the target is an owner); defensive.
+            if await self.memberships.count_owners(org_id) < 1:
+                raise LastOwnerError("An organization must keep at least one owner.")
+
+            audit.record(
+                self.session,
+                action="ownership.transferred",
+                target_type="user",
+                target_id=target_user_id,
+                target_user_id=target_user_id,
+                actor_user_id=actor_id,
+                organization_id=org_id,
+                metadata={"previous_owner_role": caller_role.value},
+            )
+            result = OwnershipTransferResult(
+                target=await self._member_read(org_id, target_user_id),
+                previous_owner=await self._member_read(org_id, actor_id),
+            )
+            await self.session.commit()
+            return result
+
+        except Exception:
+            await self.session.rollback()
+            raise
+
+    async def list_members_page(
+        self,
+        org_id: uuid.UUID,
+        *,
+        after: tuple[datetime, uuid.UUID] | None,
+        limit: int,
+    ) -> list[MemberPageEntry]:
+        """Only after ``OrgAccess(viewer)`` checked the caller (design 8.1)."""
+        rows = await self.memberships.list_members_page(
+            org_id, after=after, limit=limit
+        )
+        return [
+            MemberPageEntry(
+                id=row.id, created_at=row.created_at, member=_member_read(row)
+            )
+            for row in rows
+        ]
 
     async def list_members(
         self,
@@ -429,6 +556,50 @@ class IdentityService:
         membership = await self.memberships.get_membership(user_id, org_id)
         if membership is None or membership.role != MembershipType.owner:
             raise PermissionDeniedError("Only an owner can do this.")
+
+    # Step 2.5 locked-path helpers: column reads only (design 10.2, 10.5).
+    async def _lock_member_org(self, org_id: uuid.UUID) -> None:
+        """First statement of every member mutation: the organization lock.
+        The staff organization is unreachable here (U8, design 9.2)."""
+        org = await self._require_org_for_update(org_id)
+        if org.type == OrgType.staff:
+            raise OrganizationNotFoundError("Organization not found.")
+
+    async def _require_locked_actor(
+        self, actor_id: uuid.UUID, org_id: uuid.UUID
+    ) -> MembershipRow:
+        actor = await self.memberships.membership_row(org_id, actor_id)
+        if actor is None:
+            raise ActorNotMemberError("Not a member of this organization.")
+        return actor
+
+    async def _require_locked_owner(
+        self, actor_id: uuid.UUID, org_id: uuid.UUID
+    ) -> MembershipRow:
+        actor = await self._require_locked_actor(actor_id, org_id)
+        if actor.role != MembershipType.owner:
+            raise PermissionDeniedError("Only an owner can do this.")
+        return actor
+
+    async def _require_target(
+        self, org_id: uuid.UUID, user_id: uuid.UUID
+    ) -> MembershipRow:
+        target = await self.memberships.membership_row(org_id, user_id)
+        if target is None:
+            raise MembershipNotFoundError("User is not a member of this organization.")
+        return target
+
+    async def _set_role(
+        self, org_id: uuid.UUID, user_id: uuid.UUID, role: MembershipType
+    ) -> None:
+        if not await self.memberships.set_role(org_id, user_id, role):
+            raise MembershipNotFoundError("User is not a member of this organization.")
+
+    async def _member_read(self, org_id: uuid.UUID, user_id: uuid.UUID) -> MemberRead:
+        row = await self.memberships.member_list_row(org_id, user_id)
+        if row is None:
+            raise MembershipNotFoundError("User is not a member of this organization.")
+        return _member_read(row)
 
     async def _ensure_not_last_owner(self, org_id: uuid.UUID) -> None:
         if await self.memberships.count_owners(org_id) <= 1:
