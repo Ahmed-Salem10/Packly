@@ -141,6 +141,15 @@ jobs:
           PACKLY_RUN_E2E_DB_TESTS: "1"
         run: uv run pytest -q tests/test_members_concurrency.py
 
+      # 14. Invitation concurrency (Step 2.6): the same rig and lock proof as
+      #     step 13, for double accept, accept against cancel, duplicate
+      #     creation and the 100-pending cap. Entirely e2e_db (exit 5 without
+      #     the opt-in, so it cannot pass vacuously).
+      - name: Invitation concurrency tests (packly_e2e)
+        env:
+          PACKLY_RUN_E2E_DB_TESTS: "1"
+        run: uv run pytest -q tests/test_invitations_concurrency.py
+
   frontend:
     name: Frontend (types, lint, unit tests, build)
     runs-on: ubuntu-latest

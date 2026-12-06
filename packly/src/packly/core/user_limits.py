@@ -34,6 +34,11 @@ ORGANIZATION_CREATE = (
     Window("day", 20, 86400),
 )
 
+# Invitation creation (O4): 30 per hour per ORGANIZATION; the subject of
+# these keys is the organization id (Step 2.6 design 4).
+INVITATION_CREATE_ACTION = "invite_create"
+INVITATION_CREATE = (Window("hour", 30, 3600),)
+
 KEY = "ul:{action}:{user}:{window}"
 
 # KEYS = one counter per window; ARGV = limit_1, seconds_1, limit_2, ...

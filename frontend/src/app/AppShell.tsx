@@ -1,7 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useState } from "react";
-import { NavLink, Outlet, useLocation, useMatch, useNavigate } from "react-router";
+import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from "react-router";
 import { useAuth } from "../auth/AuthProvider";
 import type { Me } from "../api/http";
 import {
@@ -12,10 +12,12 @@ import {
   CloseIcon,
   FactoryIcon,
   LogoutIcon,
+  MailIcon,
   MenuIcon,
   PlusIcon,
 } from "../components/icons";
 import { Notice, cx } from "../components/ui";
+import { useMyInvitations } from "../features/invitations/queries";
 import { ROLE_LABEL, TYPE_LABEL } from "../features/organizations/labels";
 import { navFor } from "./nav";
 import { SessionExpiredDialog } from "./SessionExpiredDialog";
@@ -62,6 +64,7 @@ export function AppShell({ me }: { me: Me }) {
           </button>
           <OrgSwitcher me={me} active={active} />
           <div className="flex-1" />
+          <InvitationsLink />
           <UserMenu me={me} />
         </header>
         <main id="main" className="mx-auto w-full max-w-[90rem] flex-1 px-4 py-6 sm:px-6 sm:py-8">
@@ -91,7 +94,7 @@ function SidebarContent({ active, onNavigate }: { active: Membership | null; onN
         </div>
       )}
       <nav aria-label="التنقل الرئيسي" className="flex flex-col gap-1">
-        {navFor(active?.organization.id ?? null).map(({ to, label, Icon, end }) => (
+        {navFor(active?.organization.id ?? null, active?.role).map(({ to, label, Icon, end }) => (
           <NavLink
             key={to}
             to={to}
@@ -235,3 +238,28 @@ function UserMenu({ me }: { me: Me }) {
   );
 }
 
+/**
+ * Header link to my invitations with their count (Step 2.6 design 8). The
+ * count is in the accessible name ("دعواتي (2)"); the dot is decorative.
+ */
+function InvitationsLink() {
+  const { data } = useMyInvitations();
+  const count = data?.length ?? 0;
+  return (
+    <Link
+      to="/invitations"
+      aria-label={count > 0 ? `دعواتي (${count})` : "دعواتي"}
+      className="relative grid size-10 place-items-center rounded-control text-on-surface-variant hover:bg-surface-low hover:text-on-surface"
+    >
+      <MailIcon size={20} />
+      {count > 0 && (
+        <span
+          aria-hidden="true"
+          className="absolute -end-0.5 -top-0.5 grid min-w-5 place-items-center rounded-full bg-primary px-1 text-label-sm font-bold text-on-primary tabular-nums"
+        >
+          {count > 99 ? "99+" : count}
+        </span>
+      )}
+    </Link>
+  );
+}

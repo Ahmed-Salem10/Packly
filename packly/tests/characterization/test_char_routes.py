@@ -72,6 +72,13 @@ ROUTES: dict[tuple[str, str], str] = {
         "org_viewer_self_or_owner"
     ),
     ("POST", "/v1/organizations/{org_id}/ownership-transfers"): "org_owner",
+    # Invitations (Step 2.6)
+    ("POST", "/v1/organizations/{org_id}/invitations"): "org_owner",
+    ("GET", "/v1/organizations/{org_id}/invitations"): "org_owner",
+    ("DELETE", "/v1/organizations/{org_id}/invitations/{invitation_id}"): "org_owner",
+    ("GET", "/v1/me/invitations"): "authenticated",
+    ("POST", "/v1/me/invitations/{invitation_id}/accept"): "authenticated",
+    ("POST", "/v1/me/invitations/{invitation_id}/decline"): "authenticated",
     # Staff catalog
     ("POST", "/v1/admin/factories"): "staff",
     ("GET", "/v1/admin/factories"): "staff",
@@ -144,6 +151,7 @@ async def test_protected_routes_reject_anonymous_requests(
     concrete = concrete.replace("{capability_id}", _ZERO_ID)
     concrete = concrete.replace("{org_id}", _ZERO_ID)
     concrete = concrete.replace("{user_id}", _ZERO_ID)
+    concrete = concrete.replace("{invitation_id}", _ZERO_ID)
     r = await client.request(method, concrete, json={})
     assert r.status_code == 401
     assert r.json()["code"] == "unauthorized"
@@ -167,6 +175,7 @@ async def test_refresh_cookie_alone_never_authenticates(
     concrete = concrete.replace("{capability_id}", _ZERO_ID)
     concrete = concrete.replace("{org_id}", _ZERO_ID)
     concrete = concrete.replace("{user_id}", _ZERO_ID)
+    concrete = concrete.replace("{invitation_id}", _ZERO_ID)
     cookie = {"Cookie": f"__Host-packly_rt={issued.refresh_token}"}
     for headers in (cookie, {**cookie, "Authorization": "Bearer invalid"}):
         client.cookies.clear()
