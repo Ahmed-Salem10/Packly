@@ -42,5 +42,8 @@ backend left running from an earlier run). Playwright then starts the
 backend (`APP_ENV=test`, outbox email sender), Vite over HTTPS on
 `https://localhost:5443`, and two stand-in "other site" pages on
 `https://localhost:5444` (same site) and `https://127.0.0.1:5445` (cross site).
-The IP rate limiters are off in this backend only; per-address OTP limits
+Member-management tests (`e2e/members.spec.ts`) add second members with the
+test-only `e2e_server.py seed-membership` command (`seedMembership` in
+`e2e/helpers.ts`), which refuses any database but `packly_e2e`; invitations
+arrive in Step 2.6. The IP rate limiters are off in this backend only; per-address OTP limits
 stay on, so some tests wait out the 60 s code cooldown.

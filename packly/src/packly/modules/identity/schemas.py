@@ -138,7 +138,46 @@ class MemberAdd(_EmailMixin):
 
 
 class MemberRoleUpdate(BaseModel):
+    """``PATCH …/members/{user_id}``: unknown fields are 422 (Step 2.5)."""
+
+    model_config = ConfigDict(extra="forbid")
+
     role: MembershipType
+
+
+class MemberUser(BaseModel):
+    """The user part of a member list entry (Step 2.5, U6): never the phone."""
+
+    id: uuid.UUID
+    name: str
+    email: str
+
+
+class MemberRead(BaseModel):
+    """One member of an organization (Step 2.5 design 8.1)."""
+
+    user: MemberUser
+    role: MembershipType
+    joined_at: datetime
+
+
+PreviousOwner = Literal["keep_owner", "member", "viewer"]
+
+
+class OwnershipTransferCreate(BaseModel):
+    """``POST …/ownership-transfers``: both fields required (Q4, design 8.4)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    target_user_id: uuid.UUID
+    previous_owner: PreviousOwner
+
+
+class OwnershipTransferResult(BaseModel):
+    """Both memberships after the transfer (U4); ``target.role`` is owner."""
+
+    target: MemberRead
+    previous_owner: MemberRead
 
 
 class MembershipRead(BaseModel):

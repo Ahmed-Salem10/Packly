@@ -21,7 +21,7 @@ Created in Phase 2 Step 2.0, on unchanged production code (base `77af054`).
 |---|---|---|---|
 | `test_char_catalog.py::test_characterization_any_staff_role_can_write_catalog[viewer]` | Staff viewer can write the catalog | 2.7 | 403 on every write; database unchanged (`owner`/`member` cases stay allowed) |
 | `test_char_identity.py::test_characterization_any_role_in_the_staff_org_is_staff` | Any role in the staff org = staff | 2.7 | Graded staff roles |
-| `test_char_identity.py::test_characterization_member_schemas_ignore_unknown_fields` | Unknown fields silently dropped by `MemberRoleUpdate` and `MemberAdd` | 2.5, 2.6 | 422 for unknown fields |
+| `test_char_identity.py::test_characterization_member_add_ignores_unknown_fields` | Unknown fields silently dropped by `MemberAdd` | 2.6 | 422 for unknown fields (invitations) |
 | `test_char_identity.py::test_characterization_owner_can_add_a_member_directly_as_owner` | Direct add, any role, no consent | 2.6 | Invitations, member/viewer only |
 
 ## Done in Step 2.1 (same diff as the production change)
@@ -66,6 +66,15 @@ Created in Phase 2 Step 2.0, on unchanged production code (base `77af054`).
 | `test_characterization_identity_schemas_ignore_unknown_fields` | Split: the organization part inverted as `test_organization_schemas_reject_unknown_fields` (422; also `OrganizationUpdate`) plus `test_organization_create_refuses_other_types`; the member part kept as `test_characterization_member_schemas_ignore_unknown_fields` (2.5, 2.6) |
 | `tests/identity/test_service.py::test_create_organization_rejects_staff` | The schema now refuses `staff` (422); the test builds the request with `model_construct` to prove the service refuses it again |
 | `test_char_routes.py::ROUTES` | Four organization routes added (classes `authenticated`, `org_viewer`, `org_owner`) |
+
+## Done in Step 2.5 (same diff as the production change)
+
+| Former test | Outcome |
+|---|---|
+| `test_characterization_member_schemas_ignore_unknown_fields` | Split: the `MemberRoleUpdate` half inverted as `test_member_role_update_rejects_unknown_fields` (422; API in `tests/test_members.py`); the `MemberAdd` half kept as `test_characterization_member_add_ignores_unknown_fields` (2.6) |
+| `test_char_routes.py::ROUTES` | Four member routes added (classes `org_viewer`, `org_owner` and the new `org_viewer_self_or_owner` for DELETE); the anonymous and refresh-cookie tests also substitute `{user_id}` |
+| `tests/test_organizations.py::test_matrix_covers_every_actor_and_org_route` | `org_*` routes now equal the 2.4 matrix plus `tests/test_members.py::MEMBER_ROUTES` (assertion otherwise unchanged) |
+| `test_owner_of_a_cannot_manage_or_list_members_of_b`, `test_owner_of_a_cannot_reach_a_member_of_b_through_org_a`, `test_a_member_cannot_remove_other_members`, `test_owner_can_demote_another_owner_while_one_remains` | Pass unchanged on the rewritten `change_member_role` / `remove_member` (`ActorNotMemberError` is a `PermissionDeniedError`) |
 
 ## Existing tests outside this folder that later steps must update
 

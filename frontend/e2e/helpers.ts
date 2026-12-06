@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -10,6 +11,21 @@ export const SAME_SITE = "https://localhost:5444";
 export const CROSS_SITE = "https://127.0.0.1:5445";
 export const COOKIE = "__Host-packly_rt";
 const RUN = path.resolve(import.meta.dirname, ".run");
+const BACKEND = path.resolve(import.meta.dirname, "../../packly");
+
+/**
+ * Test-only: add an existing, verified user to an organization as member or
+ * viewer, through `scripts/e2e_server.py seed-membership` (Step 2.5 design
+ * 15.6). Fixed arguments, never a shell; it refuses (exit 3) anything but
+ * packly_e2e, a buyer/factory organization with an owner, and a new member.
+ */
+export function seedMembership(orgId: string, email: string, role: "member" | "viewer"): void {
+  execFileSync(
+    "uv",
+    ["run", "python", "scripts/e2e_server.py", "seed-membership", "--org-id", orgId, "--email", email, "--role", role],
+    { cwd: BACKEND, stdio: ["ignore", "ignore", "inherit"] },
+  );
+}
 
 export function freshEmail(tag = "u"): string {
   return `e2e-${tag}-${Date.now()}-${crypto.randomBytes(3).toString("hex")}@example.com`;

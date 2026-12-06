@@ -8,3 +8,13 @@ export function useMe() {
   const { status } = useAuth();
   return useQuery({ queryKey: ME_KEY, queryFn: api.me, enabled: status === "signed_in" });
 }
+
+/**
+ * The signed-in user's id from the `/v1/me` that `Protected` already loaded.
+ * Reads the cache only (never fetches); identity, not authority: the server
+ * decides every action.
+ */
+export function useSignedInUserId(): string | null {
+  const { data } = useQuery({ queryKey: ME_KEY, queryFn: api.me, enabled: false });
+  return data?.user.id ?? null;
+}

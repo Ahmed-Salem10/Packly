@@ -324,6 +324,123 @@ class MembershipRepository:
         )
         return list(result.all())
 
+    # ───── Step 2.5: column reads and Core writes, always scoped by org_id ─────
+    async def list_members_page(
+        self,
+        org_id: uuid.UUID,
+        *,
+        after: tuple[datetime, uuid.UUID] | None,
+        limit: int,
+    ) -> list["MemberListRow"]:
+        """Members of one organization with their user columns (never the
+        phone), oldest membership first; keyset on ``(created_at, id)``. The
+        caller passes ``limit + 1`` to learn whether more remain."""
+        query = (
+            select(
+                Memberships.id,
+                Memberships.created_at,
+                Memberships.role,
+                Users.id.label("user_id"),
+                Users.name,
+                Users.email,
+            )
+            .join(Users, Users.id == Memberships.user_id)
+            .where(Memberships.organization_id == org_id)
+        )
+        if after is not None:
+            created_at, membership_id = after
+            query = query.where(
+                or_(
+                    Memberships.created_at > created_at,
+                    and_(
+                        Memberships.created_at == created_at,
+                        Memberships.id > membership_id,
+                    ),
+                )
+            )
+        result = await self.session.execute(
+            query.order_by(Memberships.created_at, Memberships.id).limit(limit)
+        )
+        return [_member_list_row(row) for row in result.all()]
+
+    async def member_list_row(
+        self, org_id: uuid.UUID, user_id: uuid.UUID
+    ) -> "MemberListRow | None":
+        """One member with user columns (for responses after a change)."""
+        result = await self.session.execute(
+            select(
+                Memberships.id,
+                Memberships.created_at,
+                Memberships.role,
+                Users.id.label("user_id"),
+                Users.name,
+                Users.email,
+            )
+            .join(Users, Users.id == Memberships.user_id)
+            .where(
+                Memberships.organization_id == org_id,
+                Memberships.user_id == user_id,
+            )
+        )
+        row = result.one_or_none()
+        return _member_list_row(row) if row is not None else None
+
+    async def membership_row(
+        self, org_id: uuid.UUID, user_id: uuid.UUID
+    ) -> "MembershipRow | None":
+        """Column read (never an entity, so the identity map cannot serve a
+        stale role on the locked paths, design 10.5)."""
+        result = await self.session.execute(
+            select(
+                Memberships.id,
+                Memberships.user_id,
+                Memberships.role,
+                Memberships.created_at,
+            ).where(
+                Memberships.organization_id == org_id,
+                Memberships.user_id == user_id,
+            )
+        )
+        row = result.one_or_none()
+        if row is None:
+            return None
+        return MembershipRow(
+            id=row.id,
+            user_id=row.user_id,
+            role=MembershipType(row.role),
+            created_at=row.created_at,
+        )
+
+    async def set_role(
+        self, org_id: uuid.UUID, user_id: uuid.UUID, role: MembershipType
+    ) -> bool:
+        """Core UPDATE … RETURNING. True when exactly one row changed (the
+        ``(user_id, organization_id)`` uniqueness allows at most one)."""
+        result = await self.session.execute(
+            update(Memberships)
+            .where(
+                Memberships.organization_id == org_id,
+                Memberships.user_id == user_id,
+            )
+            .values(role=role)
+            .returning(Memberships.id)
+            .execution_options(synchronize_session=False)
+        )
+        return len(result.all()) == 1
+
+    async def delete_member(self, org_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+        """Core DELETE … RETURNING. True when exactly one row was deleted."""
+        result = await self.session.execute(
+            delete(Memberships)
+            .where(
+                Memberships.organization_id == org_id,
+                Memberships.user_id == user_id,
+            )
+            .returning(Memberships.id)
+            .execution_options(synchronize_session=False)
+        )
+        return len(result.all()) == 1
+
     async def update_membership(
         self,
         user_id: uuid.UUID,
@@ -346,6 +463,44 @@ class MembershipRepository:
             await self.session.flush()
 
         return await self.get_membership(user_id, organization_id)
+
+
+@dataclass(frozen=True)
+class MembershipRow:
+    id: uuid.UUID
+    user_id: uuid.UUID
+    role: MembershipType
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class MemberListRow:
+    """A member with the user columns the member list may show (no phone).
+
+    ``id`` and ``created_at`` are the membership's, so ``encode_cursor`` can
+    build the keyset cursor from the row directly."""
+
+    id: uuid.UUID
+    created_at: datetime
+    role: MembershipType
+    user_id: uuid.UUID
+    name: str
+    email: str
+
+    @property
+    def membership_id(self) -> uuid.UUID:
+        return self.id
+
+
+def _member_list_row(row) -> MemberListRow:
+    return MemberListRow(
+        id=row.id,
+        created_at=row.created_at,
+        role=MembershipType(row.role),
+        user_id=row.user_id,
+        name=row.name,
+        email=row.email,
+    )
 
 
 @dataclass(frozen=True)
