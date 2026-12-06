@@ -285,7 +285,7 @@ async def test_me_reflects_database_memberships_at_once(
         },
         "role": "owner",
     }
-    assert body["staff"] == {"role": "member"}
+    assert body["staff"] == {"role": "member", "organization_id": str(staff.id)}
     assert str(staff.id) not in str(body["memberships"])
 
     # Demotion and removal are visible on the next request, same token.

@@ -19,6 +19,7 @@ back the shared test session, which expires loaded objects. Ids are copied
 into plain values first.
 """
 
+import types
 import uuid
 
 import jwt
@@ -29,7 +30,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from packly.core.config import get_settings
+from packly.core.errors import Forbidden
 from packly.modules.identity import schemas as identity_schemas
+from packly.modules.identity.deps import StaffAccess
 from packly.modules.identity.invitation_service import InvitationService
 from packly.modules.identity.models import (
     Memberships,
@@ -277,21 +280,27 @@ async def test_deleted_users_token_gets_401_everywhere(client, db_session, make_
 
 # ───────────────────────── Staff detection (Steps 2.3 and 2.7) ─────────────────────────
 @pytest.mark.parametrize("role", list(MembershipType))
-async def test_characterization_any_role_in_the_staff_org_is_staff(
-    db_session, make_user, role
-):
-    """CURRENT: platform staff = a membership with ANY role in the staff
-    organization. Step 2.7 grades staff permissions by role.
-
-    (Until Step 2.3 several staff organizations could exist; that part is now
-    the lasting guarantee below.)
-    """
+async def test_staff_permissions_are_graded_by_role(db_session, make_user, role):
+    """INVERTED in Step 2.7 (plan 4.1): any role in the staff organization
+    used to grant full staff rights. Every role is still staff (reads), but
+    staff member is needed to write the catalog or change verification, and
+    the HTTP side is checked in test_char_catalog.py and
+    tests/test_admin_organizations.py."""
     user_id = (await make_user()).id
     staff_org = await _staff_org_id(db_session)
     await MembershipRepository(db_session).create_membership(user_id, staff_org, role)
     await db_session.commit()
+    principal = types.SimpleNamespace(user_id=user_id)
 
     assert await MembershipRepository(db_session).user_is_platform_staff(user_id)
+    reader = await StaffAccess(MembershipType.viewer)(principal, db_session)
+    assert reader.role == role
+    writer = StaffAccess(MembershipType.member)
+    if role == MembershipType.viewer:
+        with pytest.raises(Forbidden, match="Insufficient staff role"):
+            await writer(principal, db_session)
+    else:
+        assert (await writer(principal, db_session)).role == role
 
 
 async def test_only_one_staff_organization_can_exist(db_session):

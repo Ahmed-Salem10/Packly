@@ -60,7 +60,10 @@ async def get_invitation_service(
 
 
 Service = Annotated[InvitationService, Depends(get_invitation_service)]
-OwnerAccess = Annotated[OrgContext, Depends(OrgAccess(MembershipType.owner))]
+# Step 2.7 (U8): staff owners invite to the staff team here as well.
+OwnerAccess = Annotated[
+    OrgContext, Depends(OrgAccess(MembershipType.owner, staff_org=True))
+]
 FLOOD_LIMIT = [Depends(invitations_flood_limit)]
 
 Responses = dict[int | str, dict[str, Any]]

@@ -396,17 +396,12 @@ async def test_any_staff_role_can_read_the_catalog(client, staff_token, role):
     assert len(detail.json()["capabilities"]) == 1
 
 
-@pytest.mark.parametrize("role", list(MembershipType))
-async def test_characterization_any_staff_role_can_write_catalog(
+@pytest.mark.parametrize("role", [MembershipType.member, MembershipType.owner])
+async def test_staff_member_and_owner_can_write_catalog(
     client, db_session, staff_token, role
 ):
-    """CURRENT behavior: membership with ANY role in a staff organization,
-    including ``viewer``, grants full catalog write access
-    (catalog/deps.py:require_staff), and every write is persisted.
-
-    Step 2.7 inverts this for ``viewer`` (403 on every write, database
-    unchanged) in the same diff that introduces graded staff permissions.
-    """
+    """Step 2.7 (plan 4.1): writing the catalog needs staff member or owner,
+    and every write is persisted."""
     token = await staff_token(role)
 
     factory = await _create_factory(client, token)
@@ -432,6 +427,36 @@ async def test_characterization_any_staff_role_can_write_catalog(
     assert (await _factory_row(db_session, factory["id"])).name == "Renamed"
     cap_row = await _capability_row(db_session, capability.json()["id"])
     assert cap_row.factory_id == uuid.UUID(factory["id"]) and cap_row.moq == 250
+
+
+WRITE_ROUTES = [(m, t) for m, t in ADMIN_ROUTES if m != "GET"]
+
+
+@pytest.mark.parametrize(("method", "template"), WRITE_ROUTES)
+async def test_staff_viewer_gets_403_on_every_catalog_write(
+    client, db_session, staff_token, method, template
+):
+    """INVERTED in Step 2.7 (plan 4.3 fix A): the Step 2.0 characterization
+    recorded that a staff viewer could write the catalog (201). A staff
+    viewer now gets 403 on every write, checked before the idempotency key
+    and the body, and nothing is written or changed."""
+    owner = await staff_token()
+    factory = await _create_factory(client, owner)
+    capability = await _add_capability(client, owner, factory["id"])
+    target = capability["id"] if "capabilities/{id}" in template else factory["id"]
+    viewer = await staff_token(MembershipType.viewer)
+
+    r, body = await _call_admin(client, method, template, viewer, target)
+
+    assert r.status_code == 403
+    assert (r.json()["code"], r.json()["message"]) == (
+        "forbidden",
+        "Insufficient staff role",
+    )
+    await _assert_nothing_written(db_session, template, body)
+    assert (await _factory_row(db_session, factory["id"])).name == factory["name"]
+    cap_row = await _capability_row(db_session, capability["id"])
+    assert cap_row.moq == capability["moq"]
 
 
 # ───────────────────────── Factories ─────────────────────────

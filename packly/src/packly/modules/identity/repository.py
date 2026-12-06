@@ -7,6 +7,7 @@ from sqlalchemy import and_, delete, func, insert, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from packly.core.audit import AuditEvents
 from packly.modules.identity.models import (
     Memberships,
     MembershipType,
@@ -1128,3 +1129,99 @@ class InvitationRepository:
             )
         ).one_or_none()
         return _invitation_row(row) if row is not None else None
+
+
+# ───────── Step 2.7: platform staff reads across tenants ─────────
+class AdminRepository:
+    """Cross-tenant reads for ``/v1/admin`` only (plan 1.7: a documented
+    exception to organization scoping, reached only through ``StaffAccess``).
+    The staff organization is never part of the tenant directory."""
+
+    def __init__(self, session: AsyncSession):
+        self.session = session
+
+    @staticmethod
+    def _member_count():
+        return (
+            select(func.count())
+            .select_from(Memberships)
+            .where(Memberships.organization_id == Organizations.id)
+            .correlate(Organizations)
+            .scalar_subquery()
+        )
+
+    async def list_tenants_page(
+        self,
+        *,
+        org_type: OrgType | None,
+        verified: bool | None,
+        after: tuple[datetime, uuid.UUID] | None,
+        limit: int,
+    ) -> list[tuple[Organizations, int]]:
+        """Newest first; keyset on ``(created_at, id)`` descending. The caller
+        passes ``limit + 1`` to learn whether more remain."""
+        query = select(Organizations, self._member_count().label("members")).where(
+            Organizations.type != OrgType.staff
+        )
+        if org_type is not None:
+            query = query.where(Organizations.type == org_type)
+        if verified is not None:
+            query = query.where(Organizations.verified.is_(verified))
+        if after is not None:
+            created_at, org_id = after
+            query = query.where(
+                or_(
+                    Organizations.created_at < created_at,
+                    and_(
+                        Organizations.created_at == created_at,
+                        Organizations.id < org_id,
+                    ),
+                )
+            )
+        query = query.order_by(
+            Organizations.created_at.desc(), Organizations.id.desc()
+        ).limit(limit)
+        rows = await self.session.execute(query)
+        return [(row[0], int(row[1])) for row in rows.all()]
+
+    async def get_tenant(self, org_id: uuid.UUID) -> Organizations | None:
+        org = await self.session.scalar(
+            select(Organizations).where(
+                Organizations.id == org_id, Organizations.type != OrgType.staff
+            )
+        )
+        return org
+
+    async def lock_tenant(self, org_id: uuid.UUID) -> Organizations | None:
+        return await self.session.scalar(
+            select(Organizations)
+            .where(Organizations.id == org_id, Organizations.type != OrgType.staff)
+            .with_for_update()
+        )
+
+    async def list_audit_events_page(
+        self,
+        *,
+        organization_id: uuid.UUID | None,
+        after: tuple[datetime, uuid.UUID] | None,
+        limit: int,
+    ) -> list[AuditEvents]:
+        """Newest first; keyset on ``(occurred_at, id)`` descending."""
+        query = select(AuditEvents)
+        if organization_id is not None:
+            query = query.where(AuditEvents.organization_id == organization_id)
+        if after is not None:
+            occurred_at, event_id = after
+            query = query.where(
+                or_(
+                    AuditEvents.occurred_at < occurred_at,
+                    and_(
+                        AuditEvents.occurred_at == occurred_at,
+                        AuditEvents.id < event_id,
+                    ),
+                )
+            )
+        query = query.order_by(
+            AuditEvents.occurred_at.desc(), AuditEvents.id.desc()
+        ).limit(limit)
+        return list((await self.session.scalars(query)).all())

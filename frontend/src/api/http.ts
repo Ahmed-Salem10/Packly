@@ -25,6 +25,11 @@ export type InvitationPage = Schemas["Page_InvitationRead_"];
 export type InvitationCreate = Schemas["InvitationCreate"];
 export type MyInvitation = Schemas["MyInvitationRead"];
 export type MyInvitationAccepted = Schemas["MyInvitationAccepted"];
+export type AdminOrganization = Schemas["AdminOrganizationRead"];
+export type AdminOrganizationPage = Schemas["Page_AdminOrganizationRead_"];
+export type AdminOrganizationDetail = Schemas["AdminOrganizationDetail"];
+export type AuditEvent = Schemas["AuditEventRead"];
+export type AuditEventPage = Schemas["Page_AuditEventRead_"];
 
 interface ErrorBody {
   code?: unknown;
@@ -103,7 +108,7 @@ export async function publicRequest<T>(
 
 /** A request with the access token; refreshes and retries once (design 8.3). */
 export async function authRequest<T>(
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   body?: unknown,
 ): Promise<T> {
@@ -200,6 +205,39 @@ export const api = {
         "DELETE",
         `/v1/organizations/${encodeURIComponent(orgId)}/invitations/${encodeURIComponent(invitationId)}`,
       ),
+  },
+
+  /** Platform staff (Step 2.7): the server answers 403 to anyone else. */
+  admin: {
+    organizations: (filters: { type?: "buyer" | "factory" | undefined; verified?: boolean | undefined }, after: string | null, limit = 50) => {
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (filters.type) query.set("type", filters.type);
+      if (filters.verified !== undefined) query.set("verified", String(filters.verified));
+      if (after) query.set("after", after);
+      return authRequest<AdminOrganizationPage>("GET", `/v1/admin/organizations?${query.toString()}`);
+    },
+    organization: (orgId: string) =>
+      authRequest<AdminOrganizationDetail>("GET", `/v1/admin/organizations/${encodeURIComponent(orgId)}`),
+    members: (orgId: string, after: string | null, limit = 50) => {
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (after) query.set("after", after);
+      return authRequest<MemberPage>(
+        "GET",
+        `/v1/admin/organizations/${encodeURIComponent(orgId)}/members?${query.toString()}`,
+      );
+    },
+    setVerification: (orgId: string, verified: boolean) =>
+      authRequest<AdminOrganization>(
+        "PUT",
+        `/v1/admin/organizations/${encodeURIComponent(orgId)}/verification`,
+        { verified },
+      ),
+    auditEvents: (organizationId: string | null, after: string | null, limit = 20) => {
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (organizationId) query.set("organization_id", organizationId);
+      if (after) query.set("after", after);
+      return authRequest<AuditEventPage>("GET", `/v1/admin/audit-events?${query.toString()}`);
+    },
   },
 
   myInvitations: {

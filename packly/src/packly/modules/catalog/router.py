@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from packly.core.db import get_db
 from packly.core.idempotency import IdemContext, idempotency
 from packly.core.pagination import Page, PageParams
-from packly.modules.catalog.deps import StaffUser
+from packly.modules.catalog.deps import StaffReader, StaffWriter
 from packly.modules.catalog.models import FactoryKind
 from packly.modules.catalog.schemas import (
     CapabilityCreate,
@@ -43,7 +43,7 @@ PageDep = Annotated[PageParams, Depends()]
 )
 async def create_factory(
     data: FactoryCreate,
-    user: StaffUser,  # أول parameter: الـ 401/403 قبل فحص الـ Idempotency-Key
+    user: StaffWriter,  # أول parameter: الـ 401/403 قبل فحص الـ Idempotency-Key
     service: CatalogServiceDep,
     idem: IdemDep,
 ) -> JSONResponse:
@@ -56,7 +56,7 @@ async def create_factory(
 
 @router.get("/factories", response_model=Page[FactoryResponse])
 async def list_factories(
-    _: StaffUser,
+    _: StaffReader,
     service: CatalogServiceDep,
     params: PageDep,
     governorate: str | None = None,
@@ -70,7 +70,7 @@ async def list_factories(
 
 @router.get("/factories/{factory_id}", response_model=FactoryDetailResponse)
 async def get_factory(
-    factory_id: uuid.UUID, _: StaffUser, service: CatalogServiceDep
+    factory_id: uuid.UUID, _: StaffReader, service: CatalogServiceDep
 ) -> FactoryDetailResponse:
     return FactoryDetailResponse.model_validate(await service.get_factory(factory_id))
 
@@ -79,7 +79,7 @@ async def get_factory(
 async def update_factory(
     factory_id: uuid.UUID,
     data: FactoryUpdate,
-    _: StaffUser,
+    _: StaffWriter,
     service: CatalogServiceDep,
 ) -> FactoryResponse:
     factory = await service.update_factory(factory_id, data)
@@ -95,7 +95,7 @@ async def update_factory(
 async def add_capability(
     factory_id: uuid.UUID,
     data: CapabilityCreate,
-    user: StaffUser,
+    user: StaffWriter,
     service: CatalogServiceDep,
     idem: IdemDep,
 ) -> JSONResponse:
@@ -110,7 +110,7 @@ async def add_capability(
 async def update_capability(
     capability_id: uuid.UUID,
     data: CapabilityUpdate,
-    _: StaffUser,
+    _: StaffWriter,
     service: CatalogServiceDep,
 ) -> CapabilityResponse:
     capability = await service.update_capability(capability_id, data)

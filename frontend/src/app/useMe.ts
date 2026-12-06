@@ -18,3 +18,12 @@ export function useSignedInUserId(): string | null {
   const { data } = useQuery({ queryKey: ME_KEY, queryFn: api.me, enabled: false });
   return data?.user.id ?? null;
 }
+
+/**
+ * The `/v1/me` that `Protected` already loaded, from the cache only (never
+ * fetches). A display hint (for example, staff pages): the server decides.
+ */
+export function useCachedMe() {
+  const { data } = useQuery({ queryKey: ME_KEY, queryFn: api.me, enabled: false });
+  return data ?? null;
+}

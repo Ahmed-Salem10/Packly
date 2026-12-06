@@ -201,9 +201,10 @@ async def test_permission_matrix(
 async def test_unknown_and_foreign_ids_answer_the_same(
     client, db_session, world, method
 ):
-    """A non-member cannot tell an existing organization from a missing one,
-    and the staff organization is not reachable through tenant routes, even
-    for a staff owner."""
+    """A non-member cannot tell an existing organization from a missing one.
+    The staff organization: a non-member gets the same 404; its own members
+    may READ it since Step 2.7 (S4, the staff team screens) but never edit
+    it (PATCH stays 404)."""
     body = BODIES.get(method)
     foreign = await client.request(
         method,
@@ -217,13 +218,25 @@ async def test_unknown_and_foreign_ids_answer_the_same(
         json=body,
         headers=_headers(world, "owner"),
     )
-    staff = await client.request(
+    staff_by_tenant_owner = await client.request(
+        method,
+        f"/v1/organizations/{world.staff_org}",
+        json=body,
+        headers=_headers(world, "owner"),
+    )
+    staff_by_staff_owner = await client.request(
         method,
         f"/v1/organizations/{world.staff_org}",
         json=body,
         headers=_headers(world, "staff"),
     )
-    for r in (foreign, missing, staff):
+    refused = [foreign, missing, staff_by_tenant_owner]
+    if method == "PATCH":
+        refused.append(staff_by_staff_owner)
+    else:
+        assert staff_by_staff_owner.status_code == 200
+        assert staff_by_staff_owner.json()["organization"]["type"] == "staff"
+    for r in refused:
         assert r.status_code == 404
         assert {k: v for k, v in r.json().items() if k != "request_id"} == {
             "code": "not_found",
