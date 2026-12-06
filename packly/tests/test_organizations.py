@@ -150,15 +150,22 @@ CASES = [
 def test_matrix_covers_every_actor_and_org_route():
     assert all(set(row) == set(ACTORS) for row in MATRIX.values())
     from tests.characterization.test_char_routes import ROUTES
+    from tests.test_invitations import INVITATION_ROUTES
     from tests.test_members import MEMBER_ROUTES
 
     org_routes = {
-        (m, p.replace("{org_id}", "{org}").replace("{user_id}", "{user}"))
+        (
+            m,
+            p.replace("{org_id}", "{org}")
+            .replace("{user_id}", "{user}")
+            .replace("{invitation_id}", "{invitation}"),
+        )
         for (m, p), access in ROUTES.items()
         if access.startswith("org_")
     }
-    # Step 2.5: the member routes have their own matrix (tests/test_members.py).
-    assert org_routes == set(MATRIX) | MEMBER_ROUTES
+    # Steps 2.5 and 2.6: the member and invitation routes have their own
+    # matrices (tests/test_members.py, tests/test_invitations.py).
+    assert org_routes == set(MATRIX) | MEMBER_ROUTES | INVITATION_ROUTES
 
 
 @pytest.mark.parametrize(("method", "path", "actor", "expected"), CASES)

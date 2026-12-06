@@ -86,3 +86,6 @@ def ip_flood_limit(limit: str, *, scope: str) -> Callable[[Request], Awaitable[N
 # One budget shared by the three member mutations (U7: 30 per minute per IP).
 MEMBERS_FLOOD_LIMIT = parse("30/minute")
 members_flood_limit = ip_flood_limit("30/minute", scope="members")
+
+# Step 2.6 design 4: the invitation mutations share one per-IP budget.
+invitations_flood_limit = ip_flood_limit("30/minute", scope="invitations")

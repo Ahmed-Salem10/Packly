@@ -545,10 +545,21 @@ merged into `main` through PR #3 as merge commit
 
 Authoritative documents: `docs/phase-2/phase-2-plan.md` (approved plan and
 supersessions) and `docs/phase-2/step-2.1-auth-csrf-design.md` (Revision 4,
-decisions D1–D27 approved 2026-12-05). Steps 2.1 to 2.5 authorized; each
-completed step is committed separately on `test/phase-2.0-characterization`.
-Nothing is pushed or merged, so **no Phase 2 commit has run on GitHub
-Actions**. Not production-ready.
+decisions D1–D27 approved 2026-12-05). Not production-ready; **Phase 2 is
+not complete** until Steps 2.6, 2.7 and 2.8 are merged and verified.
+
+Delivery on GitHub (status as of 2026-12-06):
+
+| Steps | PR | Head verified by CI | Merge commit |
+|---|---|---|---|
+| 2.0–2.4 | #5 | `952c756`, run `47578464799` (success) | `c171bcc` (post-merge `main` run `47580243278`, success) |
+| BT10 hotfix | #6 | `2bd116f` | `498907d` (post-merge `main` run `47668932493`, success) |
+| 2.5 | #7 | `d5534ea`, run `47699200808` (backend, frontend, browser: success; first run `47695374212` failed, see Step 2.5) | `4f45f9f` |
+| 2.6 | — | in progress on `feat/phase-2.6-invitations` (below) | — |
+| 2.7, 2.8 | — | not started | — |
+
+Statements below written before these merges ("not committed", "not run on
+GitHub Actions") describe the state at the time; this table supersedes them.
 
 ### Step 2.1 — Authentication core, sessions and CSRF (2026-12-05)
 
@@ -786,7 +797,7 @@ Invitation limits: none needed by the schema (plan values apply in 2.6).
 audit trigger and fixed-metadata tests; limit tests including concurrency and
 Redis cleanup).
 
-### Step 2.4 — Organizations: backend and screens (2026-12-05/06, verified locally, not committed)
+### Step 2.4 — Organizations: backend and screens (2026-12-05/06; merged in PR #5, `c171bcc`)
 
 **Scope implemented.**
 - Backend (`identity/organizations_router.py`, service, repository,
@@ -994,7 +1005,8 @@ commit.
 - Deleted: `frontend/src/pages/HomePage.tsx`.
 
 **Known limitations.**
-- Nothing from Phase 2 has run on GitHub Actions, including the new CI step.
+- ~~Nothing from Phase 2 has run on GitHub Actions, including the new CI
+  step.~~ Superseded: PR #5 run `47578464799` (success).
 - WebKit DLL-initialization crash on Windows: not reproduced, cause unknown;
   a long combined three-browser run on this machine may hit it again.
 - Windows WebKit still skips the two SameSite-store assertions (Step 2.2
@@ -1076,7 +1088,7 @@ closed); the out-of-order replay case of design 8.4 is unchanged.
 1051 passed, e2e lifecycle 26 passed, frontend 60 passed, browsers 72
 passed in each run.
 
-### Step 2.5 — Member management (2026-12-06, verified locally, not committed)
+### Step 2.5 — Member management (2026-12-06; merged in PR #7, `4f45f9f`)
 
 Design: `docs/phase-2/design/phase-2.5-member-management.md`, Revision 4,
 U1–U12 and the deliberate deadlock-classification test approved 2026-12-06.
@@ -1232,4 +1244,84 @@ hover state depends on where the pointer rests).
   server's 409 message appears.
 - Staff organization members cannot be managed until Step 2.7 (404).
 - Bundle above Vite's 500 kB warning (no code splitting yet, Step 2.8).
-- No GitHub Actions run for any of this, including the new CI step 13.
+- ~~No GitHub Actions run for any of this, including the new CI step 13.~~
+  Superseded: PR #7 run `47699200808` passed every job on `d5534ea`,
+  including CI step 13.
+
+### Step 2.6 — Invitations (2026-12-06, branch `feat/phase-2.6-invitations`)
+
+Design: `docs/phase-2/design/phase-2.6-invitations.md` (decisions I1–I8,
+derived from the approved plan under the 2026-12-06 Track A authorization).
+Branch from `main` at `4f45f9f` (verified: `origin/main` = merge of PR #7,
+second parent `d5534ea`).
+
+**Schema verification (no migration).** Checked against a database migrated
+to head `8c4f2d6e9a71`, not assumed: every CHECK, FK and index the design
+relies on exists (listed in design section 2), including the unique partial
+index for one pending invitation per `(organization_id, email)`, and the
+audit DB CHECKs already allow the four `invitation.*` actions with
+`{invitation_id, role}`. Alembic head unchanged.
+
+**Scope implemented.**
+- Backend: `identity/invitation_service.py`, `identity/invitations_router.py`,
+  repository and schemas additions, `invitations_flood_limit` (per IP,
+  30/minute) and `INVITATION_CREATE` (30/hour per organization). Routes:
+  owner `POST`/`GET /v1/organizations/{org_id}/invitations`,
+  `DELETE …/{invitation_id}`; invitee `GET /v1/me/invitations`,
+  `POST /v1/me/invitations/{invitation_id}/accept|decline`. Every mutation
+  locks the organization row first; at most 100 live pending invitations per
+  organization; an expired pending row is marked `expired` when re-invited.
+- Frontend: owner page `/o/:orgId/invitations` (owners only in the
+  navigation), "my invitations" page `/invitations`, a compact list on the
+  welcome screen, and a header link whose accessible name carries the count
+  ("دعواتي (n)").
+- CI: new step 14, `tests/test_invitations_concurrency.py` on `packly_e2e`.
+- Direct add removed: `IdentityService.add_member` and `MemberAdd` (no HTTP
+  route used them) are deleted, so joining requires accepting an invitation.
+  The two Step 2.0 characterization tests for them are inverted in this diff
+  and four unit tests are replaced by invitation equivalents (register:
+  `packly/tests/characterization/README.md`, "Done in Step 2.6");
+  `MembershipAlreadyExistsError`, used only there, is removed.
+
+**Verification (local, Windows, 2026-12-06).**
+- Backend: Ruff, format, Mypy clean; full suite **1284 passed** after the
+  direct-add removal (earlier **1272 passed** before the
+  OpenAPI regeneration (the one failure was the expected schema drift, fixed
+  by regenerating `openapi.json`), then `tests/test_invitations.py` **45**,
+  `tests/identity/test_invitations_service.py` **11** (lock order: the
+  organization row is the first `FOR UPDATE` of all four mutations; states
+  match the CHECKs; accept rolled back on audit failure).
+- Concurrency (`e2e_db`): **4 passed** (double accept → one membership and one
+  event; accept vs cancel → one winner; duplicate creation → one pending row;
+  the 100-cap holds), each after proving both requests wait on the
+  organization lock.
+- Frontend: types match OpenAPI; typecheck, lint, build; unit **131 passed**
+  (17 new).
+- Browser (targeted, `e2e/invitations.spec.ts`, 2 tests): Chromium **2/2**,
+  WebKit **2/2**; Firefox **6/6** (`--repeat-each=3`) after the change below.
+- **Firefox page crash, found and worked around.** The first CI run on the
+  PR (run 47704749342, head `89d1304`) failed only Firefox E3 with "Page crashed",
+  the same symptom as locally (where Firefox's log also showed
+  `GraphicsCriticalError: RenderCompositorSWGL failed mapping default
+  framebuffer`; the CI log was not checked for it), so it was not a
+  local-only problem. Bisecting the page in Firefox: the crash needed an
+  element with `aria-labelledby` (the pending-invitations region) together
+  with a later interaction (focusing the email field, then an axe scan; or
+  accepting an invitation, which changed the "my invitations" region).
+  Removing `aria-labelledby`, or replacing it with `aria-label`, stopped it
+  in every run; a `div` with `aria-labelledby` still crashed. Both regions
+  now use `aria-label` with the same text, so they keep their accessible
+  names. The underlying cause (Firefox, Playwright's Firefox build, or axe)
+  was not determined; this is a workaround, not a diagnosed browser defect.
+  Unit tests now check that all three regions (owner's pending list, the
+  invitee's list, the welcome screen's compact list) are regions named with
+  their visible heading text. Before the change, E3 failed 6 of 6 local
+  Firefox runs; after it, 3 of 3 (plus 3 of 3 of the second test).
+
+**Known limitations.**
+- No invitation email (plan 1.5): the invitee must sign in with the invited
+  address to see it (an invitation email is an open question for the
+  Phase 3 design review, not decided).
+- Expired invitations stay `pending` in the table until re-invited (they are
+  shown as expired and never accepted); no cleanup job (Phase 3).
+- Staff organization: invitation routes answer 404 until Step 2.7 (U8).

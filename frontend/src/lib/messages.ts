@@ -22,6 +22,11 @@ const BY_CODE: Record<string, string | undefined> = {
   already_owner: "هذا العضو مالك بالفعل.",
   member_not_found: "لم يعد هذا الشخص عضواً في المنشأة.",
   self_transfer: "لا يمكنك نقل الملكية إلى نفسك.",
+  // Invitations (Step 2.6, design 3)
+  already_member: "صاحب هذا البريد عضو في المنشأة بالفعل.",
+  invitation_pending: "توجد دعوة معلقة لهذا البريد بالفعل.",
+  pending_invitation_limit: "لدى المنشأة 100 دعوة معلقة، وهو الحد الأقصى. ألغِ بعضها أولاً.",
+  invitation_not_found: "هذه الدعوة لم تعد متاحة: ربما أُلغيت أو انتهت صلاحيتها أو تم الرد عليها.",
 };
 
 export const SIGNED_OUT_MESSAGE = "انتهت الجلسة. سجّل الدخول مرة أخرى للمتابعة.";
@@ -60,4 +65,11 @@ export function organizationLimitMessage(error: unknown): string | null {
   if (!(error instanceof ApiError) || error.code !== "rate_limited") return null;
   const wait = error.retryAfter ? ` حاول مرة أخرى بعد ${formatSeconds(error.retryAfter)}.` : "";
   return `وصلت إلى الحد المسموح لإنشاء المنشآت (5 في الساعة و20 في اليوم).${wait}`;
+}
+
+/** 429 on invitation creation: the per-organization limit (30 per hour). */
+export function invitationLimitMessage(error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.code !== "rate_limited") return null;
+  const wait = error.retryAfter ? ` حاول مرة أخرى بعد ${formatSeconds(error.retryAfter)}.` : "";
+  return `وصلت المنشأة إلى الحد المسموح للدعوات (30 دعوة في الساعة).${wait}`;
 }

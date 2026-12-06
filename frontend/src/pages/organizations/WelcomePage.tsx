@@ -3,6 +3,7 @@ import { useMe } from "../../app/useMe";
 import { BuildingIcon, FactoryIcon, PlusIcon } from "../../components/icons";
 import { Badge, Card, buttonClass } from "../../components/ui";
 import { ROLE_LABEL, TYPE_LABEL } from "../../features/organizations/labels";
+import { MyInvitationsList } from "../invitations/MyInvitations";
 
 export function WelcomePage() {
   const { data: me } = useMe();
@@ -19,6 +20,7 @@ export function WelcomePage() {
             : "المنشآت التي تنتمي إليها وصلاحيتك في كل منها."}
         </p>
       </div>
+      <MyInvitationsList compact />
       {empty ? (
         <Card className="flex flex-col gap-5 p-6">
           <h2 className="text-title font-bold">لا تنتمي إلى أي منشأة بعد</h2>

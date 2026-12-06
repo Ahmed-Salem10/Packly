@@ -5,10 +5,12 @@ from typing import ClassVar
 
 from sqlalchemy import and_, delete, func, insert, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from packly.modules.identity.models import (
     Memberships,
     MembershipType,
+    OrganizationInvitations,
     Organizations,
     OrgType,
     RefreshTokens,
@@ -812,3 +814,317 @@ class SessionRepository:
             )
         )
         return result.scalar_one_or_none() is not None
+
+
+# ───────────────────────── Invitations (Step 2.6) ─────────────────────────
+@dataclass(frozen=True)
+class InvitationRow:
+    """Column read of one invitation (never an entity on the locked paths)."""
+
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    email: str
+    role: MembershipType
+    status: str
+    expires_at: datetime
+    created_at: datetime
+    invited_by_user_id: uuid.UUID | None
+    invited_by_name: str | None
+
+
+@dataclass(frozen=True)
+class MyInvitationRow:
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    organization_name: str
+    organization_type: OrgType
+    organization_verified: bool
+    role: MembershipType
+    expires_at: datetime
+    created_at: datetime
+    invited_by_name: str | None
+
+
+_INVITATION_COLUMNS = (
+    OrganizationInvitations.id,
+    OrganizationInvitations.organization_id,
+    OrganizationInvitations.email,
+    OrganizationInvitations.role,
+    OrganizationInvitations.status,
+    OrganizationInvitations.expires_at,
+    OrganizationInvitations.created_at,
+    OrganizationInvitations.invited_by_user_id,
+    Users.name.label("invited_by_name"),
+)
+
+
+def _invitation_row(row) -> InvitationRow:
+    return InvitationRow(
+        id=row.id,
+        organization_id=row.organization_id,
+        email=row.email,
+        role=MembershipType(row.role),
+        status=row.status,
+        expires_at=row.expires_at,
+        created_at=row.created_at,
+        invited_by_user_id=row.invited_by_user_id,
+        invited_by_name=row.invited_by_name,
+    )
+
+
+class InvitationRepository:
+    """``organization_invitations`` (plan 1.5, 1.7).
+
+    Every function takes the organization id as a required argument, except
+    the two documented exceptions of plan 1.7, which are scoped by the
+    caller's verified email instead: ``list_for_invitee`` and
+    ``find_for_invitee``. Reads return columns, never entities.
+    """
+
+    def __init__(self, session: AsyncSession):
+        self.session = session
+
+    def _select(self):
+        return select(*_INVITATION_COLUMNS).outerjoin(
+            Users, Users.id == OrganizationInvitations.invited_by_user_id
+        )
+
+    async def create(
+        self,
+        org_id: uuid.UUID,
+        *,
+        email: str,
+        role: MembershipType,
+        invited_by_user_id: uuid.UUID,
+        expires_at: datetime,
+    ) -> uuid.UUID:
+        result = await self.session.execute(
+            insert(OrganizationInvitations)
+            .values(
+                organization_id=org_id,
+                email=email,
+                role=role.value,
+                status="pending",
+                invited_by_user_id=invited_by_user_id,
+                expires_at=expires_at,
+            )
+            .returning(OrganizationInvitations.id)
+        )
+        return result.scalar_one()
+
+    async def get(
+        self, org_id: uuid.UUID, invitation_id: uuid.UUID, *, lock: bool = False
+    ) -> InvitationRow | None:
+        query = self._select().where(
+            OrganizationInvitations.organization_id == org_id,
+            OrganizationInvitations.id == invitation_id,
+        )
+        if lock:
+            query = query.with_for_update(of=OrganizationInvitations)
+        row = (await self.session.execute(query)).one_or_none()
+        return _invitation_row(row) if row is not None else None
+
+    async def pending_for_email(
+        self, org_id: uuid.UUID, email: str
+    ) -> InvitationRow | None:
+        """The pending row for this address (at most one: partial unique index)."""
+        row = (
+            await self.session.execute(
+                self._select().where(
+                    OrganizationInvitations.organization_id == org_id,
+                    OrganizationInvitations.email == email,
+                    OrganizationInvitations.status == "pending",
+                )
+            )
+        ).one_or_none()
+        return _invitation_row(row) if row is not None else None
+
+    async def count_live_pending(self, org_id: uuid.UUID, now: datetime) -> int:
+        return int(
+            await self.session.scalar(
+                select(func.count())
+                .select_from(OrganizationInvitations)
+                .where(
+                    OrganizationInvitations.organization_id == org_id,
+                    OrganizationInvitations.status == "pending",
+                    OrganizationInvitations.expires_at > now,
+                )
+            )
+            or 0
+        )
+
+    async def list_pending_page(
+        self,
+        org_id: uuid.UUID,
+        *,
+        after: tuple[datetime, uuid.UUID] | None,
+        limit: int,
+    ) -> list[InvitationRow]:
+        """Pending rows (expired ones included), newest first; keyset on
+        ``(created_at, id)`` descending."""
+        query = self._select().where(
+            OrganizationInvitations.organization_id == org_id,
+            OrganizationInvitations.status == "pending",
+        )
+        if after is not None:
+            created_at, invitation_id = after
+            query = query.where(
+                or_(
+                    OrganizationInvitations.created_at < created_at,
+                    and_(
+                        OrganizationInvitations.created_at == created_at,
+                        OrganizationInvitations.id < invitation_id,
+                    ),
+                )
+            )
+        result = await self.session.execute(
+            query.order_by(
+                OrganizationInvitations.created_at.desc(),
+                OrganizationInvitations.id.desc(),
+            ).limit(limit)
+        )
+        return [_invitation_row(row) for row in result.all()]
+
+    async def set_status(
+        self,
+        org_id: uuid.UUID,
+        invitation_id: uuid.UUID,
+        *,
+        status: str,
+        now: datetime,
+        accepted_user_id: uuid.UUID | None = None,
+    ) -> bool:
+        """pending → ``status``; True when exactly one pending row changed."""
+        result = await self.session.execute(
+            update(OrganizationInvitations)
+            .where(
+                OrganizationInvitations.organization_id == org_id,
+                OrganizationInvitations.id == invitation_id,
+                OrganizationInvitations.status == "pending",
+            )
+            .values(
+                status=status,
+                responded_at=now,
+                accepted_user_id=accepted_user_id,
+                updated_at=now,
+            )
+            .returning(OrganizationInvitations.id)
+            .execution_options(synchronize_session=False)
+        )
+        return len(result.all()) == 1
+
+    async def is_member_email(self, org_id: uuid.UUID, email: str) -> bool:
+        """Whether a member of this organization has this address (plan 1.5).
+        Users are reached only through this organization's memberships."""
+        found = await self.session.scalar(
+            select(Memberships.id)
+            .join(Users, Users.id == Memberships.user_id)
+            .where(
+                Memberships.organization_id == org_id,
+                func.lower(Users.email) == email,
+            )
+            .limit(1)
+        )
+        return found is not None
+
+    # ── Plan 1.7 exceptions: scoped by the caller's verified email ──
+    def _invitee_filter(self, user_id: uuid.UUID, now: datetime):
+        """Pending, not expired, addressed to this user's stored email, and
+        only while that email is verified."""
+        invitee = aliased(Users)  # never correlated with the inviter join
+        verified_email = (
+            select(func.lower(invitee.email))
+            .where(invitee.id == user_id, invitee.email_verified_at.is_not(None))
+            .scalar_subquery()
+        )
+        return and_(
+            OrganizationInvitations.email == verified_email,
+            OrganizationInvitations.status == "pending",
+            OrganizationInvitations.expires_at > now,
+        )
+
+    async def list_for_invitee(
+        self, user_id: uuid.UUID, now: datetime, *, limit: int
+    ) -> list[MyInvitationRow]:
+        inviter = aliased(Users)
+        already_member = (
+            select(Memberships.id)
+            .where(
+                Memberships.organization_id == OrganizationInvitations.organization_id,
+                Memberships.user_id == user_id,
+            )
+            .exists()
+        )
+        result = await self.session.execute(
+            select(
+                OrganizationInvitations.id,
+                OrganizationInvitations.organization_id,
+                Organizations.name.label("organization_name"),
+                Organizations.type.label("organization_type"),
+                Organizations.verified.label("organization_verified"),
+                OrganizationInvitations.role,
+                OrganizationInvitations.expires_at,
+                OrganizationInvitations.created_at,
+                inviter.name.label("invited_by_name"),
+            )
+            .join(
+                Organizations,
+                Organizations.id == OrganizationInvitations.organization_id,
+            )
+            .outerjoin(
+                inviter, inviter.id == OrganizationInvitations.invited_by_user_id
+            )
+            .where(self._invitee_filter(user_id, now), ~already_member)
+            .order_by(
+                OrganizationInvitations.created_at.desc(),
+                OrganizationInvitations.id.desc(),
+            )
+            .limit(limit)
+        )
+        return [
+            MyInvitationRow(
+                id=row.id,
+                organization_id=row.organization_id,
+                organization_name=row.organization_name,
+                organization_type=OrgType(row.organization_type),
+                organization_verified=row.organization_verified,
+                role=MembershipType(row.role),
+                expires_at=row.expires_at,
+                created_at=row.created_at,
+                invited_by_name=row.invited_by_name,
+            )
+            for row in result.all()
+        ]
+
+    async def find_for_invitee(
+        self, invitation_id: uuid.UUID, user_id: uuid.UUID, now: datetime
+    ) -> uuid.UUID | None:
+        """The organization of an invitation the caller may answer (id AND
+        the caller's verified email in one query), or None."""
+        return await self.session.scalar(
+            select(OrganizationInvitations.organization_id).where(
+                OrganizationInvitations.id == invitation_id,
+                self._invitee_filter(user_id, now),
+            )
+        )
+
+    async def lock_for_invitee(
+        self,
+        org_id: uuid.UUID,
+        invitation_id: uuid.UUID,
+        user_id: uuid.UUID,
+        now: datetime,
+    ) -> InvitationRow | None:
+        """Re-check under the row lock (after the organization lock)."""
+        row = (
+            await self.session.execute(
+                self._select()
+                .where(
+                    OrganizationInvitations.organization_id == org_id,
+                    OrganizationInvitations.id == invitation_id,
+                    self._invitee_filter(user_id, now),
+                )
+                .with_for_update(of=OrganizationInvitations)
+            )
+        ).one_or_none()
+        return _invitation_row(row) if row is not None else None

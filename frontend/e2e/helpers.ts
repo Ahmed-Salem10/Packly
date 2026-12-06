@@ -72,8 +72,8 @@ export const home = (page: Page) => page.getByRole("heading", { level: 1, name: 
 export const expiredDialog = (page: Page) => page.getByRole("dialog", { name: "انتهت الجلسة" });
 
 /** Register a new account through the UI; ends on the home page. */
-export async function signUp(page: Page, name = "مستخدم الاختبار"): Promise<string> {
-  const email = freshEmail();
+export async function signUp(page: Page, name = "مستخدم الاختبار", address?: string): Promise<string> {
+  const email = address ?? freshEmail();
   await page.goto("/register");
   await page.getByLabel("البريد الإلكتروني").fill(email);
   await page.getByRole("button", { name: "أرسل الكود" }).click();

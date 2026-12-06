@@ -20,6 +20,11 @@ export type MemberPage = Schemas["Page_MemberRead_"];
 export type OwnershipTransfer = Schemas["OwnershipTransferCreate"];
 export type OwnershipTransferResult = Schemas["OwnershipTransferResult"];
 export type PreviousOwner = OwnershipTransfer["previous_owner"];
+export type Invitation = Schemas["InvitationRead"];
+export type InvitationPage = Schemas["Page_InvitationRead_"];
+export type InvitationCreate = Schemas["InvitationCreate"];
+export type MyInvitation = Schemas["MyInvitationRead"];
+export type MyInvitationAccepted = Schemas["MyInvitationAccepted"];
 
 interface ErrorBody {
   code?: unknown;
@@ -172,6 +177,42 @@ export const api = {
         "POST",
         `/v1/organizations/${encodeURIComponent(orgId)}/ownership-transfers`,
         input,
+      ),
+  },
+
+  invitations: {
+    create: (orgId: string, input: InvitationCreate) =>
+      authRequest<Invitation>(
+        "POST",
+        `/v1/organizations/${encodeURIComponent(orgId)}/invitations`,
+        input,
+      ),
+    list: (orgId: string, after: string | null, limit = 50) => {
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (after) query.set("after", after);
+      return authRequest<InvitationPage>(
+        "GET",
+        `/v1/organizations/${encodeURIComponent(orgId)}/invitations?${query.toString()}`,
+      );
+    },
+    cancel: (orgId: string, invitationId: string) =>
+      authRequest<undefined>(
+        "DELETE",
+        `/v1/organizations/${encodeURIComponent(orgId)}/invitations/${encodeURIComponent(invitationId)}`,
+      ),
+  },
+
+  myInvitations: {
+    list: () => authRequest<MyInvitation[]>("GET", "/v1/me/invitations"),
+    accept: (invitationId: string) =>
+      authRequest<MyInvitationAccepted>(
+        "POST",
+        `/v1/me/invitations/${encodeURIComponent(invitationId)}/accept`,
+      ),
+    decline: (invitationId: string) =>
+      authRequest<undefined>(
+        "POST",
+        `/v1/me/invitations/${encodeURIComponent(invitationId)}/decline`,
       ),
   },
 };

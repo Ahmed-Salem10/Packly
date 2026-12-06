@@ -23,7 +23,6 @@ from packly.modules.identity.repository import (
     UserRepository,
 )
 from packly.modules.identity.schemas import (
-    MemberAdd,
     MemberRead,
     MemberRoleUpdate,
     MemberUser,
@@ -68,10 +67,6 @@ class OrganizationNotFoundError(IdentityError):
 
 
 class MembershipNotFoundError(IdentityError):
-    pass
-
-
-class MembershipAlreadyExistsError(IdentityError):
     pass
 
 
@@ -320,39 +315,6 @@ class IdentityService:
             raise
 
     # ───────── Memberships ─────────
-    async def add_member(
-        self,
-        actor_id: uuid.UUID,
-        org_id: uuid.UUID,
-        data: MemberAdd,
-    ) -> Memberships:
-        try:
-            await self._require_org(org_id)
-            await self._require_owner(actor_id, org_id)
-
-            target = await self.users.get_user_by_email(data.email)
-            if target is None:
-                raise UserNotFoundError("No user with this email.")
-
-            if await self.memberships.get_membership(target.id, org_id):
-                raise MembershipAlreadyExistsError("User is already a member.")
-
-            membership = await self.memberships.create_membership(
-                user_id=target.id,
-                organization_id=org_id,
-                role=data.role,
-            )
-            await self.session.commit()
-            return membership
-
-        except IntegrityError:
-            await self.session.rollback()
-            # A concurrent duplicate may cause this; don't hide unrelated constraints.
-            raise
-        except Exception:
-            await self.session.rollback()
-            raise
-
     async def change_member_role(
         self,
         actor_id: uuid.UUID,

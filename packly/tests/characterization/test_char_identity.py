@@ -29,6 +29,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from packly.core.config import get_settings
+from packly.modules.identity import schemas as identity_schemas
+from packly.modules.identity.invitation_service import InvitationService
 from packly.modules.identity.models import (
     Memberships,
     MembershipType,
@@ -42,7 +44,7 @@ from packly.modules.identity.repository import (
     UserRepository,
 )
 from packly.modules.identity.schemas import (
-    MemberAdd,
+    InvitationCreate,
     MemberRoleUpdate,
     OrganizationCreate,
     OrganizationUpdate,
@@ -341,17 +343,16 @@ def test_address_is_optional():
     assert org.address is None
 
 
-def test_characterization_member_add_ignores_unknown_fields():
-    """CURRENT: ``MemberAdd`` silently drops unknown fields (no
-    ``extra="forbid"``). Step 2.6 replaces it with invitations, which reject
-    unknown fields with 422.
-
-    (``MemberRoleUpdate`` rejects them since Step 2.5:
-    ``test_member_role_update_rejects_unknown_fields``.)
-    """
-    member = MemberAdd(email="a@example.com", organization_id=str(uuid.uuid4()))  # type: ignore[call-arg]
-
-    assert "organization_id" not in member.model_dump()
+def test_invitation_create_rejects_unknown_fields():
+    """INVERTED in Step 2.6: ``MemberAdd`` silently dropped unknown fields;
+    it is removed, and its replacement ``InvitationCreate`` rejects them
+    (the HTTP side: ``tests/test_invitations.py``, 422)."""
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        InvitationCreate(
+            email="a@example.com",
+            role="member",
+            organization_id=str(uuid.uuid4()),  # type: ignore[call-arg]
+        )
 
 
 def test_member_role_update_rejects_unknown_fields():
@@ -412,26 +413,15 @@ async def test_database_rejects_unknown_type_and_role_text(db_session, make_user
 
 
 # ───────────────────────── Members ─────────────────────────
-async def test_characterization_owner_can_add_a_member_directly_as_owner(
-    db_session, owner_with_org, make_user
-):
-    """CURRENT: an owner adds any registered user by email, with any role
-    including ``owner``, without the user's consent.
-
-    Step 2.6 replaces direct adds with invitations limited to member/viewer.
-    """
-    owner_id, org_id = owner_with_org
-    target = await make_user()
-    target_id, target_email = target.id, target.email
-
-    await IdentityService(db_session).add_member(
-        owner_id, org_id, MemberAdd(email=target_email, role=MembershipType.owner)
-    )
-
-    assert await _members(db_session, org_id) == {
-        (owner_id, "owner"),
-        (target_id, "owner"),
-    }
+def test_there_is_no_direct_add_and_invitations_never_grant_owner():
+    """INVERTED in Step 2.6: an owner could add any registered user directly,
+    with any role including ``owner``, without consent. The direct add is
+    removed; joining needs the invitee to accept, and an invitation grants
+    only ``member`` or ``viewer``."""
+    assert not hasattr(IdentityService, "add_member")
+    assert not hasattr(identity_schemas, "MemberAdd")
+    with pytest.raises(ValidationError):
+        InvitationCreate(email="a@example.com", role="owner")  # type: ignore[arg-type]
 
 
 async def test_owner_can_demote_another_owner_while_one_remains(
@@ -440,11 +430,12 @@ async def test_owner_can_demote_another_owner_while_one_remains(
     """Lasting behavior (decision O5: owners are peers)."""
     owner_id, org_id = owner_with_org
     co_owner = await make_user()
-    co_owner_id, co_owner_email = co_owner.id, co_owner.email
+    co_owner_id = co_owner.id
     service = IdentityService(db_session)
-    await service.add_member(
-        owner_id, org_id, MemberAdd(email=co_owner_email, role=MembershipType.owner)
+    await MembershipRepository(db_session).create_membership(
+        co_owner_id, org_id, MembershipType.owner
     )
+    await db_session.commit()
 
     await service.change_member_role(
         co_owner_id, org_id, owner_id, MemberRoleUpdate(role=MembershipType.member)
@@ -474,12 +465,12 @@ async def two_orgs(db_session, make_user):
         "member_b2": member_b2.id,
         "stranger_email": stranger.email,
     }
-    emails = (member_b.email, member_b2.email)
     ids["org_a"] = await _new_org(db_session, owner_a)
     ids["org_b"] = await _new_org(db_session, owner_b)
-    service = IdentityService(db_session)
-    for email in emails:
-        await service.add_member(owner_b, ids["org_b"], MemberAdd(email=email))
+    repo = MembershipRepository(db_session)
+    for user_id in (ids["member_b"], ids["member_b2"]):
+        await repo.create_membership(user_id, ids["org_b"], MembershipType.member)
+    await db_session.commit()
     return ids
 
 
@@ -496,8 +487,11 @@ async def test_owner_of_a_cannot_manage_or_list_members_of_b(db_session, two_org
     service = IdentityService(db_session)
 
     with pytest.raises(PermissionDeniedError):
-        await service.add_member(
-            ids["owner_a"], ids["org_b"], MemberAdd(email=ids["stranger_email"])
+        await InvitationService(db_session).create(
+            ids["owner_a"],
+            ids["org_b"],
+            email=ids["stranger_email"],
+            role=MembershipType.member,
         )
     with pytest.raises(PermissionDeniedError):
         await service.change_member_role(

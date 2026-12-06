@@ -133,10 +133,6 @@ class OrganizationDetail(BaseModel):
 
 
 # ───────────────────────── Memberships ─────────────────────────
-class MemberAdd(_EmailMixin):
-    role: MembershipType = MembershipType.member
-
-
 class MemberRoleUpdate(BaseModel):
     """``PATCH …/members/{user_id}``: unknown fields are 422 (Step 2.5)."""
 
@@ -256,3 +252,55 @@ class RegisterRequest(UserCreate):
     model_config = ConfigDict(extra="forbid")
 
     code: OTPCode
+
+
+# ───────────────────────── Invitations (Step 2.6) ─────────────────────────
+InvitationRole = Literal["member", "viewer"]
+
+
+class InvitationCreate(_EmailMixin):
+    """``POST …/invitations``: invitations never grant ``owner`` (plan 1.4)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: InvitationRole
+
+
+class InvitationInviter(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class InvitationRead(BaseModel):
+    """A pending invitation as its organization's owners see it (O11)."""
+
+    id: uuid.UUID
+    email: str
+    role: MembershipType
+    status: Literal["pending", "expired"]
+    expires_at: datetime
+    created_at: datetime
+    invited_by: InvitationInviter | None
+
+
+class MyInvitationOrganization(BaseModel):
+    id: uuid.UUID
+    name: str
+    type: OrgType
+    verified: bool
+
+
+class MyInvitationRead(BaseModel):
+    """An invitation addressed to the caller; never anyone's email."""
+
+    id: uuid.UUID
+    organization: MyInvitationOrganization
+    role: MembershipType
+    invited_by_name: str | None
+    expires_at: datetime
+    created_at: datetime
+
+
+class MyInvitationAccepted(BaseModel):
+    organization_id: uuid.UUID
+    role: MembershipType
