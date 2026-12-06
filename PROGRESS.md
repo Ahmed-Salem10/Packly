@@ -1298,14 +1298,21 @@ audit DB CHECKs already allow the four `invitation.*` actions with
 - Frontend: types match OpenAPI; typecheck, lint, build; unit **131 passed**
   (17 new).
 - Browser (targeted, `e2e/invitations.spec.ts`, 2 tests): Chromium **2/2**,
-  WebKit **2/2**, Firefox **1/2**. The Firefox E3 failure is a browser
-  process crash during the axe scan ("Page crashed"), reproduced 6 times;
-  Firefox's own log shows `GraphicsCriticalError: RenderCompositorSWGL failed
-  mapping default framebuffer` before the content process exits. The same
-  page passed 24 consecutive Firefox axe scans in an isolated probe, and
-  Chromium and WebKit pass E3. Treated as a local Windows headless Firefox
-  graphics failure, **not proven**: the PR's Linux CI browser job is the
-  deciding run.
+  WebKit **2/2**; Firefox **6/6** (`--repeat-each=3`) after the fix below.
+- **Firefox crash, found and fixed.** The first CI run on the PR (run
+  47704749342, head `89d1304`) failed only Firefox E3 with "Page crashed",
+  the same crash seen locally (Firefox logs `GraphicsCriticalError:
+  RenderCompositorSWGL failed mapping default framebuffer`), so it was not a
+  local-only problem. Bisecting the page in Firefox: the crash needed an
+  element with `aria-labelledby` (the pending-invitations region) together
+  with a later interaction (focusing the email field, then an axe scan; or
+  accepting an invitation, which changed the "my invitations" region).
+  Removing `aria-labelledby`, or replacing it with `aria-label`, stopped it
+  in every run; a `div` with `aria-labelledby` still crashed. Both regions
+  now use `aria-label` with the same text, so they keep their accessible
+  names. The root cause inside Firefox is not known. Before the fix, E3
+  failed 6 of 6 local Firefox runs; after it, 3 of 3 (plus 3 of 3 of the
+  second test).
 
 **Known limitations.**
 - No invitation email (plan 1.5): the invitee must sign in with the invited

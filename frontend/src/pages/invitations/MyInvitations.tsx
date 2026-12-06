@@ -100,11 +100,11 @@ export function MyInvitationsList({ compact = false }: { compact?: boolean }) {
       </Card>
     );
   }
+  const title = compact ? "دعوات بانتظارك" : "الدعوات";
   return (
-    <section aria-labelledby="my-invitations-title" className="flex flex-col gap-3">
-      <h2 id="my-invitations-title" className="text-title font-bold">
-        {compact ? "دعوات بانتظارك" : "الدعوات"}
-      </h2>
+    // aria-label, not aria-labelledby: see InvitationsPage (Firefox crash).
+    <section aria-label={title} className="flex flex-col gap-3">
+      <h2 className="text-title font-bold">{title}</h2>
       {error && (
         <Notice tone="error">
           {error}

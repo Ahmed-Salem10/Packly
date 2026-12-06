@@ -187,8 +187,11 @@ function PendingList({ orgId }: { orgId: string }) {
   }
   const items = invitations.data.pages.flatMap((p) => p.items);
   return (
-    <section aria-labelledby="pending-title" className="flex flex-col gap-3">
-      <h2 id="pending-title" className="text-title font-bold">
+    // aria-label, not aria-labelledby: with aria-labelledby here, Firefox
+    // (Playwright build, SWGL) crashed when axe scanned the page after the
+    // email field had been focused (Step 2.6 CI run 47704749342; bisected).
+    <section aria-label="الدعوات المعلقة" className="flex flex-col gap-3">
+      <h2 className="text-title font-bold">
         الدعوات المعلقة
       </h2>
       {notice && <Notice tone="success">{notice}</Notice>}
