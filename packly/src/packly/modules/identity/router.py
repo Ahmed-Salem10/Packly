@@ -43,6 +43,7 @@ from packly.modules.identity.sessions import (
     AccountNotVerifiedError,
     InvalidRefreshTokenError,
     IssuedTokens,
+    RefreshSupersededError,
     SessionService,
 )
 from packly.modules.identity.utils.email import mask_email
@@ -277,7 +278,16 @@ def _refresh_refused() -> HTTPException:
 @auth_router.post(
     "/refresh",
     response_model=AccessTokenResponse,
-    responses={401: {"description": "unauthorized; the cookie is cleared"}},
+    responses={
+        401: {"description": "unauthorized; the cookie is cleared"},
+        409: {
+            "description": (
+                "refresh_superseded: this cookie was already rotated past and "
+                "its window is open; nothing changed and the cookie is kept. "
+                "Retry with the current cookie."
+            )
+        },
+    },
     openapi_extra={**CSRF_OPENAPI, **REFRESH_COOKIE_SECURITY},
 )
 async def refresh(
@@ -287,7 +297,7 @@ async def refresh(
 ):
     """Rotate the refresh cookie (design 7.2) or replay its successor (7.3).
 
-    401 clears the cookie; 429 and 503 keep it.
+    401 clears the cookie; 409 (design 7.5), 429 and 503 keep it.
     """
     token = read_refresh_cookie(request)
     token_hash = hash_refresh_token(token) if token else None
@@ -318,6 +328,16 @@ async def refresh(
         )
         clear_refresh_cookie(refused)
         return refused
+    except RefreshSupersededError:
+        # Returned, not raised: no Set-Cookie at all, neither a new token nor
+        # a clearing one; the browser keeps whatever cookie it holds now.
+        return error_response(
+            request,
+            409,
+            "refresh_superseded",
+            "This session was refreshed elsewhere. Try again.",
+            headers={"Cache-Control": "no-store"},
+        )
     except Exception as exc:
         if _unavailable(exc):
             raise service_unavailable() from None

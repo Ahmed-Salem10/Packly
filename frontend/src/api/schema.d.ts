@@ -207,7 +207,7 @@ export interface paths {
          * Refresh
          * @description Rotate the refresh cookie (design 7.2) or replay its successor (7.3).
          *
-         *     401 clears the cookie; 429 and 503 keep it.
+         *     401 clears the cookie; 409 (design 7.5), 429 and 503 keep it.
          */
         post: operations["refresh_v1_auth_refresh_post"];
         delete?: never;
@@ -1109,6 +1109,13 @@ export interface operations {
             };
             /** @description csrf_rejected (Origin or X-Packly-CSRF missing or invalid), or another 403 listed for this operation. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description refresh_superseded: this cookie was already rotated past and its window is open; nothing changed and the cookie is kept. Retry with the current cookie. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

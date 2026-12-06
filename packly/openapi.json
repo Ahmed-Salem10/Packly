@@ -1710,7 +1710,7 @@
     },
     "/v1/auth/refresh": {
       "post": {
-        "description": "Rotate the refresh cookie (design 7.2) or replay its successor (7.3).\n\n401 clears the cookie; 429 and 503 keep it.",
+        "description": "Rotate the refresh cookie (design 7.2) or replay its successor (7.3).\n\n401 clears the cookie; 409 (design 7.5), 429 and 503 keep it.",
         "operationId": "refresh_v1_auth_refresh_post",
         "parameters": [
           {
@@ -1742,6 +1742,9 @@
           },
           "403": {
             "description": "csrf_rejected (Origin or X-Packly-CSRF missing or invalid), or another 403 listed for this operation."
+          },
+          "409": {
+            "description": "refresh_superseded: this cookie was already rotated past and its window is open; nothing changed and the cookie is kept. Retry with the current cookie."
           }
         },
         "security": [

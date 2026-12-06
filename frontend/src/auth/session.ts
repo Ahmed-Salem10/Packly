@@ -8,7 +8,9 @@
  *   whether a session exists is learned only by calling refresh.
  * - Refreshes are coordinated with the Web Lock `packly-auth-refresh` when
  *   available, otherwise with a best-effort fallback. Correctness never
- *   depends on the lock: the server replays a racing retry (design 7.3).
+ *   depends on the lock: the server replays a racing retry (design 7.3) and
+ *   answers a late duplicate 409 refresh_superseded (7.5), which is retried
+ *   with whatever cookie the browser holds by then, never a sign-out.
  * - Cross-tab signals carry only `{type, at}`.
  */
 
@@ -57,6 +59,9 @@ const EXPIRY_MARGIN_MS = 30_000;
 const TRANSIENT_RETRY_MS = 2_000;
 const FALLBACK_WAIT_MS = 5_000;
 const FALLBACK_JITTER_MS = 300;
+/** Retries after 409 refresh_superseded (design 7.5); then transient. */
+export const SUPERSEDED_RETRIES = 2;
+const SUPERSEDED_RETRY_MS = 250;
 
 /** Every API request: explicit CORS mode so the browser always sends Origin (design 6.5). */
 export const REQUEST_DEFAULTS: RequestInit = {
@@ -152,12 +157,27 @@ export class Session {
   }
 
   private async refreshWithOneRetry(): Promise<RefreshResult> {
-    const first = await this.coordinated(() => this.doRefresh());
+    const first = await this.coordinated(() => this.refreshPastSuperseded());
     if (first.kind !== "transient" || !first.network) return strip(first);
     // A lost response: the server may have rotated. One retry inside the
     // 30 s recovery window is answered with the same successor (7.3).
     await this.deps.sleep(TRANSIENT_RETRY_MS);
-    return strip(await this.coordinated(() => this.doRefresh()));
+    return strip(await this.coordinated(() => this.refreshPastSuperseded()));
+  }
+
+  /**
+   * One refresh plus at most SUPERSEDED_RETRIES more while the server says
+   * this cookie was already rotated past (7.5). Each attempt is a new request,
+   * so it carries the cookie the browser holds at that moment (another tab's
+   * response may have set a newer one); this code never sees the cookie.
+   */
+  private async refreshPastSuperseded(): Promise<InternalResult> {
+    for (let attempt = 0; ; attempt++) {
+      const result = await this.doRefresh();
+      if (result.kind !== "superseded") return result;
+      if (attempt >= SUPERSEDED_RETRIES) return { kind: "transient", network: false };
+      await this.deps.sleep(SUPERSEDED_RETRY_MS);
+    }
   }
 
   private async coordinated(fn: () => Promise<InternalResult>): Promise<InternalResult> {
@@ -195,6 +215,9 @@ export class Session {
       return { kind: "signed_out" };
     }
     if (response.status === 403) return { kind: "bug" }; // csrf_rejected
+    if (response.status === 409 && (await errorCode(response)) === "refresh_superseded") {
+      return { kind: "superseded" };
+    }
     return { kind: "transient", network: false }; // 429, 5xx: never a sign-out
   }
 
@@ -338,10 +361,22 @@ type InternalResult =
   | { kind: "ok" }
   | { kind: "signed_out" }
   | { kind: "bug" }
-  | { kind: "transient"; network: boolean };
+  | { kind: "transient"; network: boolean }
+  | { kind: "superseded" };
 
 function strip(result: InternalResult): RefreshResult {
-  return result.kind === "transient" ? { kind: "transient" } : result;
+  return result.kind === "transient" || result.kind === "superseded"
+    ? { kind: "transient" }
+    : result;
+}
+
+async function errorCode(response: Response): Promise<string | null> {
+  try {
+    const body = (await response.json()) as { code?: unknown };
+    return typeof body.code === "string" ? body.code : null;
+  } catch {
+    return null; // not JSON: an ordinary transient answer
+  }
 }
 
 function isSignal(value: unknown): value is Signal {

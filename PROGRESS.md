@@ -1021,3 +1021,51 @@ commit.
 approved e2e database lifecycle. Open: no GitHub Actions run; the
 destructive migration round trip not run (not applicable to this step); the
 earlier WebKit crash unexplained.
+
+### Hotfix — refresh race BT10 (`refresh_superseded`, 2026-12-06)
+
+**Problem.** BT10 (WebKit, no Web Locks) failed intermittently: a refresh
+carrying `T0` reached the server after other tabs had rotated `T0 → T1 → T2`.
+`T1` was already used, so the server treated `T0` as confirmed reuse and
+revoked a legitimate session (log: `auth.refresh_reuse`,
+`reuse_successor_used`). Network delivery and cross-tab storage visibility
+cannot be bounded on the client, so the fix is on the server (approved
+Approach B4, decision D28; Step 2.1 design Revision 5, section 7.5).
+
+**Change.**
+- Backend: a used token whose successor is also used is answered **409
+  `refresh_superseded`** while `now < T.used_at + window` (the configured
+  recovery window, 5–30 s, default 30 s). Nothing is issued, no row is
+  written (the transaction is rolled back), the session is not revoked, no
+  `Set-Cookie` is sent, `Cache-Control: no-store`; event
+  `auth.refresh_superseded` without identifiers. After the window: confirmed
+  reuse and revocation, as before. Unknown token, ended/revoked/expired
+  session, unverified email, tampered recovery data, missing successor and an
+  unused successor whose window has closed keep their existing outcomes.
+- Frontend: 409 `refresh_superseded` is retried at most twice (250 ms apart)
+  inside the same coordination; each retry is a new request with the
+  browser's current cookie; exhaustion is `transient`, never a sign-out.
+- No migration. OpenAPI and generated types updated.
+
+**Accepted trade-off.** If an attacker holding a copy of a token rotates the
+chain at least twice before the victim's next refresh, reuse detection is
+delayed by at most the configured window (30 s by default) in that
+consumed-successor case. A 409 also tells the holder of an old token that the
+session was refreshed within the window. This is not absolute replay
+prevention. Delays longer than the window still end the session (fail
+closed); the out-of-order replay case of design 8.4 is unchanged.
+
+**Verification (local, Windows; hotfix worktree based on `c171bcc`).**
+- Backend: 1051 passed, 2 deselected; e2e lifecycle (CI step 12) 24 passed;
+  ruff, format, mypy clean; migration upgrade/downgrade/upgrade round trip
+  and `alembic check` ("No new upgrade operations detected").
+- New/changed backend tests: `tests/identity/test_refresh_superseded.py`
+  (15), three interleavings in `test_sessions_concurrency.py`, one rate-limit
+  test; two existing tests updated to the new rule (the reuse assertion moved
+  past the window, not removed). Against the old implementation 13 of the
+  new behaviour tests fail; the invariant guards pass on both.
+- Frontend: 60 unit tests (9 new; 6 fail against the old `session.ts`),
+  typecheck, lint, build, `api:check`.
+- Browser: new BT10b fails in all three engines against the old code and
+  passes with the fix; BT10 + BT10b in WebKit with `--repeat-each=20`: 40
+  passed; full suite 72 passed (Chromium, Firefox, WebKit; 21.2 min).

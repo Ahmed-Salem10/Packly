@@ -45,6 +45,16 @@ class InvalidRefreshTokenError(SessionError):
         self.reason = reason
 
 
+class RefreshSupersededError(SessionError):
+    """A used token whose successor was consumed, inside its own window.
+
+    Raised instead of confirmed reuse while ``now < used_at + window``, where
+    ``used_at`` is the presented token's own rotation time (design 7.5). Nothing
+    is issued, written or revoked; the client retries with its current cookie.
+    After the window the same request is confirmed reuse.
+    """
+
+
 class AccountNotVerifiedError(SessionError):
     """Sign-in refused: the account's email is not verified (or is missing)."""
 
@@ -153,6 +163,17 @@ class SessionService:
                     await self.db.commit()
                     log.info("auth.refresh_replayed")
                     return replay
+                if detail == "reuse_successor_used" and _within_own_window(
+                    current.used_at, now
+                ):
+                    # Design 7.5: a late duplicate of a rotation that has
+                    # already moved on. Every earlier check (unknown token,
+                    # ended session) has passed; tampered recovery data can
+                    # only exist on an unused successor, so it is not here.
+                    if await self.repo.user_verified_at(session.user_id) is None:
+                        detail = "email_unverified"
+                    else:
+                        raise RefreshSupersededError()
                 reason = (
                     "email_unverified"
                     if detail == "email_unverified"
@@ -178,6 +199,11 @@ class SessionService:
             await self.db.commit()
         except InvalidRefreshTokenError:
             await self.db.rollback()  # no-op after a commit; ends the transaction
+            raise
+        except RefreshSupersededError:
+            # Undoes clear_expired_recovery too: this path changes no row.
+            await self.db.rollback()
+            log.info("auth.refresh_superseded")
             raise
         except Exception:
             await self.db.rollback()
@@ -342,6 +368,16 @@ class SessionService:
     # ───────────────────────── per-request check ─────────────────────────
     async def is_live(self, session_id: uuid.UUID, user_id: uuid.UUID) -> bool:
         return await self.repo.is_session_live(session_id, user_id, _now())
+
+
+def _within_own_window(used_at: datetime, now: datetime) -> bool:
+    """True while ``now`` is inside the window that began when this token was used.
+
+    ``used_at`` is written once (``mark_used`` only sets it while NULL), so no
+    later request can move the end of this window.
+    """
+    window = timedelta(seconds=get_settings().session_refresh_recovery_seconds)
+    return now < used_at + window
 
 
 def _recoverable(successor: Successor | None, now: datetime) -> bool:

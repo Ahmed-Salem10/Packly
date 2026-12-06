@@ -25,6 +25,7 @@ from packly.modules.identity.sessions import (
     AccountNotVerifiedError,
     InvalidRefreshTokenError,
     IssuedTokens,
+    RefreshSupersededError,
     SessionService,
 )
 from tests import GUARD
@@ -128,11 +129,13 @@ async def sign_in(engine, user_id) -> IssuedTokens:
         return await SessionService(s).login(user_id)
 
 
-async def run_refresh(engine, token) -> IssuedTokens | InvalidRefreshTokenError:
+async def run_refresh(
+    engine, token
+) -> IssuedTokens | InvalidRefreshTokenError | RefreshSupersededError:
     async with session(engine) as s:
         try:
             return await SessionService(s).refresh(token)
-        except InvalidRefreshTokenError as exc:
+        except (InvalidRefreshTokenError, RefreshSupersededError) as exc:
             return exc
 
 
@@ -282,12 +285,82 @@ async def test_retry_racing_the_successor_rotation_never_forks(engine, users):
         if isinstance(retry, IssuedTokens):  # retry ran first: replay of S
             assert retry.replayed and retry.refresh_token == rotated.refresh_token
             assert reason is None and unused == 1
-        else:  # rotation first: S consumed, the retry is confirmed reuse
-            assert reason == "refresh_reuse"
+        else:  # rotation first: S consumed inside T's window, superseded (7.5)
+            assert isinstance(retry, RefreshSupersededError)
+            assert reason is None and unused == 1
         assert total == 3  # never two successors of one parent
 
 
 # ───────────────────────── T9: interleavings ─────────────────────────
+async def test_late_request_waits_for_the_rotation_then_is_superseded(engine, users):
+    """Design 7.5 under real locks: T1 → T2 holds its commit; a late T0 waits
+    on the session row, then sees T1 used (committed) and is answered 409."""
+    user_id = await users()
+    first = await sign_in(engine, user_id)
+    t1 = await run_refresh(engine, first.refresh_token)
+    assert isinstance(t1, IssuedTokens)
+
+    task, gate = await gated(
+        engine, lambda s: SessionService(s).refresh(t1.refresh_token)
+    )
+    async with session(engine) as late:
+        pid = await backend_pid(late)
+        stale = asyncio.create_task(SessionService(late).refresh(first.refresh_token))
+        await wait_until_blocked(engine, pid)  # lock 1, held by the rotation
+        gate.release.set()
+        t2 = await task
+        with pytest.raises(RefreshSupersededError):
+            await stale
+    assert isinstance(t2, IssuedTokens) and not t2.replayed
+    assert await session_state(engine, first.session_id) == (None, 1, 3)
+    again = await run_refresh(engine, t2.refresh_token)
+    assert isinstance(again, IssuedTokens)
+
+
+async def test_late_request_waits_for_logout_then_is_refused(engine, users):
+    """A logout committed first ends the session: 401, never a 409."""
+    user_id = await users()
+    first = await sign_in(engine, user_id)
+    t1 = await run_refresh(engine, first.refresh_token)
+    assert isinstance(t1, IssuedTokens)
+    t2 = await run_refresh(engine, t1.refresh_token)
+    assert isinstance(t2, IssuedTokens)
+
+    task, gate = await gated(
+        engine, lambda s: SessionService(s).logout(t2.refresh_token)
+    )
+    async with session(engine) as late:
+        pid = await backend_pid(late)
+        stale = asyncio.create_task(SessionService(late).refresh(first.refresh_token))
+        await wait_until_blocked(engine, pid)
+        gate.release.set()
+        await task
+        with pytest.raises(InvalidRefreshTokenError) as exc:
+            await stale
+    assert exc.value.reason == "session_ended"
+    reason, _, _ = await session_state(engine, first.session_id)
+    assert reason == "logout"
+
+
+async def test_logout_after_a_superseded_request_still_revokes(engine, users):
+    """The 409 holds its locks only for its read and leaves nothing behind."""
+    user_id = await users()
+    first = await sign_in(engine, user_id)
+    t1 = await run_refresh(engine, first.refresh_token)
+    assert isinstance(t1, IssuedTokens)
+    t2 = await run_refresh(engine, t1.refresh_token)
+    assert isinstance(t2, IssuedTokens)
+    results = await asyncio.gather(
+        *(run_refresh(engine, first.refresh_token) for _ in range(5))
+    )
+    assert all(isinstance(r, RefreshSupersededError) for r in results)
+    assert await session_state(engine, first.session_id) == (None, 1, 3)
+    async with session(engine) as s:
+        await SessionService(s).logout(t2.refresh_token)
+    reason, _, _ = await session_state(engine, first.session_id)
+    assert reason == "logout"
+
+
 async def test_refresh_and_logout_interleaved(engine, users):
     user_id = await users()
     first = await sign_in(engine, user_id)

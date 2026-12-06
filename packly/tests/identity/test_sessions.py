@@ -19,6 +19,7 @@ from packly.core import recovery_crypto
 from packly.core.config import get_settings
 from packly.core.security import create_access_token, decode_token, hash_refresh_token
 from packly.modules.identity import cookies
+from packly.modules.identity import sessions as sessions_module
 from packly.modules.identity.models import (
     Memberships,
     MembershipType,
@@ -544,14 +545,26 @@ async def test_retry_within_window_replays_the_same_successor(
     assert (await refresh(client, successor)).status_code == 200
 
 
-async def test_retry_after_successor_was_consumed_is_reuse(
-    client, db_session, make_user, sign_in
+async def test_retry_after_successor_was_consumed_is_superseded_then_reuse(
+    client, db_session, make_user, sign_in, monkeypatch
 ):
     user = await make_user()
     issued = await sign_in(user)
     successor = cookie_value(await refresh(client, issued.refresh_token))
     assert (await refresh(client, successor)).status_code == 200
 
+    # Inside the presented token's own window: 409, nothing changes (7.5).
+    superseded = await refresh(client, issued.refresh_token)
+    assert superseded.status_code == 409
+    assert superseded.json()["code"] == "refresh_superseded"
+    assert set_cookie_headers(superseded) == []
+    assert (await session_row(db_session, issued.session_id)).revoke_reason is None
+
+    # Once that window has passed it is confirmed reuse, exactly as before.
+    later = datetime.now(UTC) + timedelta(
+        seconds=get_settings().session_refresh_recovery_seconds
+    )
+    monkeypatch.setattr(sessions_module, "_now", lambda: later)
     assert_generic_401(await refresh(client, issued.refresh_token))
     row = await session_row(db_session, issued.session_id)
     assert row.revoke_reason == "refresh_reuse"
