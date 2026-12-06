@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SessionDeps, Signal } from "./session";
-import { LOCK_NAME, Session, STORAGE_SIGNAL_KEY } from "./session";
+import { LOCK_NAME, Session, STORAGE_SIGNAL_KEY, SUPERSEDED_RETRIES } from "./session";
 
 function json(status: number, body: unknown = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -163,6 +163,95 @@ describe("refresh", () => {
     (h.deps.locks as unknown as { request: unknown }).request = () => Promise.reject(new DOMException("t", "TimeoutError"));
     expect(await h.session.refreshAccessToken()).toEqual({ kind: "transient" });
     expect(h.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("409 refresh_superseded (design 7.5)", () => {
+  const SUPERSEDED = () => json(409, { code: "refresh_superseded" });
+
+  it("is retried, and the retry succeeds without a sign-out", async () => {
+    const h = harness([SUPERSEDED, OK]);
+    const seen = vi.fn();
+    h.session.onSignedOut(seen);
+    expect(await h.session.refreshAccessToken()).toEqual({ kind: "ok" });
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(h.session.token).toBe("tok-1");
+    expect(seen).not.toHaveBeenCalled();
+    expect(h.posted).toEqual([]);
+  });
+
+  it(`is retried at most ${SUPERSEDED_RETRIES} times, then transient, never signed out`, async () => {
+    const h = harness([SUPERSEDED, SUPERSEDED, SUPERSEDED, OK]);
+    const seen = vi.fn();
+    h.session.onSignedOut(seen);
+    expect(await h.session.refreshAccessToken()).toEqual({ kind: "transient" });
+    expect(h.fetch).toHaveBeenCalledTimes(1 + SUPERSEDED_RETRIES);
+    expect(h.sleeps).toEqual([250, 250]); // no 2 s network retry on top
+    expect(seen).not.toHaveBeenCalled();
+    expect(h.posted).toEqual([]);
+    // Exhaustion is not sticky: the next refresh starts afresh.
+    expect(await h.session.refreshAccessToken()).toEqual({ kind: "ok" });
+  });
+
+  it("retries inside the same Web Lock hold", async () => {
+    const h = harness([SUPERSEDED, OK]);
+    await h.session.refreshAccessToken();
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- a vi.fn mock, inspected only
+    expect(h.deps.locks?.request).toHaveBeenCalledTimes(1);
+  });
+
+  it("each retry is a new request carrying the browser's cookie at that moment", async () => {
+    // A model of the browser cookie jar shared by all tabs: the client never
+    // reads or sends the cookie itself; the "browser" attaches the jar's value.
+    const jar = { value: "T0" };
+    const sent: string[] = [];
+    const h = harness([]);
+    h.deps.fetch = vi.fn<typeof fetch>((_url, init) => {
+      expect(init?.headers).toEqual({ "X-Packly-CSRF": "1" }); // no cookie of its own
+      expect(init?.credentials).toBe("same-origin");
+      sent.push(jar.value);
+      if (jar.value === "T0") {
+        jar.value = "T2"; // another tab's rotation response lands meanwhile
+        return Promise.resolve(SUPERSEDED());
+      }
+      return Promise.resolve(OK());
+    });
+    expect(await h.session.refreshAccessToken()).toEqual({ kind: "ok" });
+    expect(sent).toEqual(["T0", "T2"]);
+  });
+
+  it("a 409 with another code is an ordinary transient answer, not retried", async () => {
+    const h = harness([() => json(409, { code: "conflict" })]);
+    expect(await h.session.refreshAccessToken()).toEqual({ kind: "transient" });
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    expect(h.posted).toEqual([]);
+  });
+
+  it("a non-JSON 409 is transient, not retried", async () => {
+    const h = harness([() => new Response("busy", { status: 409 })]);
+    expect(await h.session.refreshAccessToken()).toEqual({ kind: "transient" });
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("a 401 during the retries still signs out", async () => {
+    const h = harness([SUPERSEDED, () => json(401, { code: "unauthorized" })]);
+    expect(await h.session.refreshAccessToken()).toEqual({ kind: "signed_out" });
+    expect(h.posted).toEqual([{ type: "signed_out", at: expect.any(Number) as number }]);
+  });
+
+  it("a lost response during the retries gets the usual single 2 s retry", async () => {
+    const h = harness([SUPERSEDED, () => Promise.reject(new TypeError("network")), OK]);
+    expect(await h.session.refreshAccessToken()).toEqual({ kind: "ok" });
+    expect(h.sleeps).toEqual([250, 2000]);
+  });
+
+  it("an authorized request survives a superseded refresh", async () => {
+    const h = harness([SUPERSEDED, OK, () => json(200, { ok: true })]);
+    const result = await h.session.authorized((token) =>
+      h.deps.fetch("/v1/me", { headers: { Authorization: `Bearer ${token}` } }),
+    );
+    expect(result).toBeInstanceOf(Response);
+    expect((result as Response).status).toBe(200);
   });
 });
 

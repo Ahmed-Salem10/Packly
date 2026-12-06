@@ -1,8 +1,10 @@
 /**
  * BT0–BT12 (Step 2.1 design 12.2) in Chromium, Firefox and WebKit, against
- * the real API over HTTPS (packly_e2e). No mocked API responses: the only
- * route interception (BT9, BT12) withholds a real server response from the
- * browser to simulate a lost or abandoned response.
+ * the real API over HTTPS (packly_e2e). No mocked API responses: route
+ * interception only withholds a real server response from the browser to
+ * simulate a lost or abandoned response (BT9, BT12), or delays delivery of a
+ * request to the server and then hands the browser the server's real answer
+ * (BT10b).
  */
 import type { Page, Response } from "@playwright/test";
 import { expect, test } from "@playwright/test";
@@ -329,6 +331,63 @@ test("BT10: without Web Locks, two and five tabs refreshing at once stay signed 
   }
   expect(backendEvents("auth.refresh_reuse")).toBe(reuse);
   await expect(page.getByText(/غير مدعوم|unsupported/i)).toHaveCount(0);
+});
+
+test("BT10b: a refresh carrying T0, delayed until another tab rotated twice, is superseded and retried with the current cookie", async ({ page, context }) => {
+  await signUp(page);
+  const api = await outsideClient();
+  const reuse = backendEvents("auth.refresh_reuse");
+  const superseded = backendEvents("auth.refresh_superseded");
+  const t0 = (await refreshCookie(context))?.value ?? "";
+  expect(t0).not.toBe("");
+
+  let rotatedTwice!: () => void;
+  const otherTabDone = new Promise<void>((r) => (rotatedTwice = r));
+  let held!: () => void;
+  const requestHeld = new Promise<void>((r) => (held = r));
+  const seen: { status: number; cookie: string }[] = [];
+  const late = await context.newPage();
+  await late.route("**/v1/auth/refresh", async (route) => {
+    const cookie = (await refreshCookie(context))?.value ?? "";
+    if (seen.length === 0) {
+      // The browser sent this request with T0. Hold it in the network until
+      // another tab has rotated T0 → T1 → T2, then deliver it to the server
+      // with exactly that cookie and give the browser the server's answer.
+      expect(cookie).toBe(t0);
+      held();
+      await otherTabDone;
+      const response = await refreshOutside(api, t0);
+      seen.push({ status: response.status(), cookie });
+      await route.fulfill({ response });
+      return;
+    }
+    // A new request: the browser attaches whatever cookie it holds now.
+    const response = await route.fetch();
+    seen.push({ status: response.status(), cookie });
+    await route.fulfill({ response });
+  });
+  void late.goto("/").catch(() => undefined);
+  await requestHeld;
+
+  // Another tab rotates twice while the late request is still in flight.
+  const rotations: string[] = [];
+  for (let i = 0; i < 2; i++) {
+    expect(await refreshFrom(page, "/v1/auth/refresh", { mode: "cors" })).toEqual({ status: 200, code: null });
+    rotations.push((await refreshCookie(context))?.value ?? "");
+  }
+  expect(new Set([t0, ...rotations]).size).toBe(3);
+  rotatedTwice();
+
+  await expect(home(late)).toBeVisible();
+  expect(seen[0]).toEqual({ status: 409, cookie: t0 });
+  expect(seen[1]).toEqual({ status: 200, cookie: rotations[1] }); // the current cookie, T2
+  expect(seen).toHaveLength(2);
+  expect(backendEvents("auth.refresh_superseded")).toBe(superseded + 1);
+  expect(backendEvents("auth.refresh_reuse")).toBe(reuse);
+  await expect(expiredDialog(late)).toHaveCount(0);
+  await late.unroute("**/v1/auth/refresh");
+  await sessionIsLive(page);
+  await api.dispose();
 });
 
 test("BT11: without Web Locks and BroadcastChannel, logout reaches tab B via storage; no token in web storage", async ({ page, context }) => {

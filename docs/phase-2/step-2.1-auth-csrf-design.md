@@ -15,6 +15,9 @@
   - refresh token only in the `__Host-packly_rt` HttpOnly cookie (6.1);
   - `AuthCsrfMiddleware` with exact Origin and a custom header (6.4);
   - a lost refresh response is recovered idempotently for 30 s (7.3);
+  - a late duplicate of a rotation that has already moved on is answered
+    409 `refresh_superseded` inside the presented token's own window, and is
+    confirmed reuse after it (7.5, D28, Revision 5);
   - Web Locks preferred across tabs, with a secure fallback (8.4);
   - authentication, staff authorization and organization authorization are
     separate layers (5.2 to 5.4).
@@ -71,6 +74,7 @@
 | 1 | Initial design: session model, cookie and CSRF architecture, contracts, plan, security review, decisions D1 to D17. |
 | 2 | Second review pass (findings R1 to R8, section 3): UUID4 session ids, column-level rotation transaction, ASGI CSRF middleware, corrected Origin rules, cross-tab algorithm, lost-response analysis, error classification, logging policy, transactional email change; decisions D18 to D23. |
 | 3 | Restructured into this layout; each decision, task and risk stated once; one guarded method and path policy (D8) used everywhere; three authorization layers separated (section 5); logging policy made the single source for D17; approval status added to every decision; product impact of D21 stated. No security property was weakened. |
+| 5 | Hotfix for the BT10 release blocker (2026-12-06, approved as Approach B4, D28): a used token whose successor has also been used is answered **409 `refresh_superseded`** while `now < T.used_at + window`, with no token, no cookie change, no write and no revocation; after that window it is confirmed reuse as before (7.5). Changes the "any failing condition is confirmed reuse" rule of 7.3 and step 5 of 7.2 for that one case only. D3 (scope of revocation) is unchanged. Accepted trade-off: reuse detection is delayed by at most the configured window in that case (7.5, 10.2, G.4). Frontend retries a 409 `refresh_superseded` at most twice (8.2). New test BT10b (12.2). No migration. |
 | 4 | Your decisions of 2026-12-05 recorded (section 11); final approval of D4, D19, D21 and D24 to D27 with a 30 s window and the fully specified sealing construction (7.3). D19 replaced by an idempotent refresh-recovery mechanism with encrypted successor storage (7.3); D4 aligned with it; D21 changed to "Web Locks preferred, secure fallback, nobody blocked" (section 8). Approved fixes: bulk revocations lock the user row first (9.2); logout revokes the session of a used token (5.8); refresh-path 503 keeps the cookie (T23); per-token and per-IP refresh limits (D26); test clients with default Origin and header plus a bare client for CSRF tests (12.1); middleware order and request id on every rejection (6.4). Test-only configuration defaults (14.6). End-to-end environment (14.7). New decisions D24 to D27. Phase 2 plan restored to `docs/phase-2/phase-2-plan.md`. |
 
 ## 3. Findings from the previous review
@@ -354,7 +358,7 @@ and must pass `AuthCsrfMiddleware` (6.4). Token responses carry
 | `POST /v1/auth/email/otp/request` | 3/min | `{"email"}` | 202 (unchanged) | 403 `csrf_rejected`, 422, 429, 503 |
 | `POST /v1/auth/email/otp/verify` | 5/min | `{"email", "code"}` | 200 `{"access_token", "token_type": "bearer", "expires_in": 900}` and the cookie | 401, 404 `registration_required`, 403 `email_not_verified`, 403 `csrf_rejected`, 422, 429, 503 |
 | `POST /v1/auth/register` | 5/min | `{"email", "name", "phone"?, "code"}` | 201, as verify | 401, 409, 403 `csrf_rejected`, 422, 429, 503 |
-| `POST /v1/auth/refresh` | 10/min per refresh-token hash and 120/min per IP (D26) | no body; cookie | 200, as verify, new cookie; a retry within the recovery window returns the **same** successor cookie (7.3) | 401 (cookie cleared), 403 `csrf_rejected`, 429 (cookie kept), 503 (cookie kept) |
+| `POST /v1/auth/refresh` | 10/min per refresh-token hash and 120/min per IP (D26) | no body; cookie | 200, as verify, new cookie; a retry within the recovery window returns the **same** successor cookie (7.3) | 401 (cookie cleared), 403 `csrf_rejected`, 409 `refresh_superseded` (no `Set-Cookie`; 7.5), 429 (cookie kept), 503 (cookie kept) |
 | `POST /v1/auth/logout` | 20/min per IP | no body; cookie if any | 204, cookie cleared; the session of the presented token is revoked even if the token is used (5.8) | 403 `csrf_rejected`, 429, 503 (cookie kept) |
 | `POST /v1/auth/logout-all` (D15) | 5/min | no body; bearer | 204, cookie cleared | 401, 403 `csrf_rejected`, 429, 503 |
 | `GET /v1/me` | none | bearer | 200, `Cache-Control: no-store`, body below | 401, 503 |
@@ -599,7 +603,9 @@ h = sha256(cookie)
       -- lock 2; a new statement after lock 1 was granted, so it sees every
       -- change committed before it started, including a concurrent used_at
 5. used_at IS NOT NULL: go to the recovery decision (7.3). It either
-      answers with the same successor (replay) or confirms reuse:
+      answers with the same successor (replay), answers 409
+      refresh_superseded (7.5: S already used and now < T.used_at + window;
+      ROLLBACK, no write, cookie untouched), or confirms reuse:
       UPDATE sessions SET revoked_at = now(), revoke_reason = 'refresh_reuse'
         WHERE id = :session_id AND revoked_at IS NULL;
       clear the session's recovery columns; COMMIT; log per 10.1;
@@ -657,7 +663,10 @@ signed access token for the same `sid`. Access tokens are never stored, so
 the access token is a fresh one; the rotation state (which refresh token is
 current, the session, all expiries) is identical. A retry of a retry inside
 the window gets `S` again. Any condition failing means **confirmed reuse**:
-step 5 of 7.2 revokes the session (D3).
+step 5 of 7.2 revokes the session (D3), **with one exception since Revision
+5:** when condition 3 alone decides (`S` exists and is already used) and the
+presented token's own window is still open, the answer is 409
+`refresh_superseded` (7.5).
 
 **Storage (no plaintext successor).** `S` is stored only as:
 - `token_hash = sha256(S)` (as every token), and
@@ -791,7 +800,8 @@ not the current holder). Replay versus logout: serialized; after logout, 401.
 |---|---|
 | Two refreshes with one token, inside the window | second waits on lock 1, sees `used_at`, receives the same successor (replay) |
 | A retry of a rotated token after the window | confirmed reuse: session revoked, 401 |
-| A retry of `T` after `S` was rotated | confirmed reuse: session revoked, 401 |
+| A retry of `T` after `S` was rotated, inside `T`'s own window | waits on lock 1, sees `S.used_at`, 409 `refresh_superseded`: nothing written, cookie kept (7.5) |
+| A retry of `T` after `S` was rotated, after `T`'s window | confirmed reuse: session revoked, 401 |
 | Refresh and logout | serialized on the session row; refresh or replay after logout: 401 |
 | Email change, then sign-in | sign-in's `FOR SHARE` on `users` waits; it then reads `email_verified_at` NULL and refuses |
 | Sign-in, then email change | the email change waits for sign-in to commit; its `UPDATE sessions` then revokes the new session |
@@ -803,6 +813,78 @@ not the current holder). Replay versus logout: serialized; after logout, 401.
 
 Proven by T9, T25 and T30 with separate committed connections (the
 `db_session` fixture cannot run concurrent requests).
+
+### 7.5 Superseded late presentations (Revision 5, D28)
+
+**Problem (BT10 in WebKit).** Without Web Locks, tab C sends a refresh with
+`T0`; its delivery is delayed (about 200 ms was observed) while tab A rotates
+`T0 → T1` and tab B rotates `T1 → T2`. When `T0` arrives, its successor `T1`
+is already used, so 7.3 condition 3 fails and, before Revision 5, the session
+was revoked as confirmed reuse although no token had been stolen. No client
+protocol can bound network delivery or cross-tab storage visibility, so this
+cannot be closed in the browser alone.
+
+**Rule.** Inside locks 1, 2 and the successor lock, for a presented token `T`
+with `T.used_at IS NOT NULL`:
+1. the replay of 7.3 is tried first, unchanged (successor unused, window
+   open, sealed copy opens with `T`);
+2. otherwise, if the successor `S` exists and `S.used_at IS NOT NULL`, and
+   `now < T.used_at + SESSION_REFRESH_RECOVERY_SECONDS`:
+   - if the user's email is no longer verified: revoke (`email_unverified`),
+     401, clear cookie, as on every other refresh path;
+   - else: **ROLLBACK** (this also undoes the step 3a cleanup), log
+     `auth.refresh_superseded`, answer **409 `refresh_superseded`** with
+     `Cache-Control: no-store` and **no `Set-Cookie`** (neither a token nor a
+     clearing one);
+3. otherwise: confirmed reuse, exactly as before (revoke, 401, clear cookie).
+
+**Properties.**
+- **Nothing is issued.** The 409 contains no token; an attacker holding an
+  old token gains no session from it.
+- **Nothing is written.** No row changes, so a 409 cannot change the outcome
+  of any later request.
+- **The window is never extended.** It is anchored at `T.used_at`, which is
+  written once (`mark_used` only sets it while NULL) and is the moment of
+  `T`'s own rotation, so it ends exactly when the recovery window of `T`'s
+  successor would have ended. Repeated presentations of `T` do not move it.
+  The length is read from the current configuration (5 to 30 s, D25); a
+  configuration change applies to windows already running.
+- **Every earlier check still wins:** unknown token, ended, revoked or expired
+  session (steps 1 to 3) answer 401 first. Tampered or unopenable sealed data
+  exists only on an **unused** successor (`no_recovery_when_used` CHECK), so
+  that case never reaches this branch and stays confirmed reuse (T27).
+  `reuse_no_successor` and `reuse_window_closed` stay confirmed reuse.
+- **Lock order and isolation are unchanged** (session row, token row,
+  successor row; READ COMMITTED, 9.2). The 409 path holds its locks only for
+  its reads.
+- **Rate limits apply first:** a 409 spends the token's and the IP's budget
+  (D26) like any refresh.
+- Clocks: `now` and `used_at` both come from the application clock. Clock
+  skew between application instances shortens or lengthens the window by the
+  skew; this is not bounded by this design.
+
+**Accepted trade-off (D28).** If an attacker holding a copy of `T` rotates
+the chain at least twice before the legitimate client next refreshes, the
+legitimate client's `T` is answered 409 instead of revoking the session.
+Its retries carry the same stale cookie and keep getting 409 until `T`'s
+window ends, then the next presentation is confirmed reuse and the session
+is revoked. **Reuse detection is therefore delayed by at most the configured
+window (30 s by default) in this specific consumed-successor case.** The 409
+also tells the holder of an old token that the session was refreshed within
+the window. In exchange, presenting an old token inside its window can no
+longer force a legitimate user to sign in again. This is not absolute replay
+prevention: it narrows false positives inside the window only.
+
+**What remains unsolved.** A delay longer than the window still ends the
+session (fails closed). The out-of-order replay case of 8.4 is unchanged.
+
+**Frontend.** 8.2: a 409 `refresh_superseded` is retried at most twice inside
+the same coordination, each retry a new request carrying whatever cookie the
+browser holds at that moment, then reported as transient. Never a sign-out.
+Older frontends treat an unknown 409 as transient (no sign-out).
+
+Proven by `tests/identity/test_refresh_superseded.py`, the 7.5 cases in
+`test_sessions_concurrency.py` and `test_auth_ratelimit.py`, and BT10b.
 
 ## 8. Frontend cross-tab contract
 
@@ -867,8 +949,16 @@ async function doRefresh():
         return { kind: "signed_out" }
     }
     if (res.status === 403) return { kind: "bug" }   // csrf_rejected
-    return { kind: "transient" }                      // 429, 5xx
+    if (res.status === 409 && code === "refresh_superseded")
+        return { kind: "superseded" }                 // 7.5
+    return { kind: "transient" }                      // 429, 5xx, other 409
 ```
+
+Inside the same coordination, `superseded` is retried at most twice, 250 ms
+apart; each retry is a new request, so the browser attaches the cookie it
+holds at that moment (another tab's response may have set a newer one). The
+frontend never reads or sends the cookie itself. After the second retry the
+result is `transient`, never `signed_out` (Revision 5).
 
 - A sent refresh is never aborted by the client. The lock wait has a 30 s
   timeout that aborts only the wait.
@@ -1058,6 +1148,10 @@ Growth: about one token row per 15 minutes of active use; cleanup in 14.4.
   to its user in the database.
 - `auth.refresh_replayed` (info): a recovery replay (7.3). The session is
   live, so no identifier; the request id only. Its rate is monitored.
+- `auth.refresh_superseded` (info): a 409 of 7.5. The session is live, so no
+  identifier; the request id only. A sustained rate for one client is a
+  signal worth investigating (a stale cookie, or a chain moved on by someone
+  else).
 - `auth.csrf_rejected` (warning): route and reason (`origin_missing`,
   `origin_mismatch`, `origin_duplicate`, `header_missing`,
   `header_invalid`); no identifiers, no Origin value.
@@ -1073,6 +1167,7 @@ Growth: about one token row per 15 minutes of active use; cleanup in 14.4.
 | Access token | API access for at most 15 min | expiry or any revocation of the session |
 | Refresh cookie | a running session | the legitimate client's next refresh after the attacker's (reuse), logout everywhere, absolute expiry |
 | A used refresh token, presented within 30 s of its rotation while its successor is unused | the successor (recovery replay, 7.3): a shared session | the first divergence of the two chains (confirmed reuse), logout everywhere, absolute expiry |
+| A used refresh token whose successor is also used, presented within the window of its own rotation | nothing (409, 7.5); the session is not revoked by this presentation | the first presentation after that window (confirmed reuse), logout everywhere, absolute expiry |
 | A used refresh token, any other time | nothing; presenting it ends the session | immediately |
 | JWT signing key | tokens for any `sub` and `sid`, usable only with a live session id of that user | key change (G.9) |
 
@@ -1098,7 +1193,11 @@ browsers; cross-tab safety is not claimed until BT6 to BT12 pass.
 keeps working until the victim's next refresh, logout everywhere or the
 absolute expiry (30 days). No device binding, by choice. The recovery window
 adds one more case: a used token presented within 30 s of its rotation joins
-the chain instead of ending it (7.3, trade-offs).
+the chain instead of ending it (7.3, trade-offs). Since Revision 5 (7.5), a
+used token whose successor is also used and that is presented within its own
+window is answered 409 instead of ending the session: if an attacker rotated
+the chain at least twice before the victim's next refresh, detection is
+delayed by at most the configured window.
 
 **G.5 Time-of-check window.** A request authenticated just before a
 revocation completes.
@@ -1185,6 +1284,7 @@ only authoritative definition; other sections refer to it.
 | D24 | Cryptography for recovery | The maintained PyCA `cryptography` package (AES-256-GCM, HKDF-SHA256) as a runtime dependency; no primitive built by hand | Hand-assembled standard-library construction (rejected) | **Approved** |
 | D25 | Recovery window | 30 s (`SESSION_REFRESH_RECOVERY_SECONDS`; only 5 to 30 accepted, so configuration can shorten but never lengthen it; 7.1) | 60 s (larger theft gap) | **Approved** |
 | D26 | Refresh rate limits | 10/min per refresh-token hash and 120/min per IP, each enforced atomically and independently; logout 20/min per IP; logout everywhere 5/min per IP (14.4) | Per IP only (Revision 3: 20/min) | **Approved** |
+| D28 | Late presentation of a used token whose successor is also used | 409 `refresh_superseded` while `now < T.used_at + window`: nothing issued, written, revoked or set; confirmed reuse after the window (7.5). Accepted: detection delayed by at most the window in that case | Confirmed reuse at once (Revisions 1 to 4); client-side lease coordination only (rejected: cannot bound network delivery) | **Approved 2026-12-06** |
 | D27 | End-to-end environment | 14.7: `packly_e2e` database in the existing PostgreSQL container; a separate Redis database number; a launcher that loads the test settings without printing secrets or values | Use the test database and test Redis directly | **Approved** |
 
 ## 12. Test strategy and acceptance criteria
@@ -1255,6 +1355,7 @@ checked first by BT0.
 | BT8 | Logout in tab A: tab B shows sign-in at once; its next request gets 401, then refresh 401 |
 | BT9 | A tab closed or reloaded during its refresh: the next refresh within the window is a replay; the session stays live; outcome recorded per engine |
 | BT10 | `navigator.locks` removed by the test: two and five tabs refreshing at once all stay signed in (fallback, 8.4); no unsupported-browser page exists |
+| BT10b | A refresh carrying `T0` is held in the network until another tab has rotated `T0 → T1 → T2`, then delivered with `T0`: the server answers 409 `refresh_superseded`, the app retries with the browser's current cookie (`T2`) and gets 200, no `auth.refresh_reuse`, no sign-out (7.5) |
 | BT11 | `navigator.locks` and `BroadcastChannel` removed: logout in tab A reaches tab B through `storage` events; no token appears in `localStorage` or `sessionStorage` at any time |
 | BT12 | Lost response: the test lets the refresh reach the server, then aborts delivery of its response; the app's automatic retry is answered with the same cookie (replay); the user stays signed in |
 

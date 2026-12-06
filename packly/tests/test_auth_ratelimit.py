@@ -12,7 +12,7 @@ from packly.core import auth_ratelimit as rl
 from packly.core.ratelimit import limiter
 from packly.core.redis import redis_client
 from packly.core.security import hash_refresh_token
-from tests.identity.auth_helpers import refresh
+from tests.identity.auth_helpers import cookie_value, refresh
 
 
 @pytest.fixture
@@ -132,3 +132,24 @@ async def test_429_keeps_the_cookie(client, enabled, make_user, sign_in):
     assert r.json()["code"] == "rate_limited"
     assert int(r.headers["retry-after"]) >= 1
     assert "set-cookie" not in r.headers
+
+
+async def test_superseded_requests_count_against_the_token_limit(
+    client, enabled, make_user, sign_in
+):
+    """A stale token answered 409 still spends its budget: the 11th is 429."""
+    issued = await sign_in(await make_user())
+    t1 = cookie_value(await refresh(client, issued.refresh_token))
+    assert t1 is not None
+    assert (await refresh(client, t1)).status_code == 200
+    token_hash = hash_refresh_token(issued.refresh_token)
+    ip = "127.0.0.1"
+    enabled(token_hash, ip)
+    await redis_client.delete(rl.TOKEN_KEY.format(token_hash))
+    limiter.enabled = True  # the client fixture turned it off
+
+    codes = [
+        (await refresh(client, issued.refresh_token)).status_code
+        for _ in range(rl.REFRESH_PER_TOKEN + 1)
+    ]
+    assert codes == [409] * rl.REFRESH_PER_TOKEN + [429]
