@@ -1198,6 +1198,23 @@ plus the Phase 2.5 changes; final gate).** The branch was fast-forwarded to
   combined three-project run was stopped by the host for low memory (worker
   crashes `0xC0000142`, 67 tests never ran); it is not counted.
 
+**PR #7 CI, first run (run `47695374212`, head `4bc4af8`).** Backend and
+frontend jobs passed; the browser job failed 95/96: WebKit, "leave: a seeded
+member leaves…", axe `color-contrast` on the leave dialog check. The axe
+result in the CI trace named the page's danger button **in its hover state**
+(the pointer stayed on it after the click): text `#dc2626` on
+`#fef2f2` = 4.41:1, below 4.5:1. A real defect, not flakiness, with a second
+case of the same kind found by review: the "remove" menu item when
+keyboard-highlighted, `#dc2626` on `#f1f3f9` = 4.35:1. Fix: both states use
+`on-error-container` text (`#991b1b`, 7.6:1 and 7.49:1). New unit test
+`frontend/src/test/contrast.test.ts` checks state colour pairs against the
+tokens in `styles.css` (Vitest now loads only that CSS file, as text).
+Verification: frontend **114 passed**, typecheck, lint, build; WebKit
+`members.spec.ts` **8/8**; a throwaway WebKit probe that hovers the button and
+runs axe failed without the fix (`color-contrast`) and passed with it, then
+was deleted. Local WebKit had passed this test 10/10 before the fix (the
+hover state depends on where the pointer rests).
+
 **Known limitations.**
 - WebKit BT10 intermittent failure (above): addressed by the BT10 hotfix
   (PR #6, now in this branch's base); a refresh delayed beyond the recovery

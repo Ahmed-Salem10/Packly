@@ -37,5 +37,7 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
     restoreMocks: true,
+    // Only the design tokens file, read as text by src/test/contrast.test.ts.
+    css: { include: [/src\/styles\.css/] },
   },
 });

@@ -221,7 +221,7 @@ function RowActions({ member, self, onAction }: { member: Member; self: boolean;
                 نقل الملكية إليه
               </Menu.Item>
               <Menu.Item
-                className={cx(item, "text-error")}
+                className={cx(item, "text-error data-[highlighted]:text-on-error-container")}
                 onSelect={() => { onAction({ kind: "remove", member }, trigger.current); }}
               >
                 إزالة من المنشأة

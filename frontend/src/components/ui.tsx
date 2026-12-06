@@ -14,7 +14,8 @@ const VARIANTS: Record<Variant, string> = {
   secondary:
     "bg-surface-lowest text-on-surface border border-outline hover:border-outline-strong hover:bg-surface-low disabled:text-on-surface-variant",
   ghost: "text-on-surface-variant hover:bg-surface-low hover:text-on-surface",
-  danger: "bg-surface-lowest text-error border border-error/40 hover:bg-error-container",
+  danger:
+    "bg-surface-lowest text-error border border-error/40 hover:bg-error-container hover:text-on-error-container",
 };
 
 export const Button = forwardRef<
