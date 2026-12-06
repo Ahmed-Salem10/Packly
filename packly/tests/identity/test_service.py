@@ -2,9 +2,13 @@ import uuid
 
 import pytest
 
+from packly.modules.identity.invitation_service import (
+    AlreadyMemberError,
+    InvitationService,
+)
 from packly.modules.identity.models import MembershipType, OrgType
+from packly.modules.identity.repository import MembershipRepository
 from packly.modules.identity.schemas import (
-    MemberAdd,
     MemberRoleUpdate,
     OrganizationCreate,
     UserCreate,
@@ -12,7 +16,6 @@ from packly.modules.identity.schemas import (
 from packly.modules.identity.service import (
     IdentityService,
     LastOwnerError,
-    MembershipAlreadyExistsError,
     OrganizationNotFoundError,
     PermissionDeniedError,
     UserAlreadyExistsError,
@@ -22,6 +25,12 @@ from packly.modules.identity.service import (
 
 def unique_name():
     return f"Test Org {uuid.uuid4().hex[:10]}"
+
+
+async def _seed_member(db_session, user_id, org_id, role=MembershipType.member):
+    """Seed a membership directly (the direct add was removed in Step 2.6)."""
+    await MembershipRepository(db_session).create_membership(user_id, org_id, role)
+    await db_session.commit()
 
 
 # ==================== USER TESTS ====================
@@ -219,109 +228,77 @@ async def test_get_organization_missing(db_session):
 # ================= MEMBERSHIP TESTS =================
 
 
+# Step 2.6 removed the direct add (``add_member``/``MemberAdd``): people join
+# only by accepting an invitation for member or viewer. These four tests
+# replace ``test_add_member_success``, ``…_rejects_non_owner``,
+# ``…_unknown_email`` and ``…_duplicate`` (register in
+# ``tests/characterization/README.md``).
+async def _new_org(db_session, owner_id):
+    return await IdentityService(db_session).create_organization(
+        owner_id,
+        OrganizationCreate(name=unique_name(), type=OrgType.buyer, address="Cairo"),
+    )
+
+
 @pytest.mark.asyncio
-async def test_add_member_success(db_session, make_user):
+async def test_accepted_invitation_creates_the_membership(db_session, make_user):
     owner = await make_user()
     target = await make_user()
-    service = IdentityService(db_session)
+    target_id, target_email = target.id, target.email
+    org = await _new_org(db_session, owner.id)
+    invitations = InvitationService(db_session)
 
-    org = await service.create_organization(
-        owner.id,
-        OrganizationCreate(
-            name=unique_name(),
-            type=OrgType.buyer,
-            address="Cairo",
-        ),
+    invitation = await invitations.create(
+        owner.id, org.id, email=target_email, role=MembershipType.member
     )
+    accepted = await invitations.accept(target_id, invitation.id)
 
-    membership = await service.add_member(
-        owner.id,
-        org.id,
-        MemberAdd(
-            email=target.email,
-            role=MembershipType.member,
-        ),
+    assert (accepted.organization_id, accepted.role) == (org.id, MembershipType.member)
+    membership = await MembershipRepository(db_session).membership_row(
+        org.id, target_id
     )
-
-    assert membership.user_id == target.id
-    assert membership.role == MembershipType.member
+    assert membership is not None and membership.role == MembershipType.member
 
 
 @pytest.mark.asyncio
-async def test_add_member_rejects_non_owner(db_session, make_user):
+async def test_invitation_rejects_non_owner(db_session, make_user):
     owner = await make_user()
     outsider = await make_user()
-    service = IdentityService(db_session)
-
-    org = await service.create_organization(
-        owner.id,
-        OrganizationCreate(
-            name=unique_name(),
-            type=OrgType.buyer,
-            address="Cairo",
-        ),
-    )
+    org = await _new_org(db_session, owner.id)
 
     with pytest.raises(PermissionDeniedError):
-        await service.add_member(
-            outsider.id,
-            org.id,
-            MemberAdd(
-                email=outsider.email,
-                role=MembershipType.member,
-            ),
+        await InvitationService(db_session).create(
+            outsider.id, org.id, email=outsider.email, role=MembershipType.member
         )
 
 
 @pytest.mark.asyncio
-async def test_add_member_unknown_email(db_session, make_user):
+async def test_invitation_to_an_unregistered_address_is_pending(db_session, make_user):
+    """Unlike the removed direct add (``UserNotFoundError``), an invitation
+    does not reveal whether the address is registered (design 3.1)."""
     owner = await make_user()
-    service = IdentityService(db_session)
+    org = await _new_org(db_session, owner.id)
+    email = f"nobody-{uuid.uuid4().hex[:10]}@example.com"
 
-    org = await service.create_organization(
-        owner.id,
-        OrganizationCreate(
-            name=unique_name(),
-            type=OrgType.buyer,
-            address="Cairo",
-        ),
+    invitation = await InvitationService(db_session).create(
+        owner.id, org.id, email=email, role=MembershipType.member
     )
 
-    with pytest.raises(UserNotFoundError):
-        await service.add_member(
-            owner.id,
-            org.id,
-            MemberAdd(
-                email=f"nobody-{uuid.uuid4().hex[:10]}@example.com",
-                role=MembershipType.member,
-            ),
-        )
+    assert (invitation.email, invitation.status) == (email, "pending")
 
 
 @pytest.mark.asyncio
-async def test_add_member_duplicate(db_session, make_user):
+async def test_invitation_refuses_an_existing_member(db_session, make_user):
     owner = await make_user()
     target = await make_user()
-    service = IdentityService(db_session)
+    target_id, target_email = target.id, target.email
+    org = await _new_org(db_session, owner.id)
+    await _seed_member(db_session, target_id, org.id)
 
-    org = await service.create_organization(
-        owner.id,
-        OrganizationCreate(
-            name=unique_name(),
-            type=OrgType.buyer,
-            address="Cairo",
-        ),
-    )
-
-    data = MemberAdd(
-        email=target.email,
-        role=MembershipType.member,
-    )
-
-    await service.add_member(owner.id, org.id, data)
-
-    with pytest.raises(MembershipAlreadyExistsError):
-        await service.add_member(owner.id, org.id, data)
+    with pytest.raises(AlreadyMemberError):
+        await InvitationService(db_session).create(
+            owner.id, org.id, email=target_email, role=MembershipType.member
+        )
 
 
 @pytest.mark.asyncio
@@ -339,14 +316,7 @@ async def test_change_member_role_success(db_session, make_user):
         ),
     )
 
-    await service.add_member(
-        owner.id,
-        org.id,
-        MemberAdd(
-            email=target.email,
-            role=MembershipType.member,
-        ),
-    )
+    await _seed_member(db_session, target.id, org.id)
 
     updated = await service.change_member_role(
         owner.id,
@@ -373,14 +343,7 @@ async def test_change_member_role_rejects_non_owner(db_session, make_user):
         ),
     )
 
-    await service.add_member(
-        owner.id,
-        org.id,
-        MemberAdd(
-            email=target.email,
-            role=MembershipType.member,
-        ),
-    )
+    await _seed_member(db_session, target.id, org.id)
 
     with pytest.raises(PermissionDeniedError):
         await service.change_member_role(
@@ -429,14 +392,7 @@ async def test_remove_member_success(db_session, make_user):
         ),
     )
 
-    await service.add_member(
-        owner.id,
-        org.id,
-        MemberAdd(
-            email=target.email,
-            role=MembershipType.member,
-        ),
-    )
+    await _seed_member(db_session, target.id, org.id)
 
     await service.remove_member(owner.id, org.id, target.id)
 
@@ -495,14 +451,7 @@ async def test_list_members_success(db_session, make_user):
         ),
     )
 
-    await service.add_member(
-        owner.id,
-        org.id,
-        MemberAdd(
-            email=target.email,
-            role=MembershipType.member,
-        ),
-    )
+    await _seed_member(db_session, target.id, org.id)
 
     members = await service.list_members(owner.id, org.id)
 

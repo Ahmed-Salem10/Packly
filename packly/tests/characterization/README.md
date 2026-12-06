@@ -21,8 +21,6 @@ Created in Phase 2 Step 2.0, on unchanged production code (base `77af054`).
 |---|---|---|---|
 | `test_char_catalog.py::test_characterization_any_staff_role_can_write_catalog[viewer]` | Staff viewer can write the catalog | 2.7 | 403 on every write; database unchanged (`owner`/`member` cases stay allowed) |
 | `test_char_identity.py::test_characterization_any_role_in_the_staff_org_is_staff` | Any role in the staff org = staff | 2.7 | Graded staff roles |
-| `test_char_identity.py::test_characterization_member_add_ignores_unknown_fields` | Unknown fields silently dropped by `MemberAdd` | 2.6 | 422 for unknown fields (invitations) |
-| `test_char_identity.py::test_characterization_owner_can_add_a_member_directly_as_owner` | Direct add, any role, no consent | 2.6 | Invitations, member/viewer only |
 
 ## Done in Step 2.1 (same diff as the production change)
 
@@ -85,3 +83,18 @@ Created in Phase 2 Step 2.0, on unchanged production code (base `77af054`).
 
 Other tests that call `create_access_token`, `login(..., organization_id)` or
 `MemberAdd` must be re-checked by the step that changes those interfaces.
+
+## Done in Step 2.6 (same diff as the production change)
+
+The direct add (`IdentityService.add_member`, `MemberAdd`) had no HTTP route
+and is removed; people join only by accepting an invitation.
+
+| Former test | Outcome |
+|---|---|
+| `test_char_identity.py::test_characterization_member_add_ignores_unknown_fields` | Inverted: `test_invitation_create_rejects_unknown_fields` (HTTP 422 in `tests/test_invitations.py`) |
+| `test_char_identity.py::test_characterization_owner_can_add_a_member_directly_as_owner` | Inverted: `test_there_is_no_direct_add_and_invitations_never_grant_owner` |
+| `tests/identity/test_service.py::test_add_member_success` | Replaced: `test_accepted_invitation_creates_the_membership` |
+| `tests/identity/test_service.py::test_add_member_rejects_non_owner` | Replaced: `test_invitation_rejects_non_owner` |
+| `tests/identity/test_service.py::test_add_member_unknown_email` | Replaced: `test_invitation_to_an_unregistered_address_is_pending` (by design an invitation does not reveal whether an address is registered) |
+| `tests/identity/test_service.py::test_add_member_duplicate` | Replaced: `test_invitation_refuses_an_existing_member` |
+| `test_service.py::test_change_member_role_success`, `…_rejects_non_owner`, `test_remove_member_success`, `test_list_members_success`; `test_char_identity.py::test_owner_can_demote_another_owner_while_one_remains`, the `two_orgs` fixture | Re-seeded through `MembershipRepository.create_membership`; assertions unchanged. The cross-organization refusal now uses `InvitationService.create` (still `PermissionDeniedError`) |

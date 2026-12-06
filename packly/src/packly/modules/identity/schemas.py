@@ -133,10 +133,6 @@ class OrganizationDetail(BaseModel):
 
 
 # ───────────────────────── Memberships ─────────────────────────
-class MemberAdd(_EmailMixin):
-    role: MembershipType = MembershipType.member
-
-
 class MemberRoleUpdate(BaseModel):
     """``PATCH …/members/{user_id}``: unknown fields are 422 (Step 2.5)."""
 

@@ -1276,9 +1276,16 @@ audit DB CHECKs already allow the four `invitation.*` actions with
   welcome screen, and a header link whose accessible name carries the count
   ("دعواتي (n)").
 - CI: new step 14, `tests/test_invitations_concurrency.py` on `packly_e2e`.
+- Direct add removed: `IdentityService.add_member` and `MemberAdd` (no HTTP
+  route used them) are deleted, so joining requires accepting an invitation.
+  The two Step 2.0 characterization tests for them are inverted in this diff
+  and four unit tests are replaced by invitation equivalents (register:
+  `packly/tests/characterization/README.md`, "Done in Step 2.6");
+  `MembershipAlreadyExistsError`, used only there, is removed.
 
 **Verification (local, Windows, 2026-12-06).**
-- Backend: Ruff, format, Mypy clean; full suite **1272 passed** before the
+- Backend: Ruff, format, Mypy clean; full suite **1284 passed** after the
+  direct-add removal (earlier **1272 passed** before the
   OpenAPI regeneration (the one failure was the expected schema drift, fixed
   by regenerating `openapi.json`), then `tests/test_invitations.py` **45**,
   `tests/identity/test_invitations_service.py` **11** (lock order: the
