@@ -99,6 +99,12 @@ ROUTES: dict[tuple[str, str], str] = {
     # cancel: owners. Everything else is the same 404.
     ("GET", "/v1/operations/{operation_id}"): "authenticated",
     ("POST", "/v1/operations/{operation_id}/cancel"): "authenticated",
+    # Files: OrgAccess (viewer reads; member uploads; owner or uploader deletes).
+    ("GET", "/v1/organizations/{org_id}/files"): "authenticated",
+    ("POST", "/v1/organizations/{org_id}/files"): "authenticated",
+    ("GET", "/v1/organizations/{org_id}/files/{file_id}"): "authenticated",
+    ("DELETE", "/v1/organizations/{org_id}/files/{file_id}"): "authenticated",
+    ("GET", "/v1/organizations/{org_id}/files/{file_id}/content"): "authenticated",
     ("POST", "/v1/me/invitations/{invitation_id}/accept"): "authenticated",
     ("POST", "/v1/me/invitations/{invitation_id}/decline"): "authenticated",
     # Staff catalog (graded in Step 2.7)

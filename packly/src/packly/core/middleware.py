@@ -77,18 +77,27 @@ class BodySizeLimitMiddleware:
 
     Checks ``Content-Length`` before the app runs and counts streamed bytes
     (chunked bodies), so a client cannot bypass the limit by omitting the
-    header. ``overrides`` maps a path prefix to its own limit (the file
-    upload route, Step 3.F); the longest matching prefix wins.
+    header. ``overrides`` maps a path prefix to its own limit; a key that
+    starts with ``^`` is a regular expression matched against the whole path
+    (the file upload route, Step 3.F, has an id in its path). Patterns are
+    checked first, then the longest matching prefix.
     """
 
     def __init__(self, app, max_bytes: int, overrides: dict[str, int] | None = None):
         self.app = app
         self.max_bytes = max_bytes
+        items = (overrides or {}).items()
+        self.patterns = [(re.compile(k), v) for k, v in items if k.startswith("^")]
         self.overrides = sorted(
-            (overrides or {}).items(), key=lambda item: len(item[0]), reverse=True
+            ((k, v) for k, v in items if not k.startswith("^")),
+            key=lambda item: len(item[0]),
+            reverse=True,
         )
 
     def limit_for(self, path: str) -> int:
+        for pattern, limit in self.patterns:
+            if pattern.fullmatch(path):
+                return limit
         for prefix, limit in self.overrides:
             if path.startswith(prefix):
                 return limit

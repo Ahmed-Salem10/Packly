@@ -16,6 +16,8 @@ from packly.core.middleware import (
 )
 from packly.core.ratelimit import limiter
 from packly.modules.catalog.router import router as catalog_router
+from packly.modules.files.router import UPLOAD_PATH_PATTERN
+from packly.modules.files.router import router as files_router
 from packly.modules.identity.admin_router import router as admin_router
 from packly.modules.identity.invitations_router import router as invitations_router
 from packly.modules.identity.members_router import router as members_router
@@ -59,7 +61,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         BodySizeLimitMiddleware,
         max_bytes=settings.max_request_body_bytes,
-        overrides=BODY_LIMIT_OVERRIDES,
+        overrides={
+            **BODY_LIMIT_OVERRIDES,
+            UPLOAD_PATH_PATTERN: settings.max_upload_bytes,
+        },
     )
     app.add_middleware(RequestIdMiddleware)
     register_exception_handlers(app)
@@ -73,6 +78,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(catalog_router)
     app.include_router(notifications_router)  # Step 3.5
     app.include_router(operations_router)  # Step 3.7
+    app.include_router(files_router)  # file storage
     app.include_router(webhook_router)  # Step 3.4: signature-authenticated
     app.include_router(health_router)  # /healthz (liveness), /readyz (readiness)
 

@@ -16,7 +16,7 @@ from typing import Any, Literal
 from urllib.parse import parse_qsl, urlsplit
 
 from dotenv import dotenv_values
-from pydantic import PositiveInt, SecretStr, model_validator
+from pydantic import Field, PositiveInt, SecretStr, model_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -304,6 +304,11 @@ class Settings(BaseSettings):
     db_statement_timeout_ms: int = 15_000
     db_lock_timeout_ms: int = 5_000
     max_request_body_bytes: int = 1_048_576
+    # File storage: a private directory (a mounted volume in deployments),
+    # never served directly. Deployments set STORAGE_ROOT to the mounted volume.
+    storage_root: str = "var/files"
+    max_upload_bytes: int = Field(default=10 * 1_048_576, ge=1024, le=100 * 1_048_576)
+    org_storage_quota_bytes: int = Field(default=1024 * 1_048_576, ge=1_048_576)
     # Step 3.3: the API's internal metrics port (unset = no metrics server).
     # Served by a separate listener, never by the public application, and
     # bound to loopback unless the deployment sets an internal interface.

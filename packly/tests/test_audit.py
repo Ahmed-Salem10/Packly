@@ -37,6 +37,8 @@ SAMPLE: dict[str, dict[str, object]] = {
     "admin.organization.members_viewed": {},
     "job.requeued": {"kind": "email.send"},
     "job.cancelled": {"kind": "email.send"},
+    "file.uploaded": {"type": "pdf"},
+    "file.deleted": {"type": "png"},
 }
 
 

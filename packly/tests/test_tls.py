@@ -211,8 +211,10 @@ EXPECTED_SETTINGS = [
     "jwt_secret_key",
     "max_attempts",
     "max_request_body_bytes",
+    "max_upload_bytes",  # file storage: the upload route's body limit
     "metrics_host",  # Step 3.3: internal listener, loopback by default
     "metrics_port",  # Step 3.3: off unless set
+    "org_storage_quota_bytes",  # file storage: per-organization total
     "otp_secret_key",
     "otp_ttl",
     "redis_ssl_ca_certs",
@@ -222,6 +224,7 @@ EXPECTED_SETTINGS = [
     "session_absolute_days",
     "session_idle_days",
     "session_refresh_recovery_seconds",
+    "storage_root",  # file storage: private directory, absolute in production
 ]
 
 

@@ -9,6 +9,7 @@ import importlib
 KIND_MODULES: tuple[str, ...] = (
     "packly.runtime.jobs.maintenance",
     "packly.runtime.email.service",
+    "packly.modules.files.lifecycle",
 )
 
 
