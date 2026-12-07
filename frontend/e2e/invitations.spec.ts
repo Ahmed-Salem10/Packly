@@ -102,6 +102,11 @@ test("an invitee declines after confirming, and an owner cancels a pending invit
 
   const decliner = await actor(browser, "رافض", declinerEmail);
   await decliner.page.goto("/invitations");
+  // Step 2.8 (B4): my invitations at phone width, without sideways scrolling.
+  await decliner.page.setViewportSize({ width: 390, height: 844 });
+  await expect(decliner.page.getByRole("button", { name: `رفض دعوة ${orgName}` })).toBeVisible();
+  await expectAccessible(decliner.page, "my invitations (mobile)");
+  expect(await decliner.page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await decliner.page.getByRole("button", { name: `رفض دعوة ${orgName}` }).click();
   const confirm = decliner.page.getByRole("alertdialog", { name: "رفض الدعوة" }).or(
     decliner.page.getByRole("dialog", { name: "رفض الدعوة" }),

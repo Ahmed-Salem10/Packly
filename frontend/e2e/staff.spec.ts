@@ -55,4 +55,11 @@ test("E8: a staff viewer cannot verify; a staff member verifies and the event ap
   await member.page.goto("/admin/organizations");
   await expect(member.page.getByRole("list", { name: "المنشآت" }).getByRole("link", { name: new RegExp(orgName) })).toContainText("موثقة");
   await expectAccessible(member.page, "staff directory");
+  // Step 2.8 (B4): the staff screens at phone width, without sideways scrolling.
+  await member.page.setViewportSize({ width: 390, height: 844 });
+  await expectAccessible(member.page, "staff directory (mobile)");
+  expect(await member.page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await openOrganization(member.page, orgName);
+  await expectAccessible(member.page, "staff organization page (mobile)");
+  expect(await member.page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
