@@ -241,7 +241,8 @@ a whole is not complete.
 - Organization and membership management exists in the service layer but has
   no HTTP endpoints yet.
 - Capabilities have an `embedding` (vector) column, but nothing populates or
-  queries it yet; `LLM_KEY` is accepted and unused.
+  queries it yet. (`LLM_KEY` was removed in Phase 2.8 and is refused at
+  startup: delete it from your `.env`.)
 - No deployment, hosting, backups, monitoring or external provider
   integrations are configured.
 - Validation errors echo submitted input back to the client.

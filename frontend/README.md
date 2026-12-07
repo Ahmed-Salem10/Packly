@@ -47,3 +47,9 @@ test-only `e2e_server.py seed-membership` command (`seedMembership` in
 `e2e/helpers.ts`), which refuses any database but `packly_e2e`; invitations
 arrive in Step 2.6. The IP rate limiters are off in this backend only; per-address OTP limits
 stay on, so some tests wait out the 60 s code cooldown.
+
+## Code splitting (Step 2.8)
+
+Pages behind sign-in load per route (`lazy` in `src/app/router.tsx`); the first
+load carries only sign-in, the home redirect and the not-found page. Page
+components are still imported directly by their unit tests.
