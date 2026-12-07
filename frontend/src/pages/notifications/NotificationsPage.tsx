@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import type { AppNotification } from "../../api/http";
+import type { AppNotification, EmailPreference } from "../../api/http";
 import { api } from "../../api/http";
 import { BellIcon, RefreshIcon } from "../../components/icons";
 import { Button, Card, Notice, Skeleton, cx } from "../../components/ui";
@@ -151,6 +151,10 @@ function Preferences() {
   const toggle = async (enabled: boolean) => {
     setSaving(true);
     setError(null);
+    // Show the new state at once; the server's answer (or a rollback) follows.
+    queryClient.setQueryData<EmailPreference[]>(PREFERENCES_KEY, (current) =>
+      current?.map((p) => (p.category === "invitations" ? { ...p, email_enabled: enabled } : p)),
+    );
     try {
       const next = await api.notifications.setPreference("invitations", enabled);
       queryClient.setQueryData(PREFERENCES_KEY, next);

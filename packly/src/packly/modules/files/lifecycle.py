@@ -41,6 +41,9 @@ async def purge_files(ctx: JobContext, _payload: NoPayload) -> dict[str, Any]:
             await session.execute(
                 select(Files.id, Files.organization_id)
                 .where(Files.status == "deleted")
+                # Newest first: each hourly run covers that hour's deletions,
+                # so a backlog of old rows (kept 30 days) never starves them.
+                .order_by(Files.deleted_at.desc())
                 .limit(BATCH * 10)
             )
         ).all()

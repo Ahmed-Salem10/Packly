@@ -171,6 +171,9 @@ async def upload_file(
     ):
         raise _quota_exceeded()
     await require_quota("file_upload", ctx.org_id, FILE_UPLOAD)
+    # Nothing written yet: end the read transaction so no connection sits
+    # idle in a transaction while the body streams in.
+    await db.rollback()
 
     file_id = uuid.uuid4()
     key = object_key(ctx.org_id, file_id)
