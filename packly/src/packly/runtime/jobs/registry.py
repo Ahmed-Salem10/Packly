@@ -36,6 +36,11 @@ class TransientJobError(Exception):
         self.retry_after = retry_after
 
 
+class JobCancelled(Exception):
+    """Raised by a handler that saw ``ctx.cancel_requested()``: the job ends
+    ``cancelled`` (cooperative cancellation, design 12.1)."""
+
+
 class PermanentJobError(Exception):
     """Do not retry (invalid input, target gone, provider 4xx): job is dead."""
 

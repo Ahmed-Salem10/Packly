@@ -12,7 +12,12 @@ still log types and ids, never values. It replaces
 * the value of any key that names a secret (password, token, secret, key,
   authorization, cookie, code, otp, dsn, ...), at any nesting depth;
 * credentials inside URLs (``scheme://user:password@host`` -> ``user:***@``);
-* bearer tokens and JWT-shaped strings inside free text.
+* bearer tokens and JWT-shaped strings inside free text;
+* ``name=value`` / ``name: value`` pairs inside free text whose name is a
+  secret name (exception messages, query strings, DSN fragments).
+
+Rendered exceptions (``exception`` key, from structlog and from standard
+library ``exc_info``) are free text and go through the same rules.
 """
 
 import logging
@@ -40,13 +45,26 @@ _URL_CREDENTIALS = re.compile(
 _BEARER = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+")
 _JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b")
 
+_INLINE_SECRET = re.compile(
+    r"(?i)\b(?P<name>[\w-]*(?:pass(?:word|wd)?|secret|token|api[_-]?key|"
+    r"authorization|cookie|otp|private[_-]?key|signature|credential)[\w-]*)"
+    r"(?P<sep>[\"']?\s*[=:]\s*[\"']?|\s+[\"'])(?P<value>[^\s&,;\"'}]+)"
+)
+
 _MAX_DEPTH = 6
 
 
 def _redact_text(text: str) -> str:
     text = _URL_CREDENTIALS.sub(r"\g<scheme>\g<user>:***@", text)
     text = _BEARER.sub("Bearer " + REDACTED, text)
-    return _JWT.sub(REDACTED, text)
+    text = _JWT.sub(REDACTED, text)
+    return _INLINE_SECRET.sub(_inline, text)
+
+
+def _inline(match: re.Match[str]) -> str:
+    if match.group("name").lower() in _SAFE_KEYS or match.group("value") == REDACTED:
+        return match.group(0)
+    return f"{match.group('name')}{match.group('sep')}{REDACTED}"
 
 
 def _is_secret_key(key: object) -> bool:

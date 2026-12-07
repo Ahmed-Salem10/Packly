@@ -23,6 +23,7 @@ from packly.runtime.jobs.enqueue import PayloadTooLarge, enqueue
 from packly.runtime.jobs.models import JobAttempts, Jobs
 from packly.runtime.jobs.registry import (
     REGISTRY,
+    JobCancelled,
     JobPayload,
     PermanentJobError,
     TransientJobError,
@@ -56,6 +57,19 @@ async def _handler(ctx, payload: Item):
         await asyncio.sleep(5)
     if behaviour == "gate":
         await GATES[payload.n].wait()
+    if behaviour == "gate_then_fail":
+        await GATES[payload.n].wait()
+        raise TransientJobError("provider_5xx", retry_after=0)
+    if behaviour == "cancel_aware":
+        await GATES[payload.n].wait()
+        if await ctx.cancel_requested():
+            raise JobCancelled
+    if behaviour == "unserializable":
+        return {"when": object()}
+    if behaviour == "correlation":
+        from packly.core.logging import current_correlation_id
+
+        return {"correlation": current_correlation_id()}
     if behaviour == "progress":
         await ctx.progress(done=1, total=2, stage="half")
     return {"n": payload.n}
@@ -458,18 +472,182 @@ async def test_requeue_dead_and_cancel_queued_are_audited(engine):
             await s.rollback()
 
 
-async def test_cancel_requested_while_running_ends_cancelled(engine):
+async def _request_cancel(engine, job_id) -> None:
+    async with sessions_for(engine)() as s, s.begin():
+        await s.execute(
+            text("UPDATE jobs SET cancel_requested = true WHERE id = :i"), {"i": job_id}
+        )
+
+
+async def test_cooperative_cancel_ends_cancelled(engine):
+    GATES[1] = asyncio.Event()
+    BEHAVIOUR[1] = "cancel_aware"
+    job_id = await add(engine, 1)
+    w = worker(engine)
+    await w.run_once()
+    await _request_cancel(engine, job_id)
+    GATES[1].set()
+    await w.wait_idle()
+    assert (await job(engine, job_id)).status == "cancelled"
+
+
+async def test_finished_work_is_succeeded_even_if_cancel_arrived(engine):
+    """The handler's effects happened: recording 'cancelled' would lie."""
     GATES[1] = asyncio.Event()
     BEHAVIOUR[1] = "gate"
     job_id = await add(engine, 1)
     w = worker(engine)
     await w.run_once()
-    # Request the cancel without the audit row (append-only table): set the
-    # flag the CLI sets; the CLI's audit path is covered above.
-    async with sessions_for(engine)() as s, s.begin():
-        await s.execute(
-            text("UPDATE jobs SET cancel_requested = true WHERE id = :i"), {"i": job_id}
-        )
+    await _request_cancel(engine, job_id)
     GATES[1].set()
     await w.wait_idle()
+    assert (await job(engine, job_id)).status == "succeeded"
+
+
+async def test_failed_job_with_cancel_requested_is_not_retried(engine):
+    GATES[1] = asyncio.Event()
+    BEHAVIOUR[1] = "gate_then_fail"
+    job_id = await add(engine, 1)
+    w = worker(engine)
+    await w.run_once()
+    await _request_cancel(engine, job_id)
+    GATES[1].set()
+    await w.wait_idle()
+    row = await job(engine, job_id)
+    assert row.status == "cancelled" and row.finished_at is not None
+
+
+async def test_cancelled_queued_job_is_closed_not_left_queued(engine):
+    """Regression: a queued job with cancel_requested is never claimed; the
+    reaper sweep must close it or it stays 'queued' forever."""
+    job_id = await add(engine, 1)
+    await _request_cancel(engine, job_id)
+    await run_until_idle(worker(engine), rounds=1)
+    assert RUNS[1] == 0
+    await reap_expired(sessions_for(engine))
+    row = await job(engine, job_id)
+    assert row.status == "cancelled" and row.finished_at is not None
+
+
+async def test_expired_lease_with_cancel_requested_ends_cancelled(engine):
+    GATES[1] = asyncio.Event()
+    BEHAVIOUR[1] = "gate"
+    job_id = await add(engine, 1)
+    w = worker(engine)
+    await w.run_once()
+    await _request_cancel(engine, job_id)
+    await _expire(engine, job_id)
+    await reap_expired(sessions_for(engine))
     assert (await job(engine, job_id)).status == "cancelled"
+    for entry in list(w._running.values()):
+        entry.task.cancel()
+    GATES[1].set()
+
+
+async def test_requeue_clears_a_stale_cancel_request(engine):
+    BEHAVIOUR[1] = "permanent"
+    job_id = await add(engine, 1)
+    await run_until_idle(worker(engine))
+    await _request_cancel(engine, job_id)
+    async with sessions_for(engine)() as s:
+        await s.begin()
+        try:
+            assert await jobs_cli.requeue(s, job_id)
+            await s.flush()
+            row = await s.get(Jobs, job_id, populate_existing=True)
+            assert row is not None and row.cancel_requested is False
+        finally:
+            await s.rollback()
+
+
+# ───────────────────────── crash points (review B) ─────────────────────────
+async def test_crash_after_the_handler_before_completion_reruns_the_job(engine):
+    """At-least-once: the effect happened, the completion did not commit."""
+    job_id = await add(engine, 1)
+    crashed = worker(engine)
+    original = crashed._finish
+
+    async def die(*_a, **_k):
+        raise ConnectionError("process died")  # completion never commits
+
+    crashed._finish = die  # type: ignore[method-assign]
+    await crashed.run_once()
+    await crashed.wait_idle()
+    assert (await job(engine, job_id)).status == "running"  # still leased
+    crashed._finish = original  # type: ignore[method-assign]
+    await _expire(engine, job_id)
+    await reap_expired(sessions_for(engine))
+    await run_until_idle(worker(engine))
+    row = await job(engine, job_id)
+    assert (row.status, row.attempts) == ("succeeded", 2)
+    assert RUNS[1] == 2  # documented: handlers must be idempotent
+
+
+async def test_crash_before_the_handler_starts_is_recovered(engine):
+    """Claimed (attempt counted) but the process died before running it."""
+    job_id = await add(engine, 1)
+    async with sessions_for(engine)() as s, s.begin():
+        await s.execute(
+            text(
+                "UPDATE jobs SET status='running', attempts=1, locked_by='dead-worker',"
+                " lease_until = now() - interval '1 second' WHERE id = :i"
+            ),
+            {"i": job_id},
+        )
+    await reap_expired(sessions_for(engine))
+    await run_until_idle(worker(engine))
+    row = await job(engine, job_id)
+    assert (row.status, row.attempts, RUNS[1]) == ("succeeded", 2, 1)
+
+
+async def test_old_worker_heartbeat_cannot_extend_the_new_owners_lease(engine):
+    GATES[1] = asyncio.Event()
+    BEHAVIOUR[1] = "gate"
+    job_id = await add(engine, 1)
+    old, new = worker(engine), worker(engine)
+    await old._register()
+    await old.run_once()
+    await _expire(engine, job_id)
+    await reap_expired(sessions_for(engine))
+    await new.run_once()
+    before = await job(engine, job_id)
+    await old.extend_leases()  # stale worker beats after losing the job
+    after = await job(engine, job_id)
+    assert after.locked_by == new.worker_id == before.locked_by
+    assert after.lease_until == before.lease_until
+    await old.wait_idle()  # its task was cancelled, no completion
+    assert old.running_count == 0
+    GATES[1].set()
+    await new.wait_idle()
+    assert (await job(engine, job_id)).status == "succeeded"
+
+
+async def test_unserializable_result_is_a_permanent_failure(engine):
+    BEHAVIOUR[1] = "unserializable"
+    job_id = await add(engine, 1)
+    await run_until_idle(worker(engine))
+    row = await job(engine, job_id)
+    assert (row.status, row.last_error_code, RUNS[1]) == (
+        "dead",
+        "result_not_serializable",
+        1,
+    )
+
+
+async def test_jobs_inherit_the_request_correlation_id(engine):
+    BEHAVIOUR[1] = "correlation"
+    BEHAVIOUR[2] = "correlation"
+    structlog.contextvars.bind_contextvars(request_id="req-corr-1")
+    try:
+        with_request = await add(engine, 1)
+    finally:
+        structlog.contextvars.clear_contextvars()
+    without = await add(engine, 2)
+    await run_until_idle(worker(engine))
+    assert (await job(engine, with_request)).result == {"correlation": "req-corr-1"}
+    assert (await job(engine, without)).result == {"correlation": str(without)}
+
+
+def test_heartbeat_is_faster_than_the_shortest_lease(engine):
+    w = worker(engine)  # test.short_lease has a 1 s lease
+    assert w.heartbeat_interval_s <= 1.0 / 3

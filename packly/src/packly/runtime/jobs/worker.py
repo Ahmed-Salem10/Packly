@@ -15,8 +15,21 @@ several workers running it is harmless (deviation from design 7.4, which
 scheduled the reaper as a maintenance job: one fewer moving part, and the
 reaper keeps working when the scheduler does not).
 
-Guarantee: every job runs at least once or ends ``dead``/``cancelled``.
-Exactly-once is not claimed (design 8.3).
+Delivery semantics (design 8.3): AT LEAST ONCE. A handler may run more than
+once for the same job -- after a crash between the handler's side effect and
+the completion transaction, after a lost lease, or after a database error at
+completion. Exactly-once execution is NOT provided; handlers must be
+idempotent (provider idempotency keys, upserts keyed by the job or business
+id, re-checking state in their own transaction). What IS guaranteed: a job's
+final state is written once, by its current owner only (every transition is
+guarded by ``locked_by`` and ``status``), and every job ends ``succeeded``,
+``dead`` or ``cancelled`` or is retried.
+
+Cancellation is cooperative: a queued job with ``cancel_requested`` is never
+claimed and is closed as ``cancelled`` by the reaper sweep; a running handler
+checks ``ctx.cancel_requested()`` and raises :class:`JobCancelled`. A
+handler that finishes its work is recorded as ``succeeded`` even if a cancel
+arrived meanwhile (its effects happened); a failing one is not retried.
 """
 
 import asyncio
@@ -37,8 +50,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from packly.core.logging import bind_correlation
 from packly.runtime.jobs.enqueue import NOTIFY_CHANNEL
+from packly.runtime.jobs.models import MAX_PAYLOAD_BYTES
 from packly.runtime.jobs.registry import (
     REGISTRY,
+    JobCancelled,
     JobContext,
     JobKind,
     PermanentJobError,
@@ -124,6 +139,11 @@ _REAP = text(
     RETURNING j.id, j.attempts, j.status
     """
 )
+# Queued jobs whose cancel was requested are never claimed: close them.
+_SWEEP_CANCELLED = text(
+    "UPDATE jobs SET status = 'cancelled', finished_at = now() "
+    "WHERE status = 'queued' AND cancel_requested RETURNING id"
+)
 _REAP_ATTEMPTS = text(
     "UPDATE job_attempts SET finished_at = now(), outcome = 'lease_expired' "
     "WHERE job_id = ANY(:ids) AND finished_at IS NULL"
@@ -136,6 +156,9 @@ async def reap_expired(sessions: async_sessionmaker[AsyncSession]) -> int:
         rows = (await session.execute(_REAP)).all()
         if rows:
             await session.execute(_REAP_ATTEMPTS, {"ids": [r.id for r in rows]})
+        swept = (await session.execute(_SWEEP_CANCELLED)).all()
+    for row in swept:
+        log.info("job_cancelled", job_id=str(row.id))
     for row in rows:
         log.warning("job_lease_expired", job_id=str(row.id), status=row.status)
     return len(rows)
@@ -169,6 +192,10 @@ class Worker:
     rng: random.Random = field(default_factory=random.Random)
 
     def __post_init__(self) -> None:
+        # A lease must be renewed well before it expires: beat at most every
+        # third of the shortest lease this worker runs.
+        shortest = min((k.lease_s for k in self.kinds.values()), default=90.0)
+        self.heartbeat_interval_s = min(self.heartbeat_interval_s, shortest / 3)
         self.sessions = async_sessionmaker(
             self.engine, expire_on_commit=False, autoflush=False
         )
@@ -264,7 +291,8 @@ class Worker:
         structlog.contextvars.clear_contextvars()
         bind_correlation(
             job_id=str(row.id),
-            correlation_id=row.correlation_id,
+            # Jobs enqueued from here inherit this id (design 10.2).
+            correlation_id=row.correlation_id or str(row.id),
             organization_id=str(row.organization_id) if row.organization_id else None,
         )
         structlog.contextvars.bind_contextvars(kind=spec.name, attempt=row.attempts)
@@ -281,9 +309,25 @@ class Worker:
             is_cancel_requested=lambda: self._cancel_flag(row.id),
         )
         try:
+            await self._run(row, spec, context)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:  # noqa: BLE001
+            # The completion transaction itself failed (database down): the
+            # job stays running and the reaper retries it after the lease.
+            log.error("job_completion_failed", error=type(error).__name__)
+
+    async def _run(self, row: Any, spec: JobKind, context: JobContext) -> None:
+        try:
             payload = spec.payload.model_validate(row.payload)
             async with asyncio.timeout(spec.timeout_s):
                 result = await spec.handler(context, payload)
+            try:
+                encoded = json.dumps(result)
+            except (TypeError, ValueError):
+                raise PermanentJobError("result_not_serializable") from None
+            if len(encoded.encode()) > MAX_PAYLOAD_BYTES:
+                raise PermanentJobError("result_too_large")
         except asyncio.CancelledError:
             entry = self._running.get(row.id)
             if entry is not None and entry.lost_lease:
@@ -293,6 +337,9 @@ class Worker:
             await self._finish(row, _RELEASE, {}, "released", None)
             log.info("job_released")
             raise
+        except JobCancelled:
+            await self._finish(row, _CANCELLED, {}, "cancelled", None)
+            log.info("job_cancelled")
         except PermanentJobError as error:
             await self._finish(row, _DEAD, {"code": error.code}, "dead", error.code)
             log.error("job_dead", error_code=error.code)
@@ -305,12 +352,8 @@ class Worker:
             log.exception("job_failed_unhandled", error=type(error).__name__)
             await self._retry_or_dead(row, spec, code, None)
         else:
-            if await self._cancel_flag(row.id):
-                await self._finish(row, _CANCELLED, {}, "cancelled", None)
-                log.info("job_cancelled")
-                return
             done = await self._finish(
-                row, _SUCCEED, {"result": json.dumps(result)}, "succeeded", None
+                row, _SUCCEED, {"result": encoded}, "succeeded", None
             )
             if done:
                 log.info("job_succeeded")
@@ -320,6 +363,10 @@ class Worker:
     async def _retry_or_dead(
         self, row: Any, spec: JobKind, code: str, retry_after: float | None
     ) -> None:
+        if await self._cancel_flag(row.id):  # do not retry cancelled work
+            await self._finish(row, _CANCELLED, {}, "cancelled", code)
+            log.info("job_cancelled", error_code=code)
+            return
         if row.attempts >= row.max_attempts:
             await self._finish(row, _DEAD, {"code": code}, "dead", code)
             log.error("job_dead", error_code=code)

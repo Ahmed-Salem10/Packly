@@ -27,7 +27,7 @@ class Schedule:
     def slot(self, now: datetime) -> datetime:
         """Start of the slot containing ``now`` (aligned to a fixed epoch)."""
         elapsed = (now - _EPOCH) // self.every
-        return _EPOCH + elapsed * self.every
+        return _EPOCH + elapsed * self.every  # aware input -> UTC slot
 
     def dedupe_key(self, now: datetime) -> str:
         return f"schedule:{self.name}:{self.slot(now).isoformat()}"
@@ -44,9 +44,13 @@ async def enqueue_due(
     now: datetime | None = None,
     schedules: tuple[Schedule, ...] = SCHEDULES,
 ) -> int:
-    """Enqueue the current slot of every schedule; returns how many were new
-    to this call (duplicates are absorbed by the dedupe key)."""
+    """Enqueue the current slot of every schedule (idempotent: a slot that is
+    already queued, running or finished is absorbed by its dedupe key).
+    Returns the number of schedules processed. ``now`` must be timezone-aware;
+    slots are computed in UTC."""
     now = now or datetime.now(UTC)
+    if now.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
     for schedule in schedules:
         async with sessions() as session, session.begin():
             await enqueue(

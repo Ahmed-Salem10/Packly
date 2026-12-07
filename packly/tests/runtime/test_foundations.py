@@ -214,3 +214,57 @@ async def test_override_prefix_gets_its_own_limit():
     app = _app(overrides={"/upload": 1000})
     assert (await _post(app, "/upload", b"z" * 900)).status_code == 200
     assert (await _post(app, "/echo", b"z" * 900)).status_code == 413
+
+
+# ───────────────────────── review additions (Phase 3 review A) ─────────────────────────
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"login failed password={SECRET}",
+        f'{{"api_key": "{SECRET}"}}',
+        f"GET /reset?token={SECRET}&x=1",
+        f"Authorization: Bearer {SECRET}",
+        f"client_secret: {SECRET}",
+        f"ValueError: bad refresh_token '{SECRET}'",
+    ],
+)
+def test_inline_secret_pairs_are_redacted(text):
+    assert SECRET not in plog.redact(text)
+
+
+@pytest.mark.parametrize(
+    ("value", "kept"),
+    [
+        ("status_code=503", "503"),
+        ("error_code: provider_5xx", "provider_5xx"),
+        ("job_id=01a2526e kind=email.send", "email.send"),
+        ("request finished in 12 ms", "12 ms"),
+    ],
+)
+def test_safe_text_is_not_redacted(value, kept):
+    assert kept in plog.redact(value)
+
+
+def test_structlog_exceptions_are_rendered_redacted(json_logs, capsys):
+    try:
+        raise RuntimeError(
+            f"cannot connect postgresql://u:{SECRET}@db/x password={SECRET}"
+        )
+    except RuntimeError:
+        structlog.get_logger("t").exception("failed")
+    out = capsys.readouterr().out  # structlog prints to stdout
+    assert "RuntimeError" in out and SECRET not in out
+
+
+def test_stdlib_exc_info_is_rendered_redacted(json_logs):
+    try:
+        raise ValueError(f"token={SECRET}")
+    except ValueError:
+        logging.getLogger("lib").exception("boom")
+    line = json.loads(json_logs.getvalue().strip().splitlines()[-1])
+    assert "ValueError" in json.dumps(line) and SECRET not in json.dumps(line)
+
+
+def test_secret_in_positional_log_args_is_redacted(json_logs):
+    logging.getLogger("lib").error("auth header %s", f"Bearer {SECRET}")
+    assert SECRET not in json_logs.getvalue()

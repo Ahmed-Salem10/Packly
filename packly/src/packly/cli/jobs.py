@@ -43,7 +43,13 @@ async def requeue(session, job_id: uuid.UUID) -> bool:
         await session.execute(
             update(Jobs)
             .where(Jobs.id == job_id, Jobs.status == "dead")
-            .values(status="queued", attempts=0, finished_at=None, run_at=func.now())
+            .values(
+                status="queued",
+                attempts=0,
+                finished_at=None,
+                run_at=func.now(),
+                cancel_requested=False,
+            )
             .returning(Jobs.kind, Jobs.organization_id)
         )
     ).first()

@@ -64,13 +64,21 @@ def metadata_check_sql(actions: dict[str, tuple[str, ...]]) -> str:
 
 
 def _replace(actions: dict[str, tuple[str, ...]]) -> None:
-    op.drop_constraint("action_known", "audit_events", type_="check")
-    op.drop_constraint("metadata_allowed", "audit_events", type_="check")
-    op.create_check_constraint(
-        "action_known", "audit_events", f"action IN ({_quoted(tuple(actions))})"
+    op.drop_constraint(
+        op.f("ck_audit_events_action_known"), "audit_events", type_="check"
+    )
+    op.drop_constraint(
+        op.f("ck_audit_events_metadata_allowed"), "audit_events", type_="check"
     )
     op.create_check_constraint(
-        "metadata_allowed", "audit_events", metadata_check_sql(actions)
+        op.f("ck_audit_events_action_known"),
+        "audit_events",
+        f"action IN ({_quoted(tuple(actions))})",
+    )
+    op.create_check_constraint(
+        op.f("ck_audit_events_metadata_allowed"),
+        "audit_events",
+        metadata_check_sql(actions),
     )
 
 

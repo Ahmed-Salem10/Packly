@@ -123,3 +123,73 @@ async def test_a_maintenance_worker_runs_the_scheduler(engine):
     finally:
         w.stop()
         await asyncio.wait_for(runner, 10)
+
+
+def test_slots_are_utc_whatever_the_input_timezone():
+    from datetime import timezone
+
+    cairo = timezone(timedelta(hours=2))
+    utc_time = datetime(2026, 12, 7, 10, 30, tzinfo=UTC)
+    assert HOURLY.dedupe_key(utc_time) == HOURLY.dedupe_key(utc_time.astimezone(cairo))
+    assert HOURLY.dedupe_key(utc_time).endswith("10:00:00+00:00")
+
+
+async def test_naive_time_is_refused(engine):
+    import pytest
+
+    with pytest.raises(ValueError, match="timezone-aware"):
+        await enqueue_due(sessions_for(engine), datetime(2026, 12, 7, 10, 0))
+
+
+async def test_concurrent_scheduler_processes_with_separate_engines(engine):
+    """Separate engines = separate connection pools, like separate workers."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from packly.core.config import get_settings
+    from packly.core.tls import database_connect_args
+    from tests.conftest import GUARD
+
+    engines = [
+        create_async_engine(
+            GUARD.database_url, connect_args=database_connect_args(get_settings())
+        )
+        for _ in range(4)
+    ]
+    try:
+        now = datetime.now(UTC)
+        await asyncio.gather(
+            *(enqueue_due(sessions_for(e), now) for e in engines for _ in range(3))
+        )
+    finally:
+        for e in engines:
+            await e.dispose()
+    async with sessions_for(engine)() as s:
+        assert await s.scalar(select(func.count()).select_from(Jobs)) == len(SCHEDULES)
+
+
+async def test_maintenance_jobs_are_idempotent(engine):
+    await _finished(engine, "succeeded", 8)
+    from packly.runtime.jobs import maintenance
+    from packly.runtime.jobs.registry import JobContext
+
+    async def nothing(_v):
+        return None
+
+    async def no():
+        return False
+
+    ctx = JobContext(
+        job_id=__import__("uuid").uuid4(),
+        kind="maintenance.purge_jobs",
+        attempt=1,
+        max_attempts=3,
+        organization_id=None,
+        actor_user_id=None,
+        correlation_id=None,
+        sessions=sessions_for(engine),
+        report_progress=nothing,
+        is_cancel_requested=no,
+    )
+    first = await maintenance.purge_jobs(ctx, maintenance.NoPayload())
+    second = await maintenance.purge_jobs(ctx, maintenance.NoPayload())
+    assert first["jobs"] == 1 and second == {"jobs": 0, "heartbeats": 0}
