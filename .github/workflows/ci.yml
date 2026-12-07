@@ -74,11 +74,11 @@ jobs:
     steps:
       # 1. Get repository source code
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       # 2. Install uv
       - name: Setup uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "0.13.6"
           enable-cache: true
@@ -159,10 +159,10 @@ jobs:
         working-directory: ./frontend
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "24"
           cache: npm
@@ -225,10 +225,10 @@ jobs:
       OTP_SECRET_KEY: ci-otp-secret
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "0.13.6"
           enable-cache: true
@@ -241,7 +241,7 @@ jobs:
         run: uv sync --locked --all-groups
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "24"
           cache: npm
@@ -259,8 +259,59 @@ jobs:
 
       - name: Upload report
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: playwright-report
           path: frontend/playwright-report
           retention-days: 7
+
+  # Step 2.8 (H1, H2, H9): the production image and real TLS, on Linux.
+  # Builds the image, runs the Docker tests (real PostgreSQL and Redis over
+  # TLS; CA checks as UID 10001 on a root-owned read-only volume) and the full
+  # image verification script with PowerShell 7. No repository secrets; every
+  # container and volume is created and removed by the tests themselves.
+  production-image:
+    name: Production image and TLS integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: ./packly
+    # The test guard needs TEST_* targets to import Packly; these tests never
+    # connect to them (no services in this job).
+    env:
+      APP_ENV: test
+      TEST_DATABASE_URL: postgresql+asyncpg://packly_test:packly_test_only@localhost:5434/packly_test
+      TEST_REDIS_URL: redis://localhost:6380/0
+      JWT_SECRET_KEY: ci-jwt-secret
+      OTP_SECRET_KEY: ci-otp-secret
+      PACKLY_IMAGE: packly:ci
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.6"
+          enable-cache: true
+
+      - name: Setup Python
+        run: uv python install 3.13
+
+      - name: Install dependencies
+        run: uv sync --locked --all-groups
+
+      - name: Build the production image
+        run: docker build --tag packly:ci .
+
+      # Entirely `docker`-marked: without the opt-in every item is deselected
+      # and pytest exits 5, so this step cannot pass vacuously.
+      - name: TLS integration and image permission tests
+        env:
+          PACKLY_RUN_DOCKER_TESTS: "1"
+        run: uv run pytest -q tests/test_tls_integration.py tests/test_production_image.py
+
+      - name: Image verification (verify-image.ps1, PowerShell 7)
+        shell: pwsh
+        run: ./scripts/verify-image.ps1 -Image packly:ci
