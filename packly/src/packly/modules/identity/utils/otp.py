@@ -132,6 +132,18 @@ return 1
 # The attempt budget is checked BEFORE comparing, and a wrong guess is
 # counted in the same atomic step, so no more than max_attempts guesses are
 # ever compared against one code.
+#
+# The comparison (Step 2.8, H7, D8; audit I1). Verified in Redis 7.4.12
+# source: KEYS/ARGV and the HGET reply become Lua strings via
+# lua_pushlstring; in its bundled Lua 5.1, `==` on two strings compares object
+# pointers (luaV_equalval), and bytes are compared (memcmp) only while a new
+# string is interned, against an equal-length string in the same hash bucket.
+# So any byte comparison involves only two HMAC-SHA256 hex values, never the
+# code; whether memcmp's timing depends on the data was not measured. The
+# attacker submits codes, not HMACs, and does not hold OTP_SECRET_KEY (an
+# assumption about HMAC, not a proof). Comparing in Python would split this
+# script and break the atomic check-count-consume step. Guarded by
+# tests/identity/test_otp_guard.py; changing this script fails that test.
 _VERIFY = """
 local stored = redis.call('HGET', KEYS[1], 'h')
 if not stored then
