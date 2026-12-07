@@ -9,7 +9,11 @@ from packly.core.errors import register_exception_handlers
 from packly.core.health import router as health_router
 from packly.core.lifecycle import lifespan
 from packly.core.logging import setup_logging
-from packly.core.middleware import RequestIdMiddleware, access_log_middleware
+from packly.core.middleware import (
+    BodySizeLimitMiddleware,
+    RequestIdMiddleware,
+    access_log_middleware,
+)
 from packly.core.ratelimit import limiter
 from packly.modules.catalog.router import router as catalog_router
 from packly.modules.identity.admin_router import router as admin_router
@@ -17,6 +21,9 @@ from packly.modules.identity.invitations_router import router as invitations_rou
 from packly.modules.identity.members_router import router as members_router
 from packly.modules.identity.organizations_router import router as orgs_router
 from packly.modules.identity.router import auth_router, me_router, router
+
+# Path prefix -> body limit for routes that accept larger bodies (Step 3.F).
+BODY_LIMIT_OVERRIDES: dict[str, int] = {}
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -44,6 +51,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # guard therefore sees the request id and its refusals are logged.
     app.add_middleware(AuthCsrfMiddleware)
     app.add_middleware(BaseHTTPMiddleware, dispatch=access_log_middleware)
+    # Phase 3, Step 3.0: after the request id (so a 413 carries it), before
+    # anything reads the body.
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        max_bytes=settings.max_request_body_bytes,
+        overrides=BODY_LIMIT_OVERRIDES,
+    )
     app.add_middleware(RequestIdMiddleware)
     register_exception_handlers(app)
     app.include_router(router)

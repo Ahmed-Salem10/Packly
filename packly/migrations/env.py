@@ -95,7 +95,7 @@ async def run_async_migrations() -> None:
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
         # Production: verified TLS, exactly like the application (Step 2.8, H1).
-        connect_args=database_connect_args(get_settings()),
+        connect_args=database_connect_args(get_settings(), timeouts=False),
     )
 
     async with connectable.connect() as connection:

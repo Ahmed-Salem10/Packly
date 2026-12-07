@@ -50,3 +50,92 @@ async def access_log_middleware(request: Request, call_next):
         duration_ms=round((time.perf_counter() - start) * 1000, 1),
     )
     return response
+
+
+class BodySizeLimitMiddleware:
+    """Refuse request bodies above a limit with 413 (Phase 3, Step 3.0).
+
+    Checks ``Content-Length`` before the app runs and counts streamed bytes
+    (chunked bodies), so a client cannot bypass the limit by omitting the
+    header. ``overrides`` maps a path prefix to its own limit (the file
+    upload route, Step 3.F); the longest matching prefix wins.
+    """
+
+    def __init__(self, app, max_bytes: int, overrides: dict[str, int] | None = None):
+        self.app = app
+        self.max_bytes = max_bytes
+        self.overrides = sorted(
+            (overrides or {}).items(), key=lambda item: len(item[0]), reverse=True
+        )
+
+    def limit_for(self, path: str) -> int:
+        for prefix, limit in self.overrides:
+            if path.startswith(prefix):
+                return limit
+        return self.max_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        limit = self.limit_for(scope.get("path", ""))
+        declared = dict(scope["headers"]).get(b"content-length")
+        if declared is not None:
+            try:
+                too_large = int(declared) > limit
+            except ValueError:
+                too_large = False  # the server rejects a malformed header
+            if too_large:
+                return await _payload_too_large(scope, send)
+
+        received = 0
+        started = False
+
+        async def counting_receive():
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > limit:
+                    raise _BodyTooLarge
+            return message
+
+        async def tracking_send(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, counting_receive, tracking_send)
+        except _BodyTooLarge:
+            if not started:
+                await _payload_too_large(scope, send)
+
+
+class _BodyTooLarge(Exception):
+    pass
+
+
+async def _payload_too_large(scope, send) -> None:
+    import json
+
+    body = json.dumps(
+        {
+            "code": "payload_too_large",
+            "message": "Request body too large",
+            "details": None,
+            "request_id": scope.get("state", {}).get("request_id"),
+        }
+    ).encode()
+    await send(
+        {
+            "type": "http.response.start",
+            "status": 413,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(body)).encode()),
+                (b"connection", b"close"),
+            ],
+        }
+    )
+    await send({"type": "http.response.body", "body": body})

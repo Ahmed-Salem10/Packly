@@ -298,6 +298,13 @@ class Settings(BaseSettings):
     session_idle_days: PositiveInt = 7
     session_refresh_recovery_seconds: int = MAX_REFRESH_RECOVERY_SECONDS
 
+    # Phase 3 runtime (Step 3.0). Per-connection PostgreSQL limits for the API
+    # and the worker (never for migrations), and the largest request body the
+    # API accepts outside the file-upload route.
+    db_statement_timeout_ms: int = 15_000
+    db_lock_timeout_ms: int = 5_000
+    max_request_body_bytes: int = 1_048_576
+
     # The same variable uvicorn reads for --forwarded-allow-ips. Required in
     # production; when unset elsewhere, uvicorn trusts only 127.0.0.1 and ::1.
     forwarded_allow_ips: str | None = None
@@ -400,6 +407,17 @@ class Settings(BaseSettings):
         if self.session_idle_days > self.session_absolute_days:
             raise ConfigError(
                 "SESSION_IDLE_DAYS must not exceed SESSION_ABSOLUTE_DAYS."
+            )
+        for name, value, low, high in (
+            ("DB_STATEMENT_TIMEOUT_MS", self.db_statement_timeout_ms, 100, 300_000),
+            ("DB_LOCK_TIMEOUT_MS", self.db_lock_timeout_ms, 100, 60_000),
+            ("MAX_REQUEST_BODY_BYTES", self.max_request_body_bytes, 1_024, 10_485_760),
+        ):
+            if isinstance(value, bool) or not low <= value <= high:
+                raise ConfigError(f"{name} must be between {low} and {high}.")
+        if self.db_lock_timeout_ms > self.db_statement_timeout_ms:
+            raise ConfigError(
+                "DB_LOCK_TIMEOUT_MS must not exceed DB_STATEMENT_TIMEOUT_MS."
             )
         window = self.session_refresh_recovery_seconds
         if isinstance(window, bool) or not (

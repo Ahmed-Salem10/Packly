@@ -27,6 +27,8 @@ const BY_CODE: Record<string, string | undefined> = {
   invitation_pending: "توجد دعوة معلقة لهذا البريد بالفعل.",
   pending_invitation_limit: "لدى المنشأة 100 دعوة معلقة، وهو الحد الأقصى. ألغِ بعضها أولاً.",
   invitation_not_found: "هذه الدعوة لم تعد متاحة: ربما أُلغيت أو انتهت صلاحيتها أو تم الرد عليها.",
+  // Platform runtime (Phase 3, Step 3.0)
+  payload_too_large: "حجم البيانات المرسلة أكبر من المسموح. قلّل حجمها ثم حاول مرة أخرى.",
 };
 
 export const SIGNED_OUT_MESSAGE = "انتهت الجلسة. سجّل الدخول مرة أخرى للمتابعة.";
