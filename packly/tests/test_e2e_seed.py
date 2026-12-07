@@ -73,6 +73,7 @@ def test_nothing_in_the_application_imports_the_seed_command():
     for path in SRC.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         assert "seed_membership" not in text, path
+        assert "seed_staff" not in text, path
         assert "e2e_server" not in text, path
 
 
@@ -293,6 +294,85 @@ async def test_seed_refuses_a_database_not_at_head(prepared_e2e):
     assert "migration head" in result.stderr
     assert await _snapshot() == before
     assert await _exec("SELECT version_num FROM alembic_version") == head
+
+
+# ───────────────────── seed-staff (Step 2.7, S8) ─────────────────────
+def _seed_staff(email: str, role: str = "member"):
+    if os.environ.get("PACKLY_RUN_E2E_DB_TESTS") != "1":
+        pytest.fail("packly_e2e would be written: set PACKLY_RUN_E2E_DB_TESTS=1")
+    return _run(
+        ["seed-staff", "--email", email, "--role", role], _guard_env(), PROJECT_ROOT
+    )
+
+
+async def _staff_rows(user) -> list[tuple]:
+    engine = create_async_engine(E2E_URL, poolclass=NullPool)
+    try:
+        async with engine.connect() as conn:
+            rows = await conn.execute(
+                sa.text(
+                    "SELECT o.type, m.role FROM memberships m"
+                    " JOIN organizations o ON o.id = m.organization_id"
+                    " WHERE m.user_id = :u"
+                ),
+                {"u": user},
+            )
+            return [tuple(r) for r in rows.all()]
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.e2e_db
+@pytest.mark.parametrize("role", ["member", "viewer"])
+async def test_seed_staff_adds_one_staff_membership(prepared_e2e, role):
+    user, email = await _user()
+    before_rows, before_events = await _snapshot()
+
+    result = _seed_staff(email, role)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == (
+        f"e2e_server: seed-staff on {_where()}\ne2e_server: 1 staff membership seeded\n"
+    )
+    assert email not in result.stderr
+    assert await _staff_rows(user) == [("staff", role)]
+    after_rows, after_events = await _snapshot()
+    assert len(after_rows) == len(before_rows) + 1
+    assert after_events == before_events
+    engine = create_async_engine(E2E_URL, poolclass=NullPool)
+    try:
+        async with engine.connect() as conn:
+            staff_orgs = await conn.scalar(
+                sa.text("SELECT count(*) FROM organizations WHERE type = 'staff'")
+            )
+    finally:
+        await engine.dispose()
+    assert staff_orgs == 1
+
+
+@pytest.mark.e2e_db
+async def test_seed_staff_refusals_change_nothing(prepared_e2e):
+    _, unverified_email = await _user(verified=False)
+    _, staff_email = await _user()
+    assert _seed_staff(staff_email).returncode == 0
+    _, fresh_email = await _user()
+    cases = [
+        (
+            "nobody-" + uuid.uuid4().hex[:8] + "@example.com",
+            "member",
+            "no verified user",
+        ),
+        (unverified_email, "member", "no verified user"),
+        (staff_email, "viewer", "already staff"),
+        (fresh_email, "owner", "role"),
+    ]
+    before = await _snapshot()
+    for email, role, message in cases:
+        result = _seed_staff(email, role)
+        assert result.returncode == 3, (message, result.stderr)
+        assert message in result.stderr, result.stderr
+        assert "seeded" not in result.stderr
+        assert await _snapshot() == before
 
 
 def test_cli_lives_only_in_scripts():

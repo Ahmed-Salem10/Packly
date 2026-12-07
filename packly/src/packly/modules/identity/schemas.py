@@ -7,6 +7,7 @@ from pydantic import (
     ConfigDict,
     EmailStr,
     Field,
+    StrictBool,
     StringConstraints,
     field_validator,
     model_validator,
@@ -238,6 +239,8 @@ class MeMembership(BaseModel):
 
 class MeStaff(BaseModel):
     role: MembershipType
+    # Step 2.7 (S5, additive): the staff organization, for the team screens.
+    organization_id: uuid.UUID
 
 
 class MeResponse(BaseModel):
@@ -304,3 +307,41 @@ class MyInvitationRead(BaseModel):
 class MyInvitationAccepted(BaseModel):
     organization_id: uuid.UUID
     role: MembershipType
+
+
+# ───────── Step 2.7: platform staff (/v1/admin) ─────────
+class AdminOrganizationRead(OrganizationRead):
+    """A tenant organization in the staff directory (not audited, O6)."""
+
+    member_count: int
+
+
+class AdminOrganizationDetail(BaseModel):
+    """One tenant organization as staff see it (audited read, O6)."""
+
+    organization: OrganizationRead
+    member_count: int
+    owner_count: int
+
+
+class VerificationUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    verified: StrictBool
+
+
+class AuditEventRead(BaseModel):
+    """An audit event for staff. ``request_id`` is not exposed (S7); the
+    metadata never holds emails, codes, tokens or addresses (enforced when
+    the event is written, O7)."""
+
+    id: uuid.UUID
+    occurred_at: datetime
+    actor_type: Literal["user", "system"]
+    actor_user_id: uuid.UUID | None
+    organization_id: uuid.UUID | None
+    action: str
+    target_type: str
+    target_id: uuid.UUID
+    target_user_id: uuid.UUID | None
+    metadata: dict[str, str | bool | list[str]]

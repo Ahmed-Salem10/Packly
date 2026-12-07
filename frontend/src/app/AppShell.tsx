@@ -19,7 +19,8 @@ import {
 import { Notice, cx } from "../components/ui";
 import { useMyInvitations } from "../features/invitations/queries";
 import { ROLE_LABEL, TYPE_LABEL } from "../features/organizations/labels";
-import { navFor } from "./nav";
+import type { NavItem } from "./nav";
+import { navFor, staffNav } from "./nav";
 import { SessionExpiredDialog } from "./SessionExpiredDialog";
 
 type Membership = Me["memberships"][number];
@@ -28,6 +29,13 @@ type Membership = Me["memberships"][number];
 function useActiveMembership(me: Me): Membership | null {
   const match = useMatch("/o/:orgId/*");
   const orgId = match?.params.orgId;
+  // The staff team (Step 2.7, U8) is not in `memberships`; `/v1/me.staff` names it.
+  if (me.staff && orgId === me.staff.organization_id) {
+    return {
+      organization: { id: orgId, name: "فريق Packly", type: "staff", verified: false },
+      role: me.staff.role,
+    };
+  }
   return me.memberships.find((m) => m.organization.id === orgId) ?? null;
 }
 
@@ -37,7 +45,7 @@ export function AppShell({ me }: { me: Me }) {
   return (
     <div className="flex min-h-dvh">
       <aside className="sticky top-0 hidden h-dvh w-sidebar shrink-0 flex-col border-s border-outline-variant bg-surface-lowest lg:flex">
-        <SidebarContent active={active} />
+        <SidebarContent active={active} staff={me.staff} />
       </aside>
       <Dialog.Root open={drawer} onOpenChange={setDrawer}>
         <Dialog.Portal>
@@ -48,7 +56,7 @@ export function AppShell({ me }: { me: Me }) {
             <Dialog.Close className="absolute end-3 top-4 grid size-9 place-items-center rounded-control text-on-surface-variant hover:bg-surface-low" aria-label="إغلاق القائمة">
               <CloseIcon size={20} />
             </Dialog.Close>
-            <SidebarContent active={active} onNavigate={() => { setDrawer(false); }} />
+            <SidebarContent active={active} staff={me.staff} onNavigate={() => { setDrawer(false); }} />
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
@@ -76,7 +84,15 @@ export function AppShell({ me }: { me: Me }) {
   );
 }
 
-function SidebarContent({ active, onNavigate }: { active: Membership | null; onNavigate?: () => void }) {
+function SidebarContent({
+  active,
+  staff,
+  onNavigate,
+}: {
+  active: Membership | null;
+  staff: Me["staff"];
+  onNavigate?: () => void;
+}) {
   return (
     <div className="flex h-full flex-col gap-6 p-4">
       <div className="flex items-center gap-3 px-2 pt-1">
@@ -94,26 +110,18 @@ function SidebarContent({ active, onNavigate }: { active: Membership | null; onN
         </div>
       )}
       <nav aria-label="التنقل الرئيسي" className="flex flex-col gap-1">
-        {navFor(active?.organization.id ?? null, active?.role).map(({ to, label, Icon, end }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end === true}
-            {...(onNavigate ? { onClick: onNavigate } : {})}
-            className={({ isActive }) =>
-              cx(
-                "flex items-center gap-3 rounded-control px-3 py-2.5 text-label font-semibold transition-colors duration-[var(--duration-state)]",
-                isActive
-                  ? "bg-primary-container text-on-primary-container"
-                  : "text-on-surface-variant hover:bg-surface-low hover:text-on-surface",
-              )
-            }
-          >
-            <Icon size={20} />
-            {label}
-          </NavLink>
+        {navFor(active?.organization.id ?? null, active?.role, active?.organization.type).map((item) => (
+          <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
         ))}
       </nav>
+      {staff && (
+        <nav aria-label="فريق Packly" className="flex flex-col gap-1">
+          <span className="px-3 text-body-sm font-semibold text-on-surface-variant">فريق Packly</span>
+          {staffNav(staff.organization_id).map((item) => (
+            <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
+          ))}
+        </nav>
+      )}
     </div>
   );
 }
@@ -261,5 +269,26 @@ function InvitationsLink() {
         </span>
       )}
     </Link>
+  );
+}
+
+function SidebarLink({ item: { to, label, Icon, end }, onNavigate }: { item: NavItem; onNavigate?: (() => void) | undefined }) {
+  return (
+    <NavLink
+      to={to}
+      end={end === true}
+      {...(onNavigate ? { onClick: onNavigate } : {})}
+      className={({ isActive }) =>
+        cx(
+          "flex items-center gap-3 rounded-control px-3 py-2.5 text-label font-semibold transition-colors duration-[var(--duration-state)]",
+          isActive
+            ? "bg-primary-container text-on-primary-container"
+            : "text-on-surface-variant hover:bg-surface-low hover:text-on-surface",
+        )
+      }
+    >
+      <Icon size={20} />
+      {label}
+    </NavLink>
   );
 }

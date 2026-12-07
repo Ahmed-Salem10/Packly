@@ -506,32 +506,31 @@ async def test_transfer_refusals(db_session, team):
     assert await _events(db_session, team["org"]) == []
 
 
-async def test_staff_organization_is_not_found_for_every_mutation(
-    db_session, make_user
-):
-    """U8: the staff organization is unreachable through these paths (9.2)."""
+async def test_staff_organization_follows_the_same_member_rules(db_session, make_user):
+    """INVERTED in Step 2.7 (U8): the staff organization was unreachable
+    here; its team is now managed through the same rules, with "owner"
+    meaning staff owner (plan 1.3). The router admits only its members."""
     staff_org = await _staff_org(db_session)
     owner, member = (await make_user()).id, (await make_user()).id
     await _join(db_session, staff_org, owner, OWNER)
     await _join(db_session, staff_org, member, MEMBER)
     service = IdentityService(db_session)
-    before = await _members(db_session, staff_org)
 
-    with pytest.raises(OrganizationNotFoundError):
+    with pytest.raises(PermissionDeniedError):
         await service.change_member_role(
-            owner, staff_org, member, MemberRoleUpdate(role=VIEWER)
+            member, staff_org, owner, MemberRoleUpdate(role=VIEWER)
         )
-    with pytest.raises(OrganizationNotFoundError):
-        await service.remove_member(owner, staff_org, member)
-    with pytest.raises(OrganizationNotFoundError):
-        await service.remove_member(member, staff_org, member)
-    with pytest.raises(OrganizationNotFoundError):
-        await service.transfer_ownership(
-            owner,
-            staff_org,
-            OwnershipTransferCreate(target_user_id=member, previous_owner="member"),
-        )
-    assert await _members(db_session, staff_org) == before
+    await service.change_member_role(
+        owner, staff_org, member, MemberRoleUpdate(role=VIEWER)
+    )
+    assert (member, "viewer") in await _members(db_session, staff_org)
+    await service.remove_member(member, staff_org, member)  # leaving
+    assert member not in {u for u, _ in await _members(db_session, staff_org)}
+    events = await _events(db_session, staff_org)
+    [event] = [
+        e for e in events if e.action == "membership.left" and e.actor_user_id == member
+    ]
+    assert event.actor_user_id == member
 
 
 # ───────────────────────── atomicity and lock order ─────────────────────────

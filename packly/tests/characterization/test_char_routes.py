@@ -14,10 +14,14 @@ ROUTES in the same diff that changes the routes.
 Access classes:
 * public: no authentication.
 * authenticated: any valid access token.
-* staff: platform staff (checked against the database).
+* staff_viewer / staff_member: platform staff with at least that staff
+  role (``StaffAccess``, from the database; non-staff and lower roles get
+  403). Graded since Step 2.7 (formerly one ``staff`` class).
 * org_viewer / org_owner: a membership with at least that role in the
   organization named in the path (``OrgAccess``, from the database; others
-  get 404, or 403 for a role too low). Since Step 2.4.
+  get 404, or 403 for a role too low). Since Step 2.4. On routes marked
+  ``+staff_org`` the staff organization's own members also pass, with their
+  staff role (Step 2.7, U8); elsewhere the staff organization is 404.
 * org_viewer_self_or_owner: ``OrgAccess(viewer)``, then the service allows
   the caller on their own membership (leave) and owners on anyone else's;
   others get 403. Since Step 2.5 (member removal).
@@ -63,29 +67,38 @@ ROUTES: dict[tuple[str, str], str] = {
     # Organizations (Step 2.4)
     ("POST", "/v1/organizations"): "authenticated",
     ("GET", "/v1/organizations"): "authenticated",
-    ("GET", "/v1/organizations/{org_id}"): "org_viewer",
+    ("GET", "/v1/organizations/{org_id}"): "org_viewer+staff_org",
     ("PATCH", "/v1/organizations/{org_id}"): "org_owner",
     # Members (Step 2.5)
-    ("GET", "/v1/organizations/{org_id}/members"): "org_viewer",
-    ("PATCH", "/v1/organizations/{org_id}/members/{user_id}"): "org_owner",
+    ("GET", "/v1/organizations/{org_id}/members"): "org_viewer+staff_org",
+    ("PATCH", "/v1/organizations/{org_id}/members/{user_id}"): "org_owner+staff_org",
     ("DELETE", "/v1/organizations/{org_id}/members/{user_id}"): (
-        "org_viewer_self_or_owner"
+        "org_viewer_self_or_owner+staff_org"
     ),
-    ("POST", "/v1/organizations/{org_id}/ownership-transfers"): "org_owner",
+    ("POST", "/v1/organizations/{org_id}/ownership-transfers"): "org_owner+staff_org",
     # Invitations (Step 2.6)
-    ("POST", "/v1/organizations/{org_id}/invitations"): "org_owner",
-    ("GET", "/v1/organizations/{org_id}/invitations"): "org_owner",
-    ("DELETE", "/v1/organizations/{org_id}/invitations/{invitation_id}"): "org_owner",
+    ("POST", "/v1/organizations/{org_id}/invitations"): "org_owner+staff_org",
+    ("GET", "/v1/organizations/{org_id}/invitations"): "org_owner+staff_org",
+    (
+        "DELETE",
+        "/v1/organizations/{org_id}/invitations/{invitation_id}",
+    ): "org_owner+staff_org",
     ("GET", "/v1/me/invitations"): "authenticated",
     ("POST", "/v1/me/invitations/{invitation_id}/accept"): "authenticated",
     ("POST", "/v1/me/invitations/{invitation_id}/decline"): "authenticated",
-    # Staff catalog
-    ("POST", "/v1/admin/factories"): "staff",
-    ("GET", "/v1/admin/factories"): "staff",
-    ("GET", "/v1/admin/factories/{factory_id}"): "staff",
-    ("PATCH", "/v1/admin/factories/{factory_id}"): "staff",
-    ("POST", "/v1/admin/factories/{factory_id}/capabilities"): "staff",
-    ("PATCH", "/v1/admin/capabilities/{capability_id}"): "staff",
+    # Staff catalog (graded in Step 2.7)
+    ("POST", "/v1/admin/factories"): "staff_member",
+    ("GET", "/v1/admin/factories"): "staff_viewer",
+    ("GET", "/v1/admin/factories/{factory_id}"): "staff_viewer",
+    ("PATCH", "/v1/admin/factories/{factory_id}"): "staff_member",
+    ("POST", "/v1/admin/factories/{factory_id}/capabilities"): "staff_member",
+    ("PATCH", "/v1/admin/capabilities/{capability_id}"): "staff_member",
+    # Staff on tenant organizations (Step 2.7)
+    ("GET", "/v1/admin/organizations"): "staff_viewer",
+    ("GET", "/v1/admin/organizations/{org_id}"): "staff_viewer",
+    ("GET", "/v1/admin/organizations/{org_id}/members"): "staff_viewer",
+    ("PUT", "/v1/admin/organizations/{org_id}/verification"): "staff_member",
+    ("GET", "/v1/admin/audit-events"): "staff_viewer",
 }
 
 _ZERO_ID = "00000000-0000-0000-0000-000000000000"

@@ -144,11 +144,13 @@ async def test_owner_routes_matrix(client, db_session, world, method, path, acto
         assert r.headers["Cache-Control"] == "no-store"
 
 
-async def test_staff_organization_is_unreachable(client, world):
+async def test_staff_organization_is_unreachable_for_non_staff(client, world):
+    """A tenant owner gets 404 on the staff organization's invitations;
+    staff owners invite to their team since Step 2.7 (tests/test_staff_team.py)."""
     r = await client.post(
         P_LIST.format(org=world.staff_org),
         json={"email": _email(), "role": "member"},
-        headers=_headers(world, "staff"),
+        headers=_headers(world, "owner"),
     )
     assert (r.status_code, r.json()["code"]) == (404, "not_found")
 
@@ -303,11 +305,15 @@ async def test_thirty_first_creation_in_an_hour_is_429(client, db_session, world
 
 
 async def test_limit_key_holds_the_organization_id_only(client, world):
+    """Only the keys this request created are inspected (other tests may
+    leave keys of their own organizations behind)."""
     email = _email()
+    pattern = "ul:invite_create:*"
+    before = {k async for k in redis_client.scan_iter(match=pattern)}
     await _invite(client, world, email)
-    keys = [k async for k in redis_client.scan_iter(match="ul:invite_create:*")]
-    assert keys and all(str(world.org_a) in k or str(world.org_b) in k for k in keys)
-    assert not any(email in k for k in keys)
+    after = {k async for k in redis_client.scan_iter(match=pattern)}
+    assert after - before == {f"ul:invite_create:{world.org_a}:hour"}
+    assert not any(email in k for k in after)
 
 
 async def test_limit_store_unavailable_is_503_and_creates_nothing(

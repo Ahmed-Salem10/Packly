@@ -17,10 +17,8 @@ Created in Phase 2 Step 2.0, on unchanged production code (base `77af054`).
 
 ## Characterization tests in this folder
 
-| Test | Current behavior | Step | Required change |
-|---|---|---|---|
-| `test_char_catalog.py::test_characterization_any_staff_role_can_write_catalog[viewer]` | Staff viewer can write the catalog | 2.7 | 403 on every write; database unchanged (`owner`/`member` cases stay allowed) |
-| `test_char_identity.py::test_characterization_any_role_in_the_staff_org_is_staff` | Any role in the staff org = staff | 2.7 | Graded staff roles |
+None remain: every Phase 2 characterization test has been inverted or
+replaced by the step that changed its behavior (sections below).
 
 ## Done in Step 2.1 (same diff as the production change)
 
@@ -98,3 +96,14 @@ and is removed; people join only by accepting an invitation.
 | `tests/identity/test_service.py::test_add_member_unknown_email` | Replaced: `test_invitation_to_an_unregistered_address_is_pending` (by design an invitation does not reveal whether an address is registered) |
 | `tests/identity/test_service.py::test_add_member_duplicate` | Replaced: `test_invitation_refuses_an_existing_member` |
 | `test_service.py::test_change_member_role_success`, `…_rejects_non_owner`, `test_remove_member_success`, `test_list_members_success`; `test_char_identity.py::test_owner_can_demote_another_owner_while_one_remains`, the `two_orgs` fixture | Re-seeded through `MembershipRepository.create_membership`; assertions unchanged. The cross-organization refusal now uses `InvitationService.create` (still `PermissionDeniedError`) |
+
+## Done in Step 2.7 (same diff as the production change)
+
+| Former test | Outcome |
+|---|---|
+| `test_char_catalog.py::test_characterization_any_staff_role_can_write_catalog` | Inverted: `test_staff_viewer_gets_403_on_every_catalog_write` (403, nothing written); `member`/`owner` kept as `test_staff_member_and_owner_can_write_catalog` |
+| `test_char_identity.py::test_characterization_any_role_in_the_staff_org_is_staff` | Inverted: `test_staff_permissions_are_graded_by_role` |
+| `tests/identity/test_members_service.py::test_staff_organization_is_not_found_for_every_mutation` (U8, Step 2.5) | Inverted: `test_staff_organization_follows_the_same_member_rules` |
+| `tests/test_members.py::test_outsider_unknown_and_staff_orgs_answer_the_same_not_found` | Staff case now uses a non-staff caller (still 404); staff members: `tests/test_staff_team.py` |
+| `tests/test_invitations.py::test_staff_organization_is_unreachable` | Now `…_for_non_staff` (tenant owner, 404); staff owners invite: `tests/test_staff_team.py` |
+| `tests/test_organizations.py::test_unknown_and_foreign_ids_answer_the_same` | Staff organization: a tenant owner still gets 404; its own members may `GET` it (S4); `PATCH` stays 404 |

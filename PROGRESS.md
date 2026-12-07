@@ -1324,4 +1324,58 @@ audit DB CHECKs already allow the four `invitation.*` actions with
   Phase 3 design review, not decided).
 - Expired invitations stay `pending` in the table until re-invited (they are
   shown as expired and never accepted); no cleanup job (Phase 3).
-- Staff organization: invitation routes answer 404 until Step 2.7 (U8).
+- ~~Staff organization: invitation routes answer 404 until Step 2.7 (U8).~~
+  Superseded: Step 2.7 opens them to staff owners.
+
+### Step 2.7 — Platform staff (2026-12-07, branch `feat/phase-2.7-staff`)
+
+**Status: implemented and verified locally; not yet merged.** The PR is
+opened only after Step 2.6 (PR #8) merges and this branch is rebased onto
+the resulting `main`. Design: `docs/phase-2/design/phase-2.7-staff.md`
+(decisions S1–S8, taken under the Track A authorization).
+
+**What it adds.**
+- `/v1/admin` (staff only; every response `no-store`):
+  - `GET /organizations` (tenant directory, filters, keyset paging; not audited);
+  - `GET /organizations/{id}` and `…/members` (each read writes one audit
+    event, committed before any data is returned; none on 404);
+  - `PUT /organizations/{id}/verification` (staff member and above; one
+    event per change, none for the same value; 30/minute per address);
+  - `GET /audit-events?organization_id` (keyset paging; `request_id` not exposed).
+- Staff grading: staff viewers read the catalog, staff members and owners
+  write it (the staff-write characterization is inverted).
+- The staff team uses the ordinary member and invitation routes on the
+  staff organization (U8); non-staff get 404 there; `PATCH` on the staff
+  organization stays 404. `/v1/me.staff` gains `organization_id`.
+- `python -m packly.cli.bootstrap_staff --email …`: creates the staff
+  organization and its first owner once, audited as a system event; refuses
+  unknown/unverified users and a second run. Recovery when no staff owner
+  can sign in: `docs/operations/staff-recovery.md` (manual, audited SQL;
+  validated on a migrated test database in a rolled-back transaction).
+- Frontend: "فريق Packly" navigation section, `/admin/organizations`,
+  `/admin/organizations/:id` (verification button for staff member and up);
+  staff pages show the not-found page to non-staff (the API decides).
+- Test-only `e2e_server.py seed-staff` for E8 (same guards as `seed-membership`).
+
+**Verification (local, Windows; base `89d1304`).**
+- Backend: ruff and format (`src/ tests/ scripts/`), mypy clean; full suite
+  **1357 passed** (25 `e2e_db` deselected); migrations upgrade → downgrade
+  base → upgrade, `alembic check` clean (no new migration); `packly_e2e`
+  tests (lifecycle, seed incl. seed-staff, member and invitation
+  concurrency) **63 passed**.
+- New backend tests: `test_admin_organizations.py` (matrix for staff
+  viewer/member/owner, tenant owner and anonymous on all five routes; 404
+  for unknown and staff organizations with no event; unrecordable reads
+  return nothing; verification events; audit paging), `test_staff_team.py`,
+  `test_bootstrap_staff.py`.
+- Frontend: OpenAPI types match; typecheck, lint, build; unit **137 passed**.
+  Bundle 650.1 kB (200.8 kB gzip); code splitting is a Step 2.8 item.
+- Browser (targeted, `e2e/staff.spec.ts`, E8): Chromium **1/1**, Firefox
+  **1/1**, WebKit **1/1**. One earlier WebKit run hit the 90 s test timeout
+  (three sign-ups); the test now has 150 s like the other multi-user flows,
+  and the rerun took 42.6 s.
+
+**Known limitations.**
+- The audit trail page shows the latest events only (no filters beyond the
+  organization).
+- The directory shows member counts, not owners' contact details.

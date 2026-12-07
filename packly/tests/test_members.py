@@ -321,12 +321,14 @@ async def test_foreign_and_unknown_targets_are_the_same_member_not_found(
 async def test_outsider_unknown_and_staff_orgs_answer_the_same_not_found(
     client, db_session, team
 ):
-    """U8: the staff organization is 404 on all four routes, even for its
-    staff owner, exactly like a foreign or missing organization."""
+    """A foreign, a missing, and (for a non-staff caller) the staff
+    organization all answer the same 404 on every member route. Since Step
+    2.7 (U8) the staff organization's own members reach these routes:
+    ``tests/test_staff_team.py``."""
     cases = [
         (team.org_b, "owner"),
         (uuid.uuid4(), "owner"),
-        (team.staff_org, "staff"),
+        (team.staff_org, "owner"),
     ]
     staff_before = await _snapshot(db_session, team.staff_org)
     for org, actor in cases:

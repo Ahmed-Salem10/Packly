@@ -2,6 +2,8 @@ import { createBrowserRouter } from "react-router";
 import { AuthPage } from "../pages/AuthPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { CreateOrganizationPage } from "../pages/organizations/CreateOrganizationPage";
+import { AdminOrganizationPage } from "../pages/admin/AdminOrganizationPage";
+import { AdminOrganizationsPage } from "../pages/admin/AdminOrganizationsPage";
 import { MyInvitationsPage } from "../pages/invitations/MyInvitations";
 import { HomeRedirect } from "../pages/organizations/HomeRedirect";
 import { InvitationsPage } from "../pages/organizations/InvitationsPage";
@@ -22,6 +24,8 @@ export const router = createBrowserRouter([
       { path: "welcome", element: <WelcomePage /> },
       { path: "organizations/new", element: <CreateOrganizationPage /> },
       { path: "invitations", element: <MyInvitationsPage /> },
+      { path: "admin/organizations", element: <AdminOrganizationsPage /> },
+      { path: "admin/organizations/:orgId", element: <AdminOrganizationPage /> },
       {
         path: "o/:orgId",
         element: <OrgLayout />,

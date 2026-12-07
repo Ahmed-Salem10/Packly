@@ -295,26 +295,6 @@ class IdentityService:
         await self._require_user(user_id)
         return await self.orgs.get_user_organizations(user_id)
 
-    async def verify_organization(
-        self,
-        actor_id: uuid.UUID,
-        org_id: uuid.UUID,
-    ) -> Organizations:
-        try:
-            await self._require_platform_staff(actor_id)
-            await self._require_org(org_id)
-
-            org = await self.orgs.update_organization(org_id, verified=True)
-            if org is None:
-                raise OrganizationNotFoundError("Organization not found.")
-
-            await self.session.commit()
-            return org
-        except Exception:
-            await self.session.rollback()
-            raise
-
-    # ───────── Memberships ─────────
     async def change_member_role(
         self,
         actor_id: uuid.UUID,
@@ -522,10 +502,9 @@ class IdentityService:
     # Step 2.5 locked-path helpers: column reads only (design 10.2, 10.5).
     async def _lock_member_org(self, org_id: uuid.UUID) -> None:
         """First statement of every member mutation: the organization lock.
-        The staff organization is unreachable here (U8, design 9.2)."""
-        org = await self._require_org_for_update(org_id)
-        if org.type == OrgType.staff:
-            raise OrganizationNotFoundError("Organization not found.")
+        Since Step 2.7 (U8) this includes the staff organization: the router
+        admits only its members, and the same rules apply (plan 1.3)."""
+        await self._require_org_for_update(org_id)
 
     async def _require_locked_actor(
         self, actor_id: uuid.UUID, org_id: uuid.UUID
@@ -570,11 +549,6 @@ class IdentityService:
                 "Promote another member first."
             )
 
-    async def _require_platform_staff(self, user_id: uuid.UUID) -> None:
-        if not await self.memberships.user_is_platform_staff(user_id):
-            raise PermissionDeniedError("Platform staff only.")
-
-    # ───────── Email change (D23) ─────────
     async def change_email(self, user_id: uuid.UUID, new_email: str) -> None:
         """Change the address and end every session, in one transaction.
 
@@ -611,7 +585,7 @@ class IdentityService:
             role = MembershipType(row.role)
             if org_type == OrgType.staff:
                 if staff is None:
-                    staff = MeStaff(role=role)
+                    staff = MeStaff(role=role, organization_id=row.id)
                 continue
             memberships.append(
                 MeMembership(

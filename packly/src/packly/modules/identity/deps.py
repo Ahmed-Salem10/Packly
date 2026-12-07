@@ -130,10 +130,16 @@ def StaffAccess(
 
 def OrgAccess(
     min_role: MembershipType = MembershipType.viewer,
+    *,
+    staff_org: bool = False,
 ) -> Callable[..., Awaitable[OrgContext]]:
     """Layer 3 for routes with an ``{org_id}`` path parameter.
 
-    Not a member, or a staff organization: 404 (Q3). Below ``min_role``: 403.
+    Not a member: 404 (Q3). Below ``min_role``: 403. The staff organization
+    answers 404 unless the route opts in with ``staff_org=True`` (Step 2.7,
+    U8): then the caller's membership in it IS their staff role, so the same
+    member and invitation rules apply with "owner" meaning staff owner
+    (plan 1.3). Tenant roles never reach it: only its members pass.
     """
 
     async def check(
@@ -151,7 +157,7 @@ def OrgAccess(
                 )
             )
         ).one_or_none()
-        if row is None or OrgType(row.type) == OrgType.staff:
+        if row is None or (OrgType(row.type) == OrgType.staff and not staff_org):
             raise NotFound("organization")
         role = MembershipType(row.role)
         if ROLE_RANK[role] < ROLE_RANK[min_role]:

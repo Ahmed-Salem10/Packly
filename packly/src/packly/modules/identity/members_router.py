@@ -45,8 +45,14 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/organizations", tags=["Organizations"])
 
 Service = Annotated[IdentityService, Depends(get_identity_service)]
-ViewerAccess = Annotated[OrgContext, Depends(OrgAccess(MembershipType.viewer))]
-OwnerAccess = Annotated[OrgContext, Depends(OrgAccess(MembershipType.owner))]
+# Step 2.7 (U8): the staff team is managed through these same routes; on
+# the staff organization "owner" means staff owner (plan 1.3).
+ViewerAccess = Annotated[
+    OrgContext, Depends(OrgAccess(MembershipType.viewer, staff_org=True))
+]
+OwnerAccess = Annotated[
+    OrgContext, Depends(OrgAccess(MembershipType.owner, staff_org=True))
+]
 FLOOD_LIMIT = [Depends(members_flood_limit)]
 
 Responses = dict[int | str, dict[str, Any]]

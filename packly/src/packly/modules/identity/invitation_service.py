@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from packly.core import audit
-from packly.modules.identity.models import MembershipType, OrgType
+from packly.modules.identity.models import MembershipType
 from packly.modules.identity.repository import (
     InvitationRepository,
     InvitationRow,
@@ -238,10 +238,10 @@ class InvitationService:
 
     # ───────── helpers ─────────
     async def _lock_org(self, org_id: uuid.UUID) -> None:
-        """First statement of every mutation. The staff organization is
-        unreachable until Step 2.7 (U8)."""
+        """First statement of every mutation. Includes the staff organization
+        since Step 2.7 (U8): a staff owner invites to the staff team."""
         org = await self.orgs.get_organization_for_update(org_id)
-        if org is None or org.type == OrgType.staff:
+        if org is None:
             raise OrganizationNotFoundError("Organization not found.")
 
     async def _require_locked_owner(
@@ -262,7 +262,7 @@ class InvitationService:
         if org_id is None:
             raise InvitationNotFoundError("Invitation not found.")
         org = await self.orgs.get_organization_for_update(org_id)
-        if org is None or org.type == OrgType.staff:
+        if org is None:
             raise InvitationNotFoundError("Invitation not found.")
         row = await self.invitations.lock_for_invitee(
             org_id, invitation_id, user_id, now

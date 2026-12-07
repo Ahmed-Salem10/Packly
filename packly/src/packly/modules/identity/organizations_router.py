@@ -47,7 +47,11 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/organizations", tags=["Organizations"])
 
 Service = Annotated[IdentityService, Depends(get_identity_service)]
-ViewerAccess = Annotated[OrgContext, Depends(OrgAccess(MembershipType.viewer))]
+# Reading is allowed on the staff organization for its members (Step 2.7,
+# S4: the team screens load it); editing it is not (OwnerAccess below).
+ViewerAccess = Annotated[
+    OrgContext, Depends(OrgAccess(MembershipType.viewer, staff_org=True))
+]
 OwnerAccess = Annotated[OrgContext, Depends(OrgAccess(MembershipType.owner))]
 
 Responses = dict[int | str, dict[str, Any]]

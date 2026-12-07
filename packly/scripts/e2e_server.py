@@ -37,6 +37,7 @@ Usage (from ``packly/``)::
         --outbox DIR --log-file FILE [--access-ttl SECONDS]
     uv run python scripts/e2e_server.py seed-membership --org-id UUID \\
         --email ADDRESS --role member|viewer
+    uv run python scripts/e2e_server.py seed-staff --email ADDRESS --role member|viewer
 
 ``seed-membership`` (Step 2.5 design 15.6, U1) is TEST-ONLY: it adds one
 member or viewer to an existing buyer or factory organization in
@@ -50,6 +51,15 @@ inserts exactly one row. It never creates users or organizations, never
 changes a role, never grants ``owner``, writes no audit event and prints only
 two fixed lines. Every refusal exits with status 3 and changes nothing. No
 HTTP route exists for it and nothing under ``src/packly`` imports it.
+
+``seed-staff`` (Step 2.7 design 8, S8) is TEST-ONLY as well, for E8: with
+the same guards, in ONE transaction, it makes an existing verified user a
+staff ``member`` or ``viewer`` of ``packly_e2e``'s staff organization,
+creating that organization (named "Packly e2e") if it does not exist yet. It
+never grants ``owner``, never changes a role, refuses an existing membership,
+writes no audit event and prints two fixed lines; refusals exit 3. Nothing
+under ``src/packly`` imports it; the production path is the audited
+``packly.cli.bootstrap_staff`` plus the staff organization's endpoints.
 
 ``serve`` runs uvicorn with APP_ENV=test, the outbox email sender (O8), the
 secure ``__Host-`` cookie, and the IP rate limiters switched off (the e2e
@@ -314,6 +324,74 @@ async def seed_membership(
         await engine.dispose()
 
 
+async def seed_staff(db_url: str, email: str, role: str) -> None:
+    """Make a verified user staff member/viewer in ``packly_e2e`` (S8)."""
+    import sqlalchemy as sa
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    from packly.modules.identity.models import (
+        Memberships,
+        MembershipType,
+        Organizations,
+        OrgType,
+    )
+
+    head = _migration_head()
+    engine = create_async_engine(db_url, poolclass=NullPool)
+    try:
+        async with engine.connect() as conn:
+            current = await conn.scalar(sa.text("SELECT current_database()"))
+            if current != "packly_e2e":
+                raise E2ERefused("connected database is not packly_e2e; refusing.")
+            version = await conn.scalar(
+                sa.text("SELECT version_num FROM alembic_version")
+            )
+            if version != head:
+                raise E2ERefused("packly_e2e is not at the migration head; refusing.")
+            await conn.rollback()
+
+            async with conn.begin():
+                user_id = await conn.scalar(
+                    sa.text(
+                        "SELECT id FROM users WHERE lower(email) = :e"
+                        " AND email_verified_at IS NOT NULL"
+                    ),
+                    {"e": email},
+                )
+                if user_id is None:
+                    raise E2ERefused("no verified user with that email; refusing.")
+                org_id = await conn.scalar(
+                    sa.text(
+                        "SELECT id FROM organizations WHERE type = 'staff' FOR UPDATE"
+                    )
+                )
+                if org_id is None:
+                    org_id = await conn.scalar(
+                        sa.insert(Organizations.__table__)
+                        .values(id=uuid.uuid4(), name="Packly e2e", type=OrgType.staff)
+                        .returning(Organizations.__table__.c.id)
+                    )
+                existing = await conn.scalar(
+                    sa.text(
+                        "SELECT 1 FROM memberships"
+                        " WHERE organization_id = :o AND user_id = :u"
+                    ),
+                    {"o": org_id, "u": user_id},
+                )
+                if existing:
+                    raise E2ERefused("user is already staff; refusing.")
+                await conn.execute(
+                    sa.insert(Memberships.__table__).values(
+                        user_id=user_id,
+                        organization_id=org_id,
+                        role=MembershipType(role),
+                    )
+                )
+    finally:
+        await engine.dispose()
+
+
 def _alembic(db_url: str, *steps: tuple[str, str]) -> None:
     from alembic import command
     from alembic.config import Config
@@ -339,9 +417,25 @@ def main(argv: list[str]) -> int:
     seed.add_argument("--org-id", required=True)
     seed.add_argument("--email", required=True)
     seed.add_argument("--role", required=True)
+    staff = sub.add_parser("seed-staff")
+    staff.add_argument("--email", required=True)
+    staff.add_argument("--role", required=True)
     args = parser.parse_args(argv)
 
     db_url, redis_url, where = _targets()
+    if args.cmd == "seed-staff":
+        database_only = where.split(", ")[0]
+        sys.stderr.write(f"e2e_server: seed-staff on {database_only}\n")
+        _point_settings_at(db_url, redis_url, {})
+        try:
+            _, email, role = seed_arguments(
+                str(uuid.UUID(int=0)), args.email, args.role
+            )
+            asyncio.run(seed_staff(db_url, email, role))
+        except E2ERefused as exc:
+            raise _fail(str(exc)) from None
+        sys.stderr.write("e2e_server: 1 staff membership seeded\n")
+        return 0
     if args.cmd == "seed-membership":
         database_only = where.split(", ")[0]
         sys.stderr.write(f"e2e_server: seed-membership on {database_only}\n")

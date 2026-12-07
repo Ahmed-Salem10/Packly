@@ -27,6 +27,18 @@ export function seedMembership(orgId: string, email: string, role: "member" | "v
   );
 }
 
+/**
+ * Test-only: make an existing, verified user a staff member or viewer of
+ * packly_e2e's staff organization (`e2e_server.py seed-staff`, Step 2.7 S8).
+ * Same guards as `seedMembership`; never grants owner.
+ */
+export function seedStaff(email: string, role: "member" | "viewer"): void {
+  execFileSync("uv", ["run", "python", "scripts/e2e_server.py", "seed-staff", "--email", email, "--role", role], {
+    cwd: BACKEND,
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+}
+
 export function freshEmail(tag = "u"): string {
   return `e2e-${tag}-${Date.now()}-${crypto.randomBytes(3).toString("hex")}@example.com`;
 }

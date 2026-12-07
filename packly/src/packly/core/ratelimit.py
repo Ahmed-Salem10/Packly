@@ -89,3 +89,6 @@ members_flood_limit = ip_flood_limit("30/minute", scope="members")
 
 # Step 2.6 design 4: the invitation mutations share one per-IP budget.
 invitations_flood_limit = ip_flood_limit("30/minute", scope="invitations")
+
+# Step 2.7 design 4.3: the staff verification change, per IP.
+admin_flood_limit = ip_flood_limit("30/minute", scope="admin")
