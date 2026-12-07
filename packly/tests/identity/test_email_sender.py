@@ -161,3 +161,27 @@ def test_outbox_sender_is_selected_only_under_test(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "app_env", "development")
     with pytest.raises(RuntimeError, match="end-to-end tests only"):
         get_email_sender()
+
+
+async def test_outbox_retries_while_a_reader_holds_the_file(tmp_path, monkeypatch):
+    """Windows refuses os.replace while another process has the target open
+    (the browser-test helper reading the code); the write retries."""
+    import os
+
+    from packly.modules.identity import email_sender as module
+
+    real_replace = os.replace
+    calls = {"n": 0}
+
+    def busy_twice(src, dst):
+        calls["n"] += 1
+        if calls["n"] <= 2:
+            raise PermissionError(13, "Access is denied")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(module.os, "replace", busy_twice)
+    sender = module.OutboxEmailSender(str(tmp_path))
+    await sender.send_otp("Reader@Example.com", "123456", 300)
+    target = tmp_path / module.outbox_file_name("reader@example.com")
+    assert target.read_text(encoding="ascii") == "123456"
+    assert calls["n"] == 3

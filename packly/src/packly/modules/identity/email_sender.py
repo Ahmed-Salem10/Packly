@@ -19,6 +19,7 @@ import asyncio
 import hashlib
 import logging
 import os
+import time
 from pathlib import Path
 from typing import Protocol
 
@@ -80,7 +81,17 @@ class OutboxEmailSender:
         target = self._directory / name
         temp = target.with_suffix(".tmp")
         temp.write_text(code, encoding="ascii")
-        os.replace(temp, target)  # readers never see a partial file
+        # Readers never see a partial file. On Windows the replace fails while
+        # a reader (the browser-test helper) has the target open: retry
+        # briefly instead of failing the sign-in request.
+        for attempt in range(20):
+            try:
+                os.replace(temp, target)
+                return
+            except PermissionError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.05)
 
 
 class ResendEmailSender:
