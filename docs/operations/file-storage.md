@@ -7,7 +7,7 @@ Private tenant documents. The bytes are stored by `packly.core.storage`
 
 | Setting | Default | Notes |
 |---|---|---|
-| `STORAGE_ROOT` | `var/files` | A private directory. In containers, mount a volume and set this to its absolute path; never serve it with a web server. |
+| `STORAGE_ROOT` | `var/files` (image: `/data/files`) | A private directory; never serve it with a web server. Production refuses a relative path, `/`, or a `..` segment. The image sets `/data/files`, its volume mount point. |
 | `MAX_UPLOAD_BYTES` | 10 MiB | The upload route's body limit (1 KiB to 100 MiB). Every other route keeps `MAX_REQUEST_BODY_BYTES`. |
 | `ORG_STORAGE_QUOTA_BYTES` | 1 GiB | Total of an organization's active files (409 `storage_quota_exceeded`). |
 
@@ -26,7 +26,7 @@ to a temporary file that is renamed into place when complete.
 
 | Route | Who |
 |---|---|
-| `POST /v1/organizations/{org_id}/files?filename=…` (body: the file) | member, owner |
+| `POST /v1/organizations/{org_id}/files` (body: the file; `X-File-Name`: the name, percent-encoded UTF-8) | member, owner |
 | `GET /v1/organizations/{org_id}/files` (keyset pages) | any member |
 | `GET /v1/organizations/{org_id}/files/{file_id}` | any member |
 | `GET /v1/organizations/{org_id}/files/{file_id}/content` | any member |
@@ -42,10 +42,15 @@ to a temporary file that is renamed into place when complete.
 * **Validation.** The type is taken from the content (magic bytes), not from
   the client's header, and must match the name's extension. Accepted: PDF,
   PNG, JPEG. PDFs that declare active content (`/JavaScript`, `/JS`,
-  `/Launch`, `/EmbeddedFile`, `/RichMedia`, `/XFA`) are refused. This is a
-  conservative marker check over the whole stream, **not a malware scanner**:
-  markers inside compressed object streams are not seen. Add a scanner
-  before accepting files from untrusted parties at scale.
+  `/Launch`, `/EmbeddedFile(s)`, `/RichMedia`, `/XFA`) are refused, including
+  hex-escaped names such as `/J#61vaScript` and names split across network
+  chunks. This is a conservative check over the whole stream, **not a malware
+  scanner**: names inside compressed object streams (`/ObjStm`) are not seen.
+  Add a scanner before accepting files from untrusted parties at scale.
+* **Logs.** The file name is sent in the `X-File-Name` header, not the URL,
+  so reverse-proxy access logs (which record URLs) do not contain it. The
+  application logs the path only, never headers or names. Do not enable
+  request-header logging on the proxy for this route.
 * **Limits.** 500 uploads per organization per day (429 `quota_exceeded`),
   the body limit (413), and the storage quota (409). A refused upload leaves
   no bytes behind.

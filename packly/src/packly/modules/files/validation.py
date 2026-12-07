@@ -21,7 +21,34 @@ TYPES: dict[str, tuple[frozenset[str], tuple[bytes, ...]]] = {
     "image/png": (frozenset({"png"}), (b"\x89PNG\r\n\x1a\n",)),
     "image/jpeg": (frozenset({"jpg", "jpeg"}), (b"\xff\xd8\xff",)),
 }
-PDF_ACTIVE = re.compile(rb"/(JavaScript|JS|Launch|EmbeddedFile|RichMedia|XFA)\b")
+# PDF name objects that declare active content. Names may hex-escape any
+# character (``/J#61vaScript`` is ``/JavaScript``), so tokens are decoded
+# before they are compared.
+ACTIVE_NAMES = frozenset(
+    {
+        b"JavaScript",
+        b"JS",
+        b"Launch",
+        b"EmbeddedFile",
+        b"EmbeddedFiles",
+        b"RichMedia",
+        b"XFA",
+    }
+)
+_NAME_TOKEN = re.compile(rb"/([^\x00\t\n\f\r /<>\[\]()%{}]{1,127})")
+_HEX_ESCAPE = re.compile(rb"#([0-9A-Fa-f]{2})")
+MAX_NAME_TOKEN = 128
+
+
+def has_active_content(data: bytes) -> bool:
+    """True if ``data`` contains an active-content PDF name, escaped or not."""
+    for match in _NAME_TOKEN.finditer(data):
+        name = _HEX_ESCAPE.sub(lambda m: bytes([int(m.group(1), 16)]), match.group(1))
+        if name in ACTIVE_NAMES:
+            return True
+    return False
+
+
 MAX_NAME = 200
 
 

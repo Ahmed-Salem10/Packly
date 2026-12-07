@@ -120,3 +120,16 @@ async def test_purge_removes_deleted_bytes_then_old_rows_and_orphans(engine, set
 
     again = await purge_files(_Ctx(engine), None)  # type: ignore[arg-type]
     assert await storage.exists(object_key(org, active)) and again["rows"] == 0
+
+
+async def test_purge_never_touches_active_files_of_any_tenant(engine, setup):
+    storage, org = setup
+    active = await _row(engine, org)
+    await _blob(storage, object_key(org, active), age_s=2 * ORPHAN_GRACE_S)
+    # The same file id under another organization's prefix is unreachable
+    # (no row says it lives there): removed as an orphan, the real one kept.
+    misplaced = object_key(uuid.uuid4(), active)
+    await _blob(storage, misplaced, age_s=2 * ORPHAN_GRACE_S)
+    await purge_files(_Ctx(engine), None)  # type: ignore[arg-type]
+    assert await storage.exists(object_key(org, active))
+    assert not await storage.exists(misplaced)

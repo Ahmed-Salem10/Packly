@@ -77,15 +77,17 @@ async def purge_files(ctx: JobContext, _payload: NoPayload) -> dict[str, Any]:
     for start in range(0, len(candidates), BATCH):
         chunk = candidates[start : start + BATCH]
         async with ctx.sessions() as session:
-            known = set(
-                (
-                    await session.scalars(
-                        select(Files.id).where(Files.id.in_([i for _, i in chunk]))
+            rows_found = (
+                await session.execute(
+                    select(Files.id, Files.organization_id).where(
+                        Files.id.in_([i for _, i in chunk])
                     )
-                ).all()
-            )
-        for key, file_id in chunk:
-            if file_id not in known:
+                )
+            ).all()
+        # A key is kept only if it is exactly where its row says it lives.
+        known = {object_key(org_id, file_id) for file_id, org_id in rows_found}
+        for key, _file_id in chunk:
+            if key not in known:
                 await storage.delete(key)
                 orphans += 1
     log.info("files_purged", objects=removed_objects, rows=rows, orphans=orphans)

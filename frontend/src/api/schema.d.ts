@@ -3099,10 +3099,11 @@ export interface operations {
     };
     upload_file_v1_organizations__org_id__files_post: {
         parameters: {
-            query: {
-                filename: string;
+            query?: never;
+            header: {
+                /** @description The file's name, percent-encoded UTF-8. A header, not a query parameter, so proxy access logs do not record it. */
+                "x-file-name": string;
             };
-            header?: never;
             path: {
                 org_id: string;
             };

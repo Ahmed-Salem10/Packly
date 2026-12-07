@@ -4109,13 +4109,15 @@
             }
           },
           {
-            "in": "query",
-            "name": "filename",
+            "description": "The file's name, percent-encoded UTF-8. A header, not a query parameter, so proxy access logs do not record it.",
+            "in": "header",
+            "name": "x-file-name",
             "required": true,
             "schema": {
-              "maxLength": 400,
+              "description": "The file's name, percent-encoded UTF-8. A header, not a query parameter, so proxy access logs do not record it.",
+              "maxLength": 1200,
               "minLength": 1,
-              "title": "Filename",
+              "title": "X-File-Name",
               "type": "string"
             }
           }

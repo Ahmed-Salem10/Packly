@@ -4,6 +4,7 @@ storage root is a per-test temporary directory)."""
 import hashlib
 import uuid
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 from sqlalchemy import select
@@ -59,9 +60,12 @@ def _url(org, suffix=""):
 async def _upload(client, w, actor="member", name="scan.png", body=PNG, org=None):
     return await client.post(
         _url(org or w.org_a),
-        params={"filename": name},
         content=body,
-        headers={**_headers(w, actor), "Content-Type": "application/octet-stream"},
+        headers={
+            **_headers(w, actor),
+            "Content-Type": "application/octet-stream",
+            "X-File-Name": quote(name, safe=""),
+        },
     )
 
 
@@ -120,7 +124,7 @@ async def test_member_uploads_and_a_viewer_downloads_privately(
 async def test_viewers_and_anonymous_cannot_upload(client, world, storage):
     assert (await _upload(client, world, actor="viewer")).status_code == 403
     anonymous = await client.post(
-        _url(world.org_a), params={"filename": "a.png"}, content=PNG
+        _url(world.org_a), headers={"X-File-Name": "a.png"}, content=PNG
     )
     assert anonymous.status_code == 401
     assert _stored(storage) == []
@@ -129,9 +133,12 @@ async def test_viewers_and_anonymous_cannot_upload(client, world, storage):
 async def test_type_comes_from_the_content_not_the_header(client, world, storage):
     response = await client.post(
         _url(world.org_a),
-        params={"filename": "photo.jpg"},
         content=JPEG,
-        headers={**_headers(world, "member"), "Content-Type": "text/html"},
+        headers={
+            **_headers(world, "member"),
+            "Content-Type": "text/html",
+            "X-File-Name": "photo.jpg",
+        },
     )
     assert response.status_code == 201
     assert response.json()["content_type"] == "image/jpeg"
@@ -179,9 +186,8 @@ async def test_active_content_split_across_chunks_is_found(client, world, storag
 
     response = await client.post(
         _url(world.org_a),
-        params={"filename": "big.pdf"},
         content=chunks(),
-        headers=_headers(world, "member"),
+        headers={**_headers(world, "member"), "X-File-Name": "big.pdf"},
     )
     assert (
         response.status_code == 422
@@ -388,3 +394,70 @@ async def test_pagination_lists_every_file_once(client, world, storage):
         if cursor is None:
             break
     assert len(seen) == 7 and set(seen) == ids
+
+
+# ───────────────────────── review fixes ─────────────────────────
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"%PDF-1.4\n<< /S /J#61vaScript /JS (x) >>",  # hex-escaped name
+        b"%PDF-1.4\n<< /S /#4A#53 (x) >>",  # /JS fully escaped
+        b"%PDF-1.4\n<< /S /L#61unch /F (cmd) >>",
+        b"%PDF-1.4\n<< /Names << /EmbeddedFiles 2 0 R >> >>",
+    ],
+)
+async def test_escaped_active_content_names_are_found(client, world, storage, body):
+    response = await _upload(client, world, name="x.pdf", body=body)
+    assert response.status_code == 422
+    assert response.json()["code"] == "file_content_rejected"
+    assert _stored(storage) == []
+
+
+async def test_an_escaped_name_split_across_chunks_is_found(client, world, storage):
+    padding = b"%PDF-1.4\n" + b"%" * (64 * 1024 - 13)
+    body = padding + b"/J#61vaScript (x)"
+
+    async def chunks():
+        yield body[: 64 * 1024]
+        yield body[64 * 1024 :]
+
+    response = await client.post(
+        _url(world.org_a),
+        content=chunks(),
+        headers={**_headers(world, "member"), "X-File-Name": "big.pdf"},
+    )
+    assert response.status_code == 422
+    assert response.json()["code"] == "file_content_rejected"
+
+
+def test_benign_pdf_names_are_accepted():
+    from packly.modules.files.validation import has_active_content
+
+    assert not has_active_content(
+        b"<< /Type /Catalog /JSON 1 /Javascripts 2 /XFAX 3 >>"
+    )
+    assert has_active_content(b"<< /AA << /O << /S /JavaScript >> >> >>")
+
+
+async def test_the_name_travels_in_a_header_not_the_url(client, world, storage):
+    response = await _upload(client, world, name="عقد التوريد.pdf", body=PDF)
+    assert response.status_code == 201
+    assert response.json()["filename"] == "عقد التوريد.pdf"
+    query_only = await client.post(
+        _url(world.org_a),
+        params={"filename": "a.png"},
+        content=PNG,
+        headers=_headers(world, "member"),
+    )
+    assert query_only.status_code == 422  # the header is required
+
+
+async def test_an_invalid_percent_encoded_name_is_refused(client, world, storage):
+    response = await client.post(
+        _url(world.org_a),
+        content=PNG,
+        headers={**_headers(world, "member"), "X-File-Name": "bad%FF%FE.png"},
+    )
+    assert response.status_code == 422
+    assert response.json()["code"] == "file_name_invalid"
+    assert _stored(storage) == []

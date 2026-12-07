@@ -1,7 +1,7 @@
 """``/v1/organizations/{org_id}/files``: private tenant documents.
 
 * Upload (member or above): the raw request body is the file, the name is the
-  ``filename`` query parameter. Streamed to storage under the body limit for
+  percent-encoded ``X-File-Name`` header (kept out of URLs and proxy logs). Streamed to storage under the body limit for
   this route, then validated by content; refused uploads leave nothing behind.
 * List and download (any member): the download streams the bytes through the
   API as an attachment. There is no public or pre-signed URL.
@@ -17,10 +17,10 @@ import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Annotated, Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import structlog
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select, text, update
@@ -115,9 +115,11 @@ def _quota_exceeded() -> AppError:
 
 
 class _PdfScanner:
-    """Looks for active-content markers across chunk boundaries."""
+    """Looks for active-content names across chunk boundaries. The overlap
+    is longer than any name token, so a name split by a chunk boundary is
+    seen whole in the next window."""
 
-    OVERLAP = 32
+    OVERLAP = 4 * validation.MAX_NAME_TOKEN
 
     def __init__(self) -> None:
         self.tail = b""
@@ -125,7 +127,7 @@ class _PdfScanner:
 
     def feed(self, chunk: bytes) -> None:
         window = self.tail + chunk
-        if validation.PDF_ACTIVE.search(window):
+        if validation.has_active_content(window):
             self.found = True
         self.tail = window[-self.OVERLAP :]
 
@@ -158,10 +160,24 @@ async def upload_file(
     request: Request,
     ctx: Member,
     db: Db,
-    filename: Annotated[str, Query(min_length=1, max_length=400)],
+    x_file_name: Annotated[
+        str,
+        Header(
+            min_length=1,
+            max_length=1200,
+            description="The file's name, percent-encoded UTF-8. A header, not a "
+            "query parameter, so proxy access logs do not record it.",
+        ),
+    ],
 ) -> FileRead:
     settings = get_settings()
-    name = validation.clean_filename(filename)
+    try:
+        raw_name = unquote(x_file_name, errors="strict")
+    except UnicodeDecodeError:
+        raise validation.invalid(
+            "file_name_invalid", "The file name is not valid."
+        ) from None
+    name = validation.clean_filename(raw_name)
     validation.check_extension(name)
     declared = request.headers.get("content-length")
     expected = int(declared) if declared and declared.isdigit() else 0
