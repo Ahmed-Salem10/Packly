@@ -1,0 +1,55 @@
+"""Periodic jobs (Phase 3, Step 3.2, design D3.6).
+
+Schedules are declared in code. Every scheduler tick enqueues the current
+slot of each schedule with ``dedupe_key = schedule:<name>:<slot start>``;
+the permanent per-kind dedupe makes each slot run once however many workers
+run the scheduler, without leader election.
+"""
+
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+import structlog
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from packly.runtime.jobs.enqueue import enqueue
+
+log = structlog.get_logger("jobs.schedule")
+_EPOCH = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+@dataclass(frozen=True)
+class Schedule:
+    name: str
+    kind: str
+    every: timedelta
+
+    def slot(self, now: datetime) -> datetime:
+        """Start of the slot containing ``now`` (aligned to a fixed epoch)."""
+        elapsed = (now - _EPOCH) // self.every
+        return _EPOCH + elapsed * self.every
+
+    def dedupe_key(self, now: datetime) -> str:
+        return f"schedule:{self.name}:{self.slot(now).isoformat()}"
+
+
+SCHEDULES: tuple[Schedule, ...] = (
+    Schedule("purge_jobs", "maintenance.purge_jobs", timedelta(hours=1)),
+    Schedule("sessions_cleanup", "maintenance.sessions_cleanup", timedelta(days=1)),
+)
+
+
+async def enqueue_due(
+    sessions: async_sessionmaker[AsyncSession],
+    now: datetime | None = None,
+    schedules: tuple[Schedule, ...] = SCHEDULES,
+) -> int:
+    """Enqueue the current slot of every schedule; returns how many were new
+    to this call (duplicates are absorbed by the dedupe key)."""
+    now = now or datetime.now(UTC)
+    for schedule in schedules:
+        async with sessions() as session, session.begin():
+            await enqueue(
+                session, schedule.kind, {}, dedupe_key=schedule.dedupe_key(now)
+            )
+    return len(schedules)

@@ -161,6 +161,8 @@ class Worker:
     poll_interval_s: float = 2.0
     heartbeat_interval_s: float = 10.0
     reap_interval_s: float = 30.0
+    # Enqueue periodic slots (Step 3.2); on for workers serving maintenance.
+    schedule_interval_s: float | None = None
     drain_s: float = 30.0
     worker_id: str = field(default_factory=default_worker_id)
     kinds: dict[str, JobKind] = field(default_factory=lambda: REGISTRY)
@@ -190,6 +192,7 @@ class Worker:
         listener = asyncio.create_task(self._listen(), name="jobs-listen")
         heartbeat = asyncio.create_task(self._heartbeat_loop(), name="jobs-heartbeat")
         reaper = asyncio.create_task(self._reap_loop(), name="jobs-reaper")
+        scheduler = asyncio.create_task(self._schedule_loop(), name="jobs-schedule")
         log.info("worker_started", worker_id=self.worker_id, queues=list(self.queues))
         try:
             while not self._stopping.is_set():
@@ -199,9 +202,11 @@ class Worker:
                     await asyncio.wait_for(self._wake.wait(), self.poll_interval_s)
         finally:
             await self._drain()
-            for task in (listener, heartbeat, reaper):
+            for task in (listener, heartbeat, reaper, scheduler):
                 task.cancel()
-            await asyncio.gather(listener, heartbeat, reaper, return_exceptions=True)
+            await asyncio.gather(
+                listener, heartbeat, reaper, scheduler, return_exceptions=True
+            )
             await self._unregister()
             log.info("worker_stopped", worker_id=self.worker_id)
 
@@ -404,6 +409,18 @@ class Worker:
             except Exception as error:  # noqa: BLE001
                 log.warning("reaper_failed", error=type(error).__name__)
             await asyncio.sleep(self.reap_interval_s)
+
+    async def _schedule_loop(self) -> None:
+        if self.schedule_interval_s is None:
+            return
+        from packly.runtime.jobs.schedule import enqueue_due
+
+        while True:
+            try:
+                await enqueue_due(self.sessions)
+            except Exception as error:  # noqa: BLE001
+                log.warning("schedule_failed", error=type(error).__name__)
+            await asyncio.sleep(self.schedule_interval_s)
 
     async def _listen(self) -> None:
         """LISTEN with reconnect; the poll interval covers any gap."""

@@ -53,6 +53,7 @@ async def main(argv: list[str]) -> int:
         concurrency=args.concurrency,
         drain_s=args.drain_seconds,
         kinds=select_kinds(args.queues),
+        schedule_interval_s=30.0 if "maintenance" in args.queues else None,
     )
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGTERM, signal.SIGINT):

@@ -1,0 +1,84 @@
+"""Maintenance job kinds (Phase 3, Step 3.2, design D3.13).
+
+Retention: succeeded and cancelled jobs 7 days, dead jobs 30 days (operators
+need time to triage), stopped or silent worker heartbeats 1 day. Ended
+sessions and expired refresh-recovery data are removed by the existing,
+tested ``SessionService.cleanup`` (Step 2.1, design 14.4); this module only
+schedules it.
+
+Deletes run in bounded batches so a large backlog never holds long locks.
+"""
+
+from typing import Any
+
+import structlog
+from sqlalchemy import text
+
+from packly.runtime.jobs.registry import JobContext, JobPayload, job_kind
+
+log = structlog.get_logger("jobs.maintenance")
+
+SUCCEEDED_RETENTION_DAYS = 7
+DEAD_RETENTION_DAYS = 30
+HEARTBEAT_RETENTION_DAYS = 1
+SESSION_RETENTION_DAYS = 30
+BATCH = 1000
+MAX_BATCHES = 50
+
+_PURGE_JOBS = text(
+    f"""
+    DELETE FROM jobs WHERE id IN (
+        SELECT id FROM jobs
+        WHERE (status IN ('succeeded', 'cancelled')
+               AND finished_at < now() - interval '{SUCCEEDED_RETENTION_DAYS} days')
+           OR (status = 'dead'
+               AND finished_at < now() - interval '{DEAD_RETENTION_DAYS} days')
+        LIMIT {BATCH})
+    """
+)
+_PURGE_HEARTBEATS = text(
+    "DELETE FROM worker_heartbeats WHERE COALESCE(stopped_at, seen_at) "
+    f"< now() - interval '{HEARTBEAT_RETENTION_DAYS} days'"
+)
+
+
+class NoPayload(JobPayload):
+    pass
+
+
+@job_kind(
+    "maintenance.purge_jobs",
+    NoPayload,
+    queue="maintenance",
+    max_attempts=3,
+    timeout_s=300,
+    lease_s=900,
+)
+async def purge_jobs(ctx: JobContext, _payload: NoPayload) -> dict[str, Any]:
+    deleted = 0
+    for _ in range(MAX_BATCHES):
+        async with ctx.sessions() as session, session.begin():
+            count = (await session.execute(_PURGE_JOBS)).rowcount  # type: ignore[attr-defined]
+        deleted += count
+        if count < BATCH:
+            break
+    async with ctx.sessions() as session, session.begin():
+        workers = (await session.execute(_PURGE_HEARTBEATS)).rowcount  # type: ignore[attr-defined]
+    log.info("jobs_purged", jobs=deleted, heartbeats=workers)
+    return {"jobs": deleted, "heartbeats": workers}
+
+
+@job_kind(
+    "maintenance.sessions_cleanup",
+    NoPayload,
+    queue="maintenance",
+    max_attempts=3,
+    timeout_s=300,
+    lease_s=900,
+)
+async def sessions_cleanup(ctx: JobContext, _payload: NoPayload) -> dict[str, Any]:
+    from packly.modules.identity.sessions import SessionService
+
+    async with ctx.sessions() as session:
+        deleted, cleared = await SessionService(session).cleanup(SESSION_RETENTION_DAYS)
+    return {"sessions": deleted, "recoveries": cleared}
