@@ -50,6 +50,10 @@ ROUTES: dict[tuple[str, str], str] = {
     ("HEAD", "/docs/oauth2-redirect"): "public",
     ("GET", "/redoc"): "public",
     ("HEAD", "/redoc"): "public",
+    # Provider webhook (Phase 3, Step 3.4): no session; authenticated by the
+    # Svix signature (tests/runtime/test_email.py), 404 while unconfigured.
+    # Hidden from the OpenAPI schema: it is not part of the frontend contract.
+    ("POST", "/v1/webhooks/resend"): "public",
     # Health
     ("GET", "/healthz"): "public",
     ("GET", "/readyz"): "public",
@@ -150,6 +154,7 @@ def test_every_documented_operation_is_registered():
         "/docs",
         "/docs/oauth2-redirect",
         "/redoc",
+        "/v1/webhooks/resend",
     }
 
 

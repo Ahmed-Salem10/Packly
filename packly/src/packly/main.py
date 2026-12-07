@@ -21,6 +21,7 @@ from packly.modules.identity.invitations_router import router as invitations_rou
 from packly.modules.identity.members_router import router as members_router
 from packly.modules.identity.organizations_router import router as orgs_router
 from packly.modules.identity.router import auth_router, me_router, router
+from packly.runtime.email.webhook import router as webhook_router
 
 # Path prefix -> body limit for routes that accept larger bodies (Step 3.F).
 BODY_LIMIT_OVERRIDES: dict[str, int] = {}
@@ -68,6 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(invitations_router)
     app.include_router(admin_router)
     app.include_router(catalog_router)
+    app.include_router(webhook_router)  # Step 3.4: signature-authenticated
     app.include_router(health_router)  # /healthz (liveness), /readyz (readiness)
 
     _add_security_schemes(app)

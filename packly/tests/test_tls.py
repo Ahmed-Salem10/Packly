@@ -218,6 +218,7 @@ EXPECTED_SETTINGS = [
     "redis_ssl_ca_certs",
     "redis_url",
     "resend_api_key",
+    "resend_webhook_secret",  # Step 3.4: webhook off (404) unless set
     "session_absolute_days",
     "session_idle_days",
     "session_refresh_recovery_seconds",

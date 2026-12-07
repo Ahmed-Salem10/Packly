@@ -88,7 +88,12 @@ async def test_retention_purges_only_expired_jobs(engine):
     assert remaining.isdisjoint(gone)
     assert workers == {"live"}
     assert purge is not None and purge.status == "succeeded"
-    assert purge.result == {"jobs": 3, "heartbeats": 1}
+    assert purge.result == {
+        "jobs": 3,
+        "heartbeats": 1,
+        "emails": 0,
+        "webhook_events": 0,
+    }
 
 
 async def test_sessions_cleanup_job_runs_the_session_service(engine):
@@ -192,4 +197,48 @@ async def test_maintenance_jobs_are_idempotent(engine):
     )
     first = await maintenance.purge_jobs(ctx, maintenance.NoPayload())
     second = await maintenance.purge_jobs(ctx, maintenance.NoPayload())
-    assert first["jobs"] == 1 and second == {"jobs": 0, "heartbeats": 0}
+    assert first["jobs"] == 1
+    assert second == {"jobs": 0, "heartbeats": 0, "emails": 0, "webhook_events": 0}
+
+
+async def test_email_and_webhook_retention(engine):
+    sessions = sessions_for(engine)
+    async with sessions() as s, s.begin():
+        await s.execute(
+            text(
+                "INSERT INTO email_messages (id, kind, status, created_at) VALUES"
+                " (gen_random_uuid(), 'r.old_sent', 'sent', now() - interval '181 days'),"
+                " (gen_random_uuid(), 'r.new_sent', 'sent', now() - interval '179 days'),"
+                " (gen_random_uuid(), 'r.old_queued', 'queued', now() - interval '181 days')"
+            )
+        )
+        await s.execute(
+            text(
+                "INSERT INTO webhook_events (provider, event_id, received_at) VALUES"
+                " ('r', 'old', now() - interval '31 days'), ('r', 'new', now())"
+            )
+        )
+    try:
+        await enqueue_due(sessions, schedules=(SCHEDULES[0],))
+        await run_until_idle(_maintenance_worker(engine))
+        async with sessions() as s:
+            kinds = set(
+                (
+                    await s.scalars(
+                        text("SELECT kind FROM email_messages WHERE kind LIKE 'r.%'")
+                    )
+                ).all()
+            )
+            events = set(
+                (
+                    await s.scalars(
+                        text("SELECT event_id FROM webhook_events WHERE provider = 'r'")
+                    )
+                ).all()
+            )
+        assert kinds == {"r.new_sent", "r.old_queued"}  # a queued message is still owed
+        assert events == {"new"}
+    finally:
+        async with sessions() as s, s.begin():
+            await s.execute(text("DELETE FROM email_messages WHERE kind LIKE 'r.%'"))
+            await s.execute(text("DELETE FROM webhook_events WHERE provider = 'r'"))

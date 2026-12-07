@@ -6,7 +6,10 @@ complete before any job is claimed or enqueued.
 
 import importlib
 
-KIND_MODULES: tuple[str, ...] = ("packly.runtime.jobs.maintenance",)
+KIND_MODULES: tuple[str, ...] = (
+    "packly.runtime.jobs.maintenance",
+    "packly.runtime.email.service",
+)
 
 
 def load_all() -> None:

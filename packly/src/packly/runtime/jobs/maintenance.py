@@ -21,6 +21,8 @@ log = structlog.get_logger("jobs.maintenance")
 SUCCEEDED_RETENTION_DAYS = 7
 DEAD_RETENTION_DAYS = 30
 HEARTBEAT_RETENTION_DAYS = 1
+EMAIL_RETENTION_DAYS = 180
+WEBHOOK_EVENT_RETENTION_DAYS = 30
 SESSION_RETENTION_DAYS = 30
 BATCH = 1000
 MAX_BATCHES = 50
@@ -39,6 +41,18 @@ _PURGE_JOBS = text(
 _PURGE_HEARTBEATS = text(
     "DELETE FROM worker_heartbeats WHERE COALESCE(stopped_at, seen_at) "
     f"< now() - interval '{HEARTBEAT_RETENTION_DAYS} days'"
+)
+
+
+# Email messages: finished ones only (a queued message is still owed a send).
+_PURGE_EMAILS = text(
+    "DELETE FROM email_messages WHERE status <> 'queued' "
+    f"AND created_at < now() - interval '{EMAIL_RETENTION_DAYS} days'"
+)
+# Replays older than the signature tolerance (5 minutes) are already refused.
+_PURGE_WEBHOOK_EVENTS = text(
+    "DELETE FROM webhook_events "
+    f"WHERE received_at < now() - interval '{WEBHOOK_EVENT_RETENTION_DAYS} days'"
 )
 
 
@@ -64,8 +78,21 @@ async def purge_jobs(ctx: JobContext, _payload: NoPayload) -> dict[str, Any]:
             break
     async with ctx.sessions() as session, session.begin():
         workers = (await session.execute(_PURGE_HEARTBEATS)).rowcount  # type: ignore[attr-defined]
-    log.info("jobs_purged", jobs=deleted, heartbeats=workers)
-    return {"jobs": deleted, "heartbeats": workers}
+        emails = (await session.execute(_PURGE_EMAILS)).rowcount  # type: ignore[attr-defined]
+        events = (await session.execute(_PURGE_WEBHOOK_EVENTS)).rowcount  # type: ignore[attr-defined]
+    log.info(
+        "jobs_purged",
+        jobs=deleted,
+        heartbeats=workers,
+        emails=emails,
+        webhook_events=events,
+    )
+    return {
+        "jobs": deleted,
+        "heartbeats": workers,
+        "emails": emails,
+        "webhook_events": events,
+    }
 
 
 @job_kind(

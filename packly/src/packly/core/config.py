@@ -309,6 +309,9 @@ class Settings(BaseSettings):
     # bound to loopback unless the deployment sets an internal interface.
     metrics_port: int | None = None
     metrics_host: str = "127.0.0.1"
+    # Step 3.4: Resend webhook signing secret ("whsec_..."). Unset = the
+    # webhook endpoint answers 404 (Q8: enabled with hosting).
+    resend_webhook_secret: SecretStr | None = None
 
     # The same variable uvicorn reads for --forwarded-allow-ips. Required in
     # production; when unset elsewhere, uvicorn trusts only 127.0.0.1 and ::1.
@@ -425,6 +428,15 @@ class Settings(BaseSettings):
             or not 1024 <= self.metrics_port <= 65535
         ):
             raise ConfigError("METRICS_PORT must be between 1024 and 65535.")
+        if self.resend_webhook_secret is not None:
+            from packly.runtime.email.signing import decode_secret
+
+            try:
+                decode_secret(self.resend_webhook_secret.get_secret_value())
+            except ValueError:
+                raise ConfigError(
+                    "RESEND_WEBHOOK_SECRET must be the 'whsec_...' signing secret."
+                ) from None
         if self.db_lock_timeout_ms > self.db_statement_timeout_ms:
             raise ConfigError(
                 "DB_LOCK_TIMEOUT_MS must not exceed DB_STATEMENT_TIMEOUT_MS."
