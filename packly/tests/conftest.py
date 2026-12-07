@@ -105,6 +105,9 @@ def _is_local(host: str | None) -> bool:
 
 # ───────────── Destructive end-to-end database tests: explicit opt-in ─────────────
 E2E_DB_OPT_IN = "PACKLY_RUN_E2E_DB_TESTS"
+# Step 2.8: tests that start their own throwaway Docker containers (real
+# PostgreSQL/Redis over TLS, the production image). Opt-in, like e2e_db.
+DOCKER_OPT_IN = "PACKLY_RUN_DOCKER_TESTS"
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -112,18 +115,23 @@ def pytest_configure(config: pytest.Config) -> None:
         "markers",
         f"e2e_db: drops and recreates packly_e2e; runs only with {E2E_DB_OPT_IN}=1",
     )
+    config.addinivalue_line(
+        "markers",
+        f"docker: starts throwaway containers; runs only with {DOCKER_OPT_IN}=1",
+    )
 
 
 def pytest_collection_modifyitems(
     config: pytest.Config, items: list[pytest.Item]
 ) -> None:
-    """Deselect (not skip) ``e2e_db`` tests unless explicitly opted in."""
-    if os.environ.get(E2E_DB_OPT_IN) == "1":
-        return
-    destructive = [item for item in items if item.get_closest_marker("e2e_db")]
-    if destructive:
-        config.hook.pytest_deselected(items=destructive)
-        items[:] = [item for item in items if not item.get_closest_marker("e2e_db")]
+    """Deselect (not skip) ``e2e_db`` and ``docker`` tests unless opted in."""
+    for marker, opt_in in (("e2e_db", E2E_DB_OPT_IN), ("docker", DOCKER_OPT_IN)):
+        if os.environ.get(opt_in) == "1":
+            continue
+        chosen = [item for item in items if item.get_closest_marker(marker)]
+        if chosen:
+            config.hook.pytest_deselected(items=chosen)
+            items[:] = [item for item in items if not item.get_closest_marker(marker)]
 
 
 # ───────────────────────── Post-import verification (no I/O) ─────────────

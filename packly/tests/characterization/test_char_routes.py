@@ -26,9 +26,9 @@ Access classes:
   the caller on their own membership (leave) and owners on anyone else's;
   others get 403. Since Step 2.5 (member removal).
 
-Note: the framework documentation routes are public in every environment,
-including production. Whether to disable them in production is a Phase 3
-hardening decision, not a test concern.
+Note: the framework documentation routes are listed because this inventory
+is built from the test app. Production does not register them (Step 2.8, H3:
+tests/test_api_docs.py).
 """
 
 from typing import Any

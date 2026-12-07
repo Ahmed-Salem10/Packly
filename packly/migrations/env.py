@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from packly.core.config import get_settings
 from packly.core.models import Base
+from packly.core.tls import database_connect_args
 from packly.modules.identity.models import Users,Organizations,Memberships,Sessions
 from packly.modules.catalog.models import Factory,Capability
 import packly.core.idempotency  # noqa: F401
@@ -93,6 +94,8 @@ async def run_async_migrations() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        # Production: verified TLS, exactly like the application (Step 2.8, H1).
+        connect_args=database_connect_args(get_settings()),
     )
 
     async with connectable.connect() as connection:

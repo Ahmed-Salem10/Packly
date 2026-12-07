@@ -13,7 +13,7 @@ from functools import lru_cache
 from itertools import islice
 from pathlib import Path
 from typing import Any, Literal
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from dotenv import dotenv_values
 from pydantic import PositiveInt, SecretStr, model_validator
@@ -22,6 +22,8 @@ from pydantic_settings import (
     PydanticBaseSettingsSource,
     SettingsConfigDict,
 )
+
+from packly.core.tls import CAFileProblem, check_ca_file
 
 AppEnv = Literal["development", "test", "production"]
 EmailProvider = Literal["console", "resend", "outbox"]
@@ -50,10 +52,41 @@ class ConfigError(Exception):
     """Invalid configuration. The message names the variable, never its value."""
 
 
-# Replaced by APP_ENV. Rejected when the NAME is present anywhere, whatever its
-# value: "false", empty, or a bare `IS_PRODUCTION` line with no "=" in .env.
-# Names are compared case-insensitively, like pydantic-settings matches them.
-_LEGACY_VARIABLE = "IS_PRODUCTION"
+# Retired variables. Rejected when the NAME is present anywhere (environment,
+# dotenv file, init argument), whatever its value: "false", empty, or a bare
+# `NAME` line with no "=" in .env. Names are compared case-insensitively, like
+# pydantic-settings matches them. Each message is fixed and never shows a value.
+_LEGACY_VARIABLES: dict[str, str] = {
+    # Replaced by APP_ENV.
+    "IS_PRODUCTION": (
+        "IS_PRODUCTION is no longer supported: remove it and set "
+        "APP_ENV=development, test or production."
+    ),
+    # Step 2.8 (H5, D5): unused; a key placed here would sit unvalidated.
+    "LLM_KEY": (
+        "LLM_KEY is no longer supported: it was never used. Remove it; "
+        "do not store unused credentials in the configuration."
+    ),
+}
+
+# Query parameters that would configure TLS from the URL. In production TLS is
+# configured only by the application (DATABASE_SSL_ROOT_CERT).
+_DATABASE_TLS_PARAMETERS = frozenset(
+    {
+        "ssl",
+        "sslmode",
+        "sslrootcert",
+        "sslcert",
+        "sslkey",
+        "sslcrl",
+        "sslpassword",
+        "sslnegotiation",
+        "direct_tls",
+        "ssl_min_protocol_version",
+        "ssl_max_protocol_version",
+        "sslsni",
+    }
+)
 
 
 def _configured_env_files(env_file: Any) -> list[str | os.PathLike[str]]:
@@ -90,7 +123,7 @@ def _resolve_env_file(file: str | os.PathLike[str], depth: int) -> Path | None:
     return None
 
 
-def _dotenv_has_legacy_variable(path: Path, encoding: str) -> bool:
+def _dotenv_has_legacy_variable(path: Path, encoding: str, name: str) -> bool:
     """Whether python-dotenv (the parser pydantic-settings uses) loads the name.
 
     Every key syntax it accepts counts: ``KEY=v``, bare ``KEY``, ``'KEY'=v``,
@@ -101,8 +134,7 @@ def _dotenv_has_legacy_variable(path: Path, encoding: str) -> bool:
         # pydantic-settings. Not inspected (see known limitations).
         return False
     keys = dotenv_values(path, interpolate=False, encoding=encoding)
-    name = _LEGACY_VARIABLE.lower()
-    return any(key.lower() == name for key in keys)
+    return any(key.lower() == name.lower() for key in keys)
 
 
 def _legacy_variable_present(
@@ -110,15 +142,16 @@ def _legacy_variable_present(
     env_files: list[str | os.PathLike[str]],
     env_file_depth: int,
     encoding: str,
+    name: str,
 ) -> bool:
-    name = _LEGACY_VARIABLE.lower()
-    if any(key.lower() == name for key in init_kwargs):
+    lowered = name.lower()
+    if any(key.lower() == lowered for key in init_kwargs):
         return True
-    if any(key.lower() == name for key in os.environ):
+    if any(key.lower() == lowered for key in os.environ):
         return True
     for env_file in env_files:
         path = _resolve_env_file(env_file, env_file_depth)
-        if path is not None and _dotenv_has_legacy_variable(path, encoding):
+        if path is not None and _dotenv_has_legacy_variable(path, encoding, name):
             return True
     return False
 
@@ -243,8 +276,10 @@ class Settings(BaseSettings):
 
     database_url: str
     redis_url: str
-    # Unused by the application today; kept optional by decision.
-    llm_key: SecretStr | None = None
+    # Production only (Step 2.8, H1/H2): absolute paths of mounted CA files.
+    # Not read in development or test.
+    database_ssl_root_cert: str | None = None  # required in production
+    redis_ssl_ca_certs: str | None = None  # optional; else the system store
 
     max_attempts: PositiveInt = 5
     otp_secret_key: SecretStr
@@ -293,19 +328,18 @@ class Settings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """Default sources and order; first reject the legacy variable."""
+        """Default sources and order; first reject retired variables."""
         # Read from the dotenv source itself, so per-call overrides
         # (_env_file, _env_file_depth, _env_file_encoding) are honoured.
-        if _legacy_variable_present(
-            getattr(init_settings, "init_kwargs", {}),
-            _configured_env_files(getattr(dotenv_settings, "env_file", None)),
-            getattr(dotenv_settings, "env_file_depth", 0) or 0,
-            getattr(dotenv_settings, "env_file_encoding", None) or "utf-8",
-        ):
-            raise ConfigError(
-                "IS_PRODUCTION is no longer supported: remove it and set "
-                "APP_ENV=development, test or production."
-            )
+        for name, message in _LEGACY_VARIABLES.items():
+            if _legacy_variable_present(
+                getattr(init_settings, "init_kwargs", {}),
+                _configured_env_files(getattr(dotenv_settings, "env_file", None)),
+                getattr(dotenv_settings, "env_file_depth", 0) or 0,
+                getattr(dotenv_settings, "env_file_encoding", None) or "utf-8",
+                name,
+            ):
+                raise ConfigError(message)
         return init_settings, env_settings, dotenv_settings, file_secret_settings
 
     @property
@@ -421,6 +455,64 @@ class Settings(BaseSettings):
             raise ConfigError(
                 "JWT_SECRET_KEY and OTP_SECRET_KEY must be different (production)."
             )
+        self._validate_database_tls()
+        self._validate_redis_tls()
+
+    # ───── Step 2.8, H1/H2: verified TLS to the data stores (no exception) ─────
+    def _validate_database_tls(self) -> None:
+        try:
+            query = parse_qsl(urlsplit(self.database_url).query, keep_blank_values=True)
+        except ValueError:
+            raise ConfigError("DATABASE_URL is not a valid URL.") from None
+        if any(key.lower() in _DATABASE_TLS_PARAMETERS for key, _ in query):
+            raise ConfigError(
+                "DATABASE_URL must not contain TLS parameters (ssl, sslmode, "
+                "sslrootcert, ...) in production: TLS is always verified, with "
+                "the CA in DATABASE_SSL_ROOT_CERT."
+            )
+        path = (self.database_ssl_root_cert or "").strip()
+        if not path:
+            raise ConfigError(
+                "DATABASE_SSL_ROOT_CERT is required in production: the absolute "
+                "path of the mounted CA certificate of the database server."
+            )
+        _check_ca("DATABASE_SSL_ROOT_CERT", path)
+
+    def _validate_redis_tls(self) -> None:
+        if not self.redis_url.startswith("rediss://"):
+            raise ConfigError("REDIS_URL must use rediss:// (TLS) in production.")
+        try:
+            parts = urlsplit(self.redis_url)
+            parts.port  # noqa: B018 - raises ValueError for an invalid port
+        except ValueError:
+            raise ConfigError("REDIS_URL is not a valid URL.") from None
+        if not parts.hostname:
+            raise ConfigError("REDIS_URL must name the Redis host.")
+        if parts.query or parts.fragment or "?" in self.redis_url:
+            raise ConfigError(
+                "REDIS_URL must not contain query parameters in production: "
+                "TLS verification is configured by the application."
+            )
+        if not parts.password:
+            raise ConfigError(
+                "REDIS_URL must include a password in production "
+                "(rediss://:password@host:port/db)."
+            )
+        database = parts.path.lstrip("/")
+        if database and not database.isdigit():
+            raise ConfigError("REDIS_URL database must be a number.")
+        if self.redis_ssl_ca_certs is not None:
+            path = self.redis_ssl_ca_certs.strip()
+            if not path:
+                raise ConfigError("REDIS_SSL_CA_CERTS must not be empty when set.")
+            _check_ca("REDIS_SSL_CA_CERTS", path)
+
+
+def _check_ca(name: str, path: str) -> None:
+    try:
+        check_ca_file(path)
+    except CAFileProblem as problem:
+        raise ConfigError(f"{name} {problem.reason} (production).") from None
 
 
 @lru_cache
