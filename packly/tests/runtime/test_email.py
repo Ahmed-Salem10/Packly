@@ -574,6 +574,11 @@ async def test_open_breaker_defers_without_calling_the_provider(engine, committe
             )
         ).one()
     assert tuple(row) == ("queued", "provider_circuit_open")
+    async with committed["sessions"]() as s:
+        attempts = await s.scalar(
+            select(Jobs.attempts).where(Jobs.kind == "email.send")
+        )
+    assert attempts == 0  # a deferral does not use one of the message's attempts
 
 
 async def test_transient_provider_failures_feed_the_breaker(engine, committed):

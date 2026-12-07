@@ -64,6 +64,7 @@ from packly.runtime.jobs.registry import (
     REGISTRY,
     JobCancelled,
     JobContext,
+    JobDeferred,
     JobKind,
     PermanentJobError,
     TransientJobError,
@@ -176,6 +177,12 @@ _RETRY = text(
 _RELEASE = text(
     "UPDATE jobs SET status = 'queued', run_at = now(), lease_until = NULL, "
     "locked_by = NULL, attempts = GREATEST(attempts - 1, 0) " + _GUARD
+)
+_DEFER = text(
+    "UPDATE jobs SET status = 'queued', last_error_code = :code, "
+    "last_error_at = now(), run_at = now() + make_interval(secs => :delay), "
+    "lease_until = NULL, locked_by = NULL, attempts = GREATEST(attempts - 1, 0) "
+    + _GUARD
 )
 _EXTEND = text(
     "UPDATE jobs SET lease_until = now() + make_interval(secs => :lease) "
@@ -314,9 +321,27 @@ class Worker:
         scheduler = asyncio.create_task(self._schedule_loop(), name="jobs-schedule")
         log.info("worker_started", worker_id=self.worker_id, queues=list(self.queues))
         try:
+            failures = 0
             while not self._stopping.is_set():
                 self.loop_tick = asyncio.get_running_loop().time()
-                await self.run_once()
+                try:
+                    await self.run_once()
+                    failures = 0
+                except Exception as error:  # noqa: BLE001 - next tick retries
+                    # PostgreSQL unreachable, a failover: keep the process and
+                    # retry with backoff. /readyz reports the database state.
+                    failures += 1
+                    log.warning(
+                        "worker_claim_failed",
+                        error=type(error).__name__,
+                        failures=failures,
+                    )
+                    with contextlib.suppress(TimeoutError):
+                        await asyncio.wait_for(
+                            self._stopping.wait(),
+                            min(30.0, self.poll_interval_s * 2**failures),
+                        )
+                    continue
                 self._wake.clear()
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(self._wake.wait(), self.poll_interval_s)
@@ -448,6 +473,14 @@ class Worker:
         except JobCancelled:
             await self._finish(row, _CANCELLED, {}, "cancelled", None)
             log.info("job_cancelled")
+        except JobDeferred as deferred:
+            if await self._cancel_flag(row.id):
+                await self._finish(row, _CANCELLED, {}, "cancelled", deferred.code)
+                log.info("job_cancelled", error_code=deferred.code)
+            else:
+                params = {"code": deferred.code, "delay": deferred.delay_s}
+                await self._finish(row, _DEFER, params, "deferred", deferred.code)
+                log.info("job_deferred", error_code=deferred.code)
         except PermanentJobError as error:
             await self._finish(row, _DEAD, {"code": error.code}, "dead", error.code)
             log.error("job_dead", error_code=error.code)

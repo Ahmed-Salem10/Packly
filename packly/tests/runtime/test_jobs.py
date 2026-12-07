@@ -432,6 +432,30 @@ async def test_shutdown_lets_a_job_finish_inside_the_drain_window(engine):
     assert (row.status, row.attempts, row.locked_by) == ("succeeded", 1, None)
 
 
+async def test_the_claim_loop_survives_a_database_error(engine, monkeypatch):
+    w = worker(engine)
+    w.poll_interval_s = 0.01
+    calls = {"n": 0}
+    real = w.run_once
+
+    async def flaky():
+        calls["n"] += 1
+        if calls["n"] <= 2:
+            raise OSError("connection refused")
+        return await real()
+
+    monkeypatch.setattr(w, "run_once", flaky)
+    job_id = await add(engine, 3)
+    runner = asyncio.create_task(w.run())
+    for _ in range(300):
+        if (await job(engine, job_id)).status == "succeeded":
+            break
+        await asyncio.sleep(0.02)
+    w.stop()
+    await asyncio.wait_for(runner, 10)
+    assert calls["n"] > 2 and (await job(engine, job_id)).status == "succeeded"
+
+
 async def test_notify_wakes_a_listening_worker(engine):
     w = Worker(engine, kinds={"test.item": REGISTRY["test.item"]}, poll_interval_s=30)
     runner = asyncio.create_task(w.run())

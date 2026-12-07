@@ -38,6 +38,7 @@ from packly.runtime.email.templates import TEMPLATES
 from packly.runtime.jobs.enqueue import enqueue
 from packly.runtime.jobs.registry import (
     JobContext,
+    JobDeferred,
     JobPayload,
     PermanentJobError,
     TransientJobError,
@@ -173,14 +174,10 @@ async def send_email(ctx: JobContext, payload: SendEmail) -> dict[str, Any]:
     try:
         await EMAIL_BREAKER.before_call()
     except CircuitOpen as open_:
-        # The provider was not called. Retried after the cool-down; the last
-        # attempt closes the message like any exhausted transient failure.
-        if ctx.attempt >= ctx.max_attempts:
-            await _close(ctx, payload.message_id, "failed", "provider_circuit_open")
-            EMAIL_SEND.inc(kind=kind, outcome="failed")
-        else:
-            EMAIL_SEND.inc(kind=kind, outcome="deferred")
-        raise TransientJobError("provider_circuit_open", open_.retry_after) from None
+        # The provider was not called: deferred until the breaker's next
+        # probe, without using one of the message's attempts.
+        EMAIL_SEND.inc(kind=kind, outcome="deferred")
+        raise JobDeferred("provider_circuit_open", open_.retry_after) from None
     try:
         provider_id = await get_email_provider().send(
             OutgoingEmail(address, subject, body, f"email:{payload.message_id}")

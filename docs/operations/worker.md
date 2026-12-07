@@ -66,13 +66,14 @@ those jobs: they run again (at least once).
 | Symptom | Check | Action |
 |---|---|---|
 | `jobs_oldest_queued_seconds` rising | `workers_live`, worker logs | Start or restart workers; check `/readyz`. |
-| Worker unhealthy, restarting | logs for `worker_loop_failed`, database reachability | Fix the database or network; jobs held by the dead worker return after their lease. |
+| Worker not ready, `worker_claim_failed` in logs | `/readyz`, database reachability | The worker keeps retrying (backoff up to 30 s) without exiting. Fix the database or network. |
+| Worker process died | orchestrator restarts | Jobs it held return after their lease (and run again: at least once). |
 | Jobs stuck `running` | `python -m packly.cli.jobs list --status running` | Wait for the lease to expire (the reaper requeues them); never edit rows by hand. |
 | Many `dead` jobs | `python -m packly.cli.jobs show <id>` for `last_error_code` | Fix the cause, then `python -m packly.cli.jobs requeue <id>` (audited). |
 | Job must not run | — | `python -m packly.cli.jobs cancel <id>`: queued jobs end now, running jobs at their next checkpoint (audited). |
-| Emails deferred with `provider_circuit_open` | `circuit_breaker_open{provider="email"}`, provider status | Nothing: the breaker probes every 60 s and closes when the provider recovers. Jobs keep their attempts budget. |
+| Emails deferred with `provider_circuit_open` | `circuit_breaker_open{provider="email"}`, provider status | Nothing: the breaker probes every 60 s and closes when the provider recovers. Deferrals do not use attempts, so messages wait out the outage. |
 | Redis down | API `/readyz` | Rate-limited routes answer 503 (fail closed). The worker keeps running; the circuit breaker lets calls through. |
-| PostgreSQL down | `/readyz` | Workers keep retrying the connection; nothing is lost (jobs live in PostgreSQL). |
+| PostgreSQL down | `/readyz` | Workers stay up and retry; nothing is lost (jobs live in PostgreSQL). |
 | Files missing after a restore | logs for `file_object_missing` | See `docs/operations/file-storage.md` (back up the volume with the database). |
 
 All CLI commands run in the same image with the production settings:

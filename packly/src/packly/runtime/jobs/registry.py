@@ -23,6 +23,20 @@ class JobPayload(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class JobDeferred(Exception):
+    """Not attempted: run again after ``delay_s`` without using an attempt.
+
+    For work that was refused before it started, such as a provider behind an
+    open circuit breaker. The job stays queued as long as the condition lasts;
+    ``jobs_oldest_queued_seconds`` shows it.
+    """
+
+    def __init__(self, code: str, delay_s: float) -> None:
+        super().__init__(code)
+        self.code = code[:64]
+        self.delay_s = max(1.0, float(delay_s))
+
+
 class TransientJobError(Exception):
     """Retry later (timeouts, provider 5xx/429, a dependency down).
 
