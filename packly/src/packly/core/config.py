@@ -11,7 +11,7 @@ import os
 from collections.abc import Iterable
 from functools import lru_cache
 from itertools import islice
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 from urllib.parse import parse_qsl, urlsplit
 
@@ -305,7 +305,10 @@ class Settings(BaseSettings):
     db_lock_timeout_ms: int = 5_000
     max_request_body_bytes: int = 1_048_576
     # File storage: a private directory (a mounted volume in deployments),
-    # never served directly. Deployments set STORAGE_ROOT to the mounted volume.
+    # never served directly. Production requires an absolute POSIX path with
+    # no ".." segment (the image sets /data/files, its volume mount point);
+    # a relative path would silently store tenant files under the working
+    # directory of whichever process started the app.
     storage_root: str = "var/files"
     max_upload_bytes: int = Field(default=10 * 1_048_576, ge=1024, le=100 * 1_048_576)
     org_storage_quota_bytes: int = Field(default=1024 * 1_048_576, ge=1_048_576)
@@ -502,6 +505,15 @@ class Settings(BaseSettings):
             )
         self._validate_database_tls()
         self._validate_redis_tls()
+        self._validate_storage_root()
+
+    def _validate_storage_root(self) -> None:
+        root = PurePosixPath(self.storage_root)
+        if not root.is_absolute() or ".." in root.parts or root == PurePosixPath("/"):
+            raise ConfigError(
+                "STORAGE_ROOT must be an absolute path to a dedicated directory "
+                "(production), e.g. /data/files."
+            )
 
     # ───── Step 2.8, H1/H2: verified TLS to the data stores (no exception) ─────
     def _validate_database_tls(self) -> None:

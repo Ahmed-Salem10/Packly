@@ -57,6 +57,7 @@ RUN groupadd --system --gid 10001 app \
     && python -m pip uninstall --yes --no-input pip     && install -d -o 10001 -g 10001 -m 0700 /data/files
 
 ENV PATH="/app/.venv/bin:${PATH}" \
+    STORAGE_ROOT=/data/files \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
