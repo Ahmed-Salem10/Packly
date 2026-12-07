@@ -5,6 +5,7 @@ import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from "react
 import { useAuth } from "../auth/AuthProvider";
 import type { Me } from "../api/http";
 import {
+  BellIcon,
   BoxIcon,
   BuildingIcon,
   CheckIcon,
@@ -18,6 +19,8 @@ import {
 } from "../components/icons";
 import { Notice, cx } from "../components/ui";
 import { useMyInvitations } from "../features/invitations/queries";
+import { unreadLabel } from "../features/notifications/labels";
+import { useUnreadCount } from "../features/notifications/queries";
 import { ROLE_LABEL, TYPE_LABEL } from "../features/organizations/labels";
 import type { NavItem } from "./nav";
 import { navFor, staffNav } from "./nav";
@@ -72,6 +75,7 @@ export function AppShell({ me }: { me: Me }) {
           </button>
           <OrgSwitcher me={me} active={active} />
           <div className="flex-1" />
+          <NotificationsLink />
           <InvitationsLink />
           <UserMenu me={me} />
         </header>
@@ -250,6 +254,29 @@ function UserMenu({ me }: { me: Me }) {
  * Header link to my invitations with their count (Step 2.6 design 8). The
  * count is in the accessible name ("دعواتي (2)"); the dot is decorative.
  */
+/** Header bell (Phase 3, Step 3.5): unread count, polled every 60 s. */
+function NotificationsLink() {
+  const { data } = useUnreadCount();
+  const count = data?.unread_count ?? 0;
+  return (
+    <Link
+      to="/notifications"
+      aria-label={unreadLabel(count)}
+      className="relative grid size-10 place-items-center rounded-control text-on-surface-variant hover:bg-surface-low hover:text-on-surface"
+    >
+      <BellIcon size={20} />
+      {count > 0 && (
+        <span
+          aria-hidden="true"
+          className="absolute -end-0.5 -top-0.5 grid min-w-5 place-items-center rounded-full bg-primary px-1 text-label-sm font-bold text-on-primary tabular-nums"
+        >
+          {count > 99 ? "99+" : count}
+        </span>
+      )}
+    </Link>
+  );
+}
+
 function InvitationsLink() {
   const { data } = useMyInvitations();
   const count = data?.length ?? 0;

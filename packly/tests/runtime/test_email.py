@@ -521,3 +521,31 @@ async def test_email_job_payload_carries_only_the_message_id(engine, committed):
         payload = await s.scalar(select(Jobs.payload).where(Jobs.kind == "email.send"))
     assert payload == {"message_id": str(message_id)}
     assert committed["email"] not in json.dumps(payload)
+
+
+async def test_opted_out_category_is_not_sent_but_security_mail_is(engine, committed):
+    async with committed["sessions"]() as s, s.begin():
+        await s.execute(
+            text(
+                "INSERT INTO notification_preferences (user_id, category, email_enabled)"
+                " VALUES (:u, 'invitations', false)"
+            ),
+            {"u": committed["user_id"]},
+        )
+    try:
+        invitation = await _queue(committed)
+        ownership = await _queue(
+            committed, kind="ownership.received", context={"organization_name": "Acme"}
+        )
+        await test_jobs.run_until_idle(_email_worker(engine))
+        assert (await _status(committed, invitation)).status == "cancelled"
+        assert (await _status(committed, ownership)).status == "sent"
+        assert [m.subject for m in committed["provider"].sent] == [
+            "You are now the owner of Acme on Packly"
+        ]
+    finally:
+        async with committed["sessions"]() as s, s.begin():
+            await s.execute(
+                text("DELETE FROM notification_preferences WHERE user_id = :u"),
+                {"u": committed["user_id"]},
+            )

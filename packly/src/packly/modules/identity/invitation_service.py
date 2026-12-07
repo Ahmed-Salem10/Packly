@@ -114,6 +114,16 @@ class InvitationService:
                 organization_id=org_id,
                 metadata={"invitation_id": str(invitation_id), "role": role.value},
             )
+            # Phase 3, Step 3.5: same transaction as the invitation.
+            from packly.modules.notifications.producers import on_invitation_created
+
+            await on_invitation_created(
+                self.session,
+                org_id=org_id,
+                invitation_id=invitation_id,
+                email=email,
+                role=role.value,
+            )
             row = await self.invitations.get(org_id, invitation_id)
             if row is None:  # just inserted in this transaction
                 raise RuntimeError("created invitation not readable")

@@ -88,6 +88,13 @@ ROUTES: dict[tuple[str, str], str] = {
         "/v1/organizations/{org_id}/invitations/{invitation_id}",
     ): "org_owner+staff_org",
     ("GET", "/v1/me/invitations"): "authenticated",
+    # Notifications (Phase 3, Step 3.5): the caller's own rows only
+    ("GET", "/v1/me/notifications"): "authenticated",
+    ("GET", "/v1/me/notifications/unread-count"): "authenticated",
+    ("POST", "/v1/me/notifications/{notification_id}/read"): "authenticated",
+    ("POST", "/v1/me/notifications/read-all"): "authenticated",
+    ("GET", "/v1/me/notification-preferences"): "authenticated",
+    ("PUT", "/v1/me/notification-preferences"): "authenticated",
     ("POST", "/v1/me/invitations/{invitation_id}/accept"): "authenticated",
     ("POST", "/v1/me/invitations/{invitation_id}/decline"): "authenticated",
     # Staff catalog (graded in Step 2.7)

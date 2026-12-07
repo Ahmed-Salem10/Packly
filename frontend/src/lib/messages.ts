@@ -29,6 +29,8 @@ const BY_CODE: Record<string, string | undefined> = {
   invitation_not_found: "هذه الدعوة لم تعد متاحة: ربما أُلغيت أو انتهت صلاحيتها أو تم الرد عليها.",
   // Platform runtime (Phase 3, Step 3.0)
   payload_too_large: "حجم البيانات المرسلة أكبر من المسموح. قلّل حجمها ثم حاول مرة أخرى.",
+  // Notifications (Phase 3, Step 3.5)
+  notification_not_found: "هذا الإشعار لم يعد متاحاً.",
 };
 
 export const SIGNED_OUT_MESSAGE = "انتهت الجلسة. سجّل الدخول مرة أخرى للمتابعة.";

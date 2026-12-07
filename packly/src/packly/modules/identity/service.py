@@ -430,6 +430,14 @@ class IdentityService:
                 organization_id=org_id,
                 metadata={"previous_owner_role": caller_role.value},
             )
+            if target.role != MembershipType.owner:  # Step 3.5: a new owner
+                from packly.modules.notifications.producers import (
+                    on_ownership_transferred,
+                )
+
+                await on_ownership_transferred(
+                    self.session, org_id=org_id, user_id=target_user_id
+                )
             result = OwnershipTransferResult(
                 target=await self._member_read(org_id, target_user_id),
                 previous_owner=await self._member_read(org_id, actor_id),

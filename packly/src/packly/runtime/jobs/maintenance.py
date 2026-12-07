@@ -23,6 +23,8 @@ DEAD_RETENTION_DAYS = 30
 HEARTBEAT_RETENTION_DAYS = 1
 EMAIL_RETENTION_DAYS = 180
 WEBHOOK_EVENT_RETENTION_DAYS = 30
+NOTIFICATION_READ_RETENTION_DAYS = 90
+NOTIFICATION_RETENTION_DAYS = 180
 SESSION_RETENTION_DAYS = 30
 BATCH = 1000
 MAX_BATCHES = 50
@@ -56,6 +58,13 @@ _PURGE_WEBHOOK_EVENTS = text(
 )
 
 
+_PURGE_NOTIFICATIONS = text(
+    "DELETE FROM notifications WHERE (read_at IS NOT NULL AND read_at < now() - "
+    f"interval '{NOTIFICATION_READ_RETENTION_DAYS} days') "
+    f"OR created_at < now() - interval '{NOTIFICATION_RETENTION_DAYS} days'"
+)
+
+
 class NoPayload(JobPayload):
     pass
 
@@ -80,18 +89,21 @@ async def purge_jobs(ctx: JobContext, _payload: NoPayload) -> dict[str, Any]:
         workers = (await session.execute(_PURGE_HEARTBEATS)).rowcount  # type: ignore[attr-defined]
         emails = (await session.execute(_PURGE_EMAILS)).rowcount  # type: ignore[attr-defined]
         events = (await session.execute(_PURGE_WEBHOOK_EVENTS)).rowcount  # type: ignore[attr-defined]
+        notes = (await session.execute(_PURGE_NOTIFICATIONS)).rowcount  # type: ignore[attr-defined]
     log.info(
         "jobs_purged",
         jobs=deleted,
         heartbeats=workers,
         emails=emails,
         webhook_events=events,
+        notifications=notes,
     )
     return {
         "jobs": deleted,
         "heartbeats": workers,
         "emails": emails,
         "webhook_events": events,
+        "notifications": notes,
     }
 
 

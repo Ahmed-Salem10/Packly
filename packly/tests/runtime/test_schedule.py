@@ -93,6 +93,7 @@ async def test_retention_purges_only_expired_jobs(engine):
         "heartbeats": 1,
         "emails": 0,
         "webhook_events": 0,
+        "notifications": 0,
     }
 
 
@@ -198,7 +199,13 @@ async def test_maintenance_jobs_are_idempotent(engine):
     first = await maintenance.purge_jobs(ctx, maintenance.NoPayload())
     second = await maintenance.purge_jobs(ctx, maintenance.NoPayload())
     assert first["jobs"] == 1
-    assert second == {"jobs": 0, "heartbeats": 0, "emails": 0, "webhook_events": 0}
+    assert second == {
+        "jobs": 0,
+        "heartbeats": 0,
+        "emails": 0,
+        "webhook_events": 0,
+        "notifications": 0,
+    }
 
 
 async def test_email_and_webhook_retention(engine):
