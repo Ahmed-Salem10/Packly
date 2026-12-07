@@ -39,6 +39,8 @@ AuditAction = Literal[
     "staff.bootstrapped",
     "admin.organization.viewed",
     "admin.organization.members_viewed",
+    "job.requeued",
+    "job.cancelled",
 ]
 
 ALLOWED_METADATA: dict[str, frozenset[str]] = {
@@ -56,6 +58,9 @@ ALLOWED_METADATA: dict[str, frozenset[str]] = {
     "staff.bootstrapped": frozenset({"os_user"}),
     "admin.organization.viewed": frozenset(),
     "admin.organization.members_viewed": frozenset(),
+    # Phase 3 (Step 3.1): operator actions on jobs; target is the job.
+    "job.requeued": frozenset({"kind"}),
+    "job.cancelled": frozenset({"kind"}),
 }
 
 # Identifiers only: lower-case words, field names, uuids, OS user names.

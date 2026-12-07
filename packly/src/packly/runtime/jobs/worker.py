@@ -1,0 +1,474 @@
+"""The job worker (design 7.4, 8).
+
+One worker process claims jobs from its queues with ``FOR UPDATE SKIP
+LOCKED`` in a short transaction, runs each in its own task with a timeout and
+a fresh session, extends leases while jobs run (heartbeat), and completes
+each job in a transaction guarded by ``locked_by`` and ``status`` so a worker
+that lost its lease can never complete a job another worker reclaimed.
+
+Wake-up: ``LISTEN packly_jobs`` on a dedicated connection plus a poll
+interval (NOTIFY is lost while no listener is connected).
+
+Expired leases (a crashed worker) are reclaimed by :func:`reap_expired`,
+which every worker runs on an interval; the statement is idempotent, so
+several workers running it is harmless (deviation from design 7.4, which
+scheduled the reaper as a maintenance job: one fewer moving part, and the
+reaper keeps working when the scheduler does not).
+
+Guarantee: every job runs at least once or ends ``dead``/``cancelled``.
+Exactly-once is not claimed (design 8.3).
+"""
+
+import asyncio
+import contextlib
+import functools
+import json
+import os
+import random
+import socket
+import uuid
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from typing import Any
+
+import structlog
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+
+from packly.core.logging import bind_correlation
+from packly.runtime.jobs.enqueue import NOTIFY_CHANNEL
+from packly.runtime.jobs.registry import (
+    REGISTRY,
+    JobContext,
+    JobKind,
+    PermanentJobError,
+    TransientJobError,
+)
+
+log = structlog.get_logger("jobs.worker")
+VERSION = "1"
+
+_CLAIM = text(
+    """
+    UPDATE jobs SET status = 'running', attempts = attempts + 1,
+        locked_by = :worker,
+        lease_until = now() + make_interval(
+            secs => COALESCE((CAST(:leases AS jsonb) ->> kind)::float, :default_lease)),
+        started_at = COALESCE(started_at, now())
+    WHERE id IN (
+        SELECT id FROM jobs
+        WHERE status = 'queued' AND run_at <= now()
+          AND queue = ANY(:queues) AND kind = ANY(:kinds)
+          AND NOT cancel_requested AND attempts < max_attempts
+        ORDER BY priority, run_at
+        LIMIT :limit
+        FOR UPDATE SKIP LOCKED)
+    RETURNING id, kind, payload, attempts, max_attempts, organization_id,
+              actor_user_id, correlation_id
+    """
+)
+_ATTEMPT_START = text(
+    "INSERT INTO job_attempts (job_id, attempt, worker_id) "
+    "VALUES (:id, :attempt, :worker) "
+    # A released attempt (shutdown) is not counted and is reused.
+    "ON CONFLICT (job_id, attempt) DO UPDATE SET worker_id = EXCLUDED.worker_id, "
+    "started_at = now(), finished_at = NULL, outcome = NULL, error_code = NULL"
+)
+_ATTEMPT_END = text(
+    "UPDATE job_attempts SET finished_at = now(), outcome = :outcome, "
+    "error_code = :code WHERE job_id = :id AND attempt = :attempt "
+    "AND finished_at IS NULL"
+)
+_GUARD = "WHERE id = :id AND locked_by = :worker AND status = 'running'"
+_SUCCEED = text(
+    "UPDATE jobs SET status = 'succeeded', result = CAST(:result AS jsonb), "
+    "lease_until = NULL, locked_by = NULL, finished_at = now() " + _GUARD
+)
+_DEAD = text(
+    "UPDATE jobs SET status = 'dead', last_error_code = :code, "
+    "last_error_at = now(), lease_until = NULL, locked_by = NULL, "
+    "finished_at = now() " + _GUARD
+)
+_CANCELLED = text(
+    "UPDATE jobs SET status = 'cancelled', lease_until = NULL, locked_by = NULL, "
+    "finished_at = now() " + _GUARD
+)
+_RETRY = text(
+    "UPDATE jobs SET status = 'queued', last_error_code = :code, "
+    "last_error_at = now(), run_at = now() + make_interval(secs => :delay), "
+    "lease_until = NULL, locked_by = NULL " + _GUARD
+)
+_RELEASE = text(
+    "UPDATE jobs SET status = 'queued', run_at = now(), lease_until = NULL, "
+    "locked_by = NULL, attempts = GREATEST(attempts - 1, 0) " + _GUARD
+)
+_EXTEND = text(
+    "UPDATE jobs SET lease_until = now() + make_interval(secs => :lease) "
+    + _GUARD
+    + " RETURNING cancel_requested"
+)
+_PROGRESS = text("UPDATE jobs SET progress = CAST(:progress AS jsonb) " + _GUARD)
+_CANCEL_FLAG = text("SELECT cancel_requested FROM jobs WHERE id = :id")
+_REAP = text(
+    """
+    WITH expired AS (
+        SELECT id FROM jobs
+        WHERE status = 'running' AND lease_until < now()
+        FOR UPDATE SKIP LOCKED)
+    UPDATE jobs j SET
+        status = CASE WHEN j.attempts >= j.max_attempts THEN 'dead' ELSE 'queued' END,
+        finished_at = CASE WHEN j.attempts >= j.max_attempts THEN now() END,
+        run_at = now(), lease_until = NULL, locked_by = NULL,
+        last_error_code = 'lease_expired', last_error_at = now()
+    FROM expired WHERE j.id = expired.id
+    RETURNING j.id, j.attempts, j.status
+    """
+)
+_REAP_ATTEMPTS = text(
+    "UPDATE job_attempts SET finished_at = now(), outcome = 'lease_expired' "
+    "WHERE job_id = ANY(:ids) AND finished_at IS NULL"
+)
+
+
+async def reap_expired(sessions: async_sessionmaker[AsyncSession]) -> int:
+    """Requeue (or kill at max attempts) running jobs whose lease expired."""
+    async with sessions() as session, session.begin():
+        rows = (await session.execute(_REAP)).all()
+        if rows:
+            await session.execute(_REAP_ATTEMPTS, {"ids": [r.id for r in rows]})
+    for row in rows:
+        log.warning("job_lease_expired", job_id=str(row.id), status=row.status)
+    return len(rows)
+
+
+def default_worker_id() -> str:
+    return f"{socket.gethostname()[:64]}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
+
+
+@dataclass
+class _Running:
+    task: asyncio.Task
+    kind: JobKind
+    attempt: int
+    lost_lease: bool = False
+
+
+@dataclass
+class Worker:
+    engine: AsyncEngine
+    queues: tuple[str, ...] = ("default",)
+    concurrency: int = 4
+    poll_interval_s: float = 2.0
+    heartbeat_interval_s: float = 10.0
+    reap_interval_s: float = 30.0
+    drain_s: float = 30.0
+    worker_id: str = field(default_factory=default_worker_id)
+    kinds: dict[str, JobKind] = field(default_factory=lambda: REGISTRY)
+    rng: random.Random = field(default_factory=random.Random)
+
+    def __post_init__(self) -> None:
+        self.sessions = async_sessionmaker(
+            self.engine, expire_on_commit=False, autoflush=False
+        )
+        self._running: dict[uuid.UUID, _Running] = {}
+        self._wake = asyncio.Event()
+        self._stopping = asyncio.Event()
+        self.listening = False
+
+    # ───────────── public ─────────────
+    def stop(self) -> None:
+        """Stop claiming; :meth:`run` drains and returns."""
+        self._stopping.set()
+        self._wake.set()
+
+    @property
+    def running_count(self) -> int:
+        return len(self._running)
+
+    async def run(self) -> None:
+        await self._register()
+        listener = asyncio.create_task(self._listen(), name="jobs-listen")
+        heartbeat = asyncio.create_task(self._heartbeat_loop(), name="jobs-heartbeat")
+        reaper = asyncio.create_task(self._reap_loop(), name="jobs-reaper")
+        log.info("worker_started", worker_id=self.worker_id, queues=list(self.queues))
+        try:
+            while not self._stopping.is_set():
+                await self.run_once()
+                self._wake.clear()
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(self._wake.wait(), self.poll_interval_s)
+        finally:
+            await self._drain()
+            for task in (listener, heartbeat, reaper):
+                task.cancel()
+            await asyncio.gather(listener, heartbeat, reaper, return_exceptions=True)
+            await self._unregister()
+            log.info("worker_stopped", worker_id=self.worker_id)
+
+    async def run_once(self) -> int:
+        """Claim as many jobs as there are free slots and start them."""
+        free = self.concurrency - len(self._running)
+        if free <= 0 or self._stopping.is_set():
+            return 0
+        claimed = await self._claim(free)
+        for row in claimed:
+            spec = self.kinds[row.kind]
+            task = asyncio.create_task(self._execute(row, spec), name=f"job-{row.id}")
+            self._running[row.id] = _Running(task, spec, row.attempts)
+            task.add_done_callback(functools.partial(self._on_done, row.id))
+        return len(claimed)
+
+    async def wait_idle(self) -> None:
+        while self._running:
+            await asyncio.gather(
+                *(r.task for r in list(self._running.values())), return_exceptions=True
+            )
+
+    # ───────────── claim / execute / complete ─────────────
+    async def _claim(self, limit: int) -> list[Any]:
+        leases = json.dumps({name: k.lease_s for name, k in self.kinds.items()})
+        async with self.sessions() as session, session.begin():
+            rows = (
+                await session.execute(
+                    _CLAIM,
+                    {
+                        "worker": self.worker_id,
+                        "leases": leases,
+                        "default_lease": 90.0,
+                        "queues": list(self.queues),
+                        "kinds": list(self.kinds),
+                        "limit": limit,
+                    },
+                )
+            ).all()
+            for row in rows:
+                await session.execute(
+                    _ATTEMPT_START,
+                    {"id": row.id, "attempt": row.attempts, "worker": self.worker_id},
+                )
+        return list(rows)
+
+    def _on_done(self, job_id: uuid.UUID, _task: asyncio.Task) -> None:
+        self._done(job_id)
+
+    def _done(self, job_id: uuid.UUID) -> None:
+        self._running.pop(job_id, None)
+        self._wake.set()  # a slot is free
+
+    async def _execute(self, row: Any, spec: JobKind) -> None:
+        structlog.contextvars.clear_contextvars()
+        bind_correlation(
+            job_id=str(row.id),
+            correlation_id=row.correlation_id,
+            organization_id=str(row.organization_id) if row.organization_id else None,
+        )
+        structlog.contextvars.bind_contextvars(kind=spec.name, attempt=row.attempts)
+        context = JobContext(
+            job_id=row.id,
+            kind=spec.name,
+            attempt=row.attempts,
+            max_attempts=row.max_attempts,
+            organization_id=row.organization_id,
+            actor_user_id=row.actor_user_id,
+            correlation_id=row.correlation_id,
+            sessions=self.sessions,
+            report_progress=lambda value: self._progress(row.id, value),
+            is_cancel_requested=lambda: self._cancel_flag(row.id),
+        )
+        try:
+            payload = spec.payload.model_validate(row.payload)
+            async with asyncio.timeout(spec.timeout_s):
+                result = await spec.handler(context, payload)
+        except asyncio.CancelledError:
+            entry = self._running.get(row.id)
+            if entry is not None and entry.lost_lease:
+                log.warning("job_lease_lost")  # another worker may own it now
+                raise
+            # Shutdown: give the job back now (not counted as an attempt).
+            await self._finish(row, _RELEASE, {}, "released", None)
+            log.info("job_released")
+            raise
+        except PermanentJobError as error:
+            await self._finish(row, _DEAD, {"code": error.code}, "dead", error.code)
+            log.error("job_dead", error_code=error.code)
+        except TransientJobError as error:
+            await self._retry_or_dead(row, spec, error.code, error.retry_after)
+        except TimeoutError:
+            await self._retry_or_dead(row, spec, "timeout", None)
+        except Exception as error:
+            code = f"unhandled:{type(error).__name__}"[:64]
+            log.exception("job_failed_unhandled", error=type(error).__name__)
+            await self._retry_or_dead(row, spec, code, None)
+        else:
+            if await self._cancel_flag(row.id):
+                await self._finish(row, _CANCELLED, {}, "cancelled", None)
+                log.info("job_cancelled")
+                return
+            done = await self._finish(
+                row, _SUCCEED, {"result": json.dumps(result)}, "succeeded", None
+            )
+            if done:
+                log.info("job_succeeded")
+            else:
+                log.warning("job_completion_discarded")  # lease lost meanwhile
+
+    async def _retry_or_dead(
+        self, row: Any, spec: JobKind, code: str, retry_after: float | None
+    ) -> None:
+        if row.attempts >= row.max_attempts:
+            await self._finish(row, _DEAD, {"code": code}, "dead", code)
+            log.error("job_dead", error_code=code)
+            return
+        delay = spec.backoff(row.attempts, retry_after, self.rng)
+        await self._finish(row, _RETRY, {"code": code, "delay": delay}, "retry", code)
+        log.warning("job_retry_scheduled", error_code=code, delay_s=round(delay, 1))
+
+    async def _finish(
+        self,
+        row: Any,
+        statement: Any,
+        params: dict[str, Any],
+        outcome: str,
+        code: str | None,
+    ) -> bool:
+        """Apply a guarded transition; False if this worker no longer owns it."""
+        async with self.sessions() as session, session.begin():
+            result = await session.execute(
+                statement, {"id": row.id, "worker": self.worker_id, **params}
+            )
+            owned = bool(result.rowcount)  # type: ignore[attr-defined]
+            if owned:
+                await session.execute(
+                    _ATTEMPT_END,
+                    {
+                        "id": row.id,
+                        "attempt": row.attempts,
+                        "outcome": outcome,
+                        "code": code,
+                    },
+                )
+        return owned
+
+    async def _progress(self, job_id: uuid.UUID, value: dict[str, Any]) -> None:
+        async with self.sessions() as session, session.begin():
+            await session.execute(
+                _PROGRESS,
+                {"id": job_id, "worker": self.worker_id, "progress": json.dumps(value)},
+            )
+
+    async def _cancel_flag(self, job_id: uuid.UUID) -> bool:
+        async with self.sessions() as session:
+            return bool((await session.execute(_CANCEL_FLAG, {"id": job_id})).scalar())
+
+    # ───────────── leases, reaper, listener ─────────────
+    async def extend_leases(self) -> None:
+        for job_id, entry in list(self._running.items()):
+            try:
+                async with self.sessions() as session, session.begin():
+                    row = (
+                        await session.execute(
+                            _EXTEND,
+                            {
+                                "id": job_id,
+                                "worker": self.worker_id,
+                                "lease": entry.kind.lease_s,
+                            },
+                        )
+                    ).first()
+            except Exception as error:  # noqa: BLE001 - next beat retries
+                log.warning("lease_extend_failed", error=type(error).__name__)
+                continue
+            if row is None:  # reclaimed by the reaper: stop working on it
+                entry.lost_lease = True
+                entry.task.cancel()
+        async with self.sessions() as session, session.begin():
+            await session.execute(
+                text(
+                    "UPDATE worker_heartbeats SET seen_at = now() WHERE worker_id = :w"
+                ),
+                {"w": self.worker_id},
+            )
+
+    async def _heartbeat_loop(self) -> None:
+        while True:
+            await asyncio.sleep(self.heartbeat_interval_s)
+            try:
+                await self.extend_leases()
+            except Exception as error:  # noqa: BLE001
+                log.warning("heartbeat_failed", error=type(error).__name__)
+
+    async def _reap_loop(self) -> None:
+        while True:
+            try:
+                await reap_expired(self.sessions)
+            except Exception as error:  # noqa: BLE001
+                log.warning("reaper_failed", error=type(error).__name__)
+            await asyncio.sleep(self.reap_interval_s)
+
+    async def _listen(self) -> None:
+        """LISTEN with reconnect; the poll interval covers any gap."""
+        delay = 1.0
+        while True:
+            try:
+                async with self.engine.connect() as conn:
+                    raw = await conn.get_raw_connection()
+                    driver: Any = raw.driver_connection
+
+                    def on_notify(*_args: Any) -> None:
+                        self._wake.set()
+
+                    await driver.add_listener(NOTIFY_CHANNEL, on_notify)
+                    self.listening = True
+                    delay = 1.0
+                    try:
+                        while not driver.is_closed():
+                            await asyncio.sleep(5)
+                    finally:
+                        self.listening = False
+                        with contextlib.suppress(Exception):
+                            await driver.remove_listener(NOTIFY_CHANNEL, on_notify)
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:  # noqa: BLE001
+                self.listening = False
+                log.warning("listen_failed", error=type(error).__name__)
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 30.0)
+
+    async def _drain(self) -> None:
+        if not self._running:
+            return
+        tasks = [r.task for r in self._running.values()]
+        log.info("worker_draining", running=len(tasks))
+        _done, pending = await asyncio.wait(tasks, timeout=self.drain_s)
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+
+    async def _register(self) -> None:
+        async with self.sessions() as session, session.begin():
+            await session.execute(
+                text(
+                    "INSERT INTO worker_heartbeats (worker_id, queues, version) "
+                    "VALUES (:w, :q, :v) ON CONFLICT (worker_id) DO UPDATE "
+                    "SET seen_at = now(), stopped_at = NULL"
+                ),
+                {"w": self.worker_id, "q": list(self.queues), "v": VERSION},
+            )
+
+    async def _unregister(self) -> None:
+        with contextlib.suppress(Exception):
+            async with self.sessions() as session, session.begin():
+                await session.execute(
+                    text(
+                        "UPDATE worker_heartbeats SET stopped_at = now(), "
+                        "seen_at = now() WHERE worker_id = :w"
+                    ),
+                    {"w": self.worker_id},
+                )
+
+
+def select_kinds(queues: Iterable[str]) -> dict[str, JobKind]:
+    wanted = set(queues)
+    return {name: k for name, k in REGISTRY.items() if k.queue in wanted}
