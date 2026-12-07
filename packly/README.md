@@ -180,7 +180,9 @@ directory (the environment wins). `.env.example` lists the values to set.
 |---|---|---|
 | `APP_ENV` | yes | `development`, `test` or `production`. `IS_PRODUCTION` is rejected |
 | `DATABASE_URL` | yes | `postgresql+asyncpg://...` |
-| `REDIS_URL` | yes | `redis://` or `rediss://` |
+| `REDIS_URL` | yes | `redis://` or `rediss://`. Production: `rediss://` with a password, no query parameters |
+| `DATABASE_SSL_ROOT_CERT` | production | Absolute path of the PostgreSQL server's CA certificate, mounted read-only and not owned or writable by the app. TLS parameters in `DATABASE_URL` are refused in production. Not read elsewhere |
+| `REDIS_SSL_CA_CERTS` | no | Production: CA file for Redis, same checks; when unset the image's system trust store verifies Redis |
 | `JWT_SECRET_KEY` | yes | In production: at least 32 characters, not a placeholder |
 | `OTP_SECRET_KEY` | yes | Same rules; must differ from `JWT_SECRET_KEY` in production |
 | `FORWARDED_ALLOW_IPS` | production | Proxy IPs or CIDR ranges; `*`, `0.0.0.0/0`, `::/0` rejected. Also read by uvicorn |
@@ -197,7 +199,7 @@ directory (the environment wins). `.env.example` lists the values to set.
 | `RESEND_API_KEY` | with `resend` | Resend API key; never logged |
 | `EMAIL_FROM` | with `resend` | Sender, e.g. `Packly <no-reply@your-verified-domain>`; the domain must be verified in Resend |
 | `JWT_ALGORITHM` | no | Only `HS256` is accepted |
-| `LLM_KEY` | no | Accepted, unused |
+| `LLM_KEY` | — | Removed in Step 2.8 and refused at startup if present (even empty) |
 
 Used outside the settings:
 
@@ -355,5 +357,19 @@ before any test runs.
 8000 with `--lifespan on`, contains only the installed package, `alembic.ini`
 and `migrations/`, and takes all configuration from environment variables.
 `scripts/verify-image.ps1` checks a built image (contents, hardening, health,
-configuration errors, offline migrations, graceful shutdown) without real
-services. No deployment uses the image yet.
+configuration errors including the Step 2.8 TLS rules, no API documentation,
+a read-only CA volume, offline migrations, graceful shutdown) without real
+services. It runs in CI (job "Production image and TLS integration", with
+PowerShell 7) and locally:
+
+```powershell
+docker build -t packly:local packly
+powershell -ExecutionPolicy Bypass -File packly\scripts\verify-image.ps1 -Image packly:local
+```
+
+The same job runs the Docker tests (real PostgreSQL and Redis over TLS, CA
+checks as UID 10001), which also run locally with
+`PACKLY_RUN_DOCKER_TESTS=1 PACKLY_IMAGE=packly:local uv run pytest -q
+tests/test_tls_integration.py tests/test_production_image.py`. Production
+requirements, rollout and rollback: `docs/operations/production-datastores.md`.
+No deployment uses the image yet.

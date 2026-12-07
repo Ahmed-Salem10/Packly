@@ -1,0 +1,14 @@
+# Phase 2, Step 2.8 (H4, D6): keep the SHA-pinned GitHub Actions current.
+# Dependabot opens a pull request with the new commit SHA and version comment;
+# it is reviewed and merged like any other change. Version updates need only
+# this file; Dependabot *security* updates are a repository setting
+# (Settings > Code security) that a maintainer enables manually.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"

@@ -13,11 +13,14 @@ from dotenv import dotenv_values
 from pydantic import ValidationError
 from pydantic_settings import SettingsConfigDict
 
+from packly.core import tls
 from packly.core.config import ConfigError, Settings, parse_forwarded_allow_ips
+from tests.tls_helpers import make_authority, unlock, write_locked_ca
 
 SENTINEL = "SENTINELq7Zk"
 DB = f"postgresql+asyncpg://u:{SENTINEL}pw@db.internal:5432/packly"
-REDIS = "redis://cache.internal:6379/0"
+# Production needs rediss:// with a password (Step 2.8, H2); fine elsewhere too.
+REDIS = f"rediss://:{SENTINEL}redis@cache.internal:6380/0"
 # Fixed, marker-free, 40-character values (not real secrets).
 JWT_STRONG = "Qm7vK2pX9rLwZ4nB8hJ3fD6gY1yC5sAeUo0iRj4N"
 OTP_STRONG = "Hx3bN8mQ2vL6zR9kW4pF7jD1gS5cY0tUe8aMo2Ki"
@@ -36,6 +39,8 @@ _ENV_VARS = (
     "OTP_SECRET_KEY",
     "JWT_ALGORITHM",
     "LLM_KEY",
+    "DATABASE_SSL_ROOT_CERT",
+    "REDIS_SSL_CA_CERTS",
     "EMAIL_PROVIDER",
     "RESEND_API_KEY",
     "EMAIL_FROM",
@@ -48,6 +53,27 @@ _ENV_VARS = (
 )
 APP_ORIGIN = "https://app.example.invalid"
 DEV_ORIGIN = "http://localhost:5173"
+
+
+CA_FILE: str = ""  # set by _database_ca for every test
+
+
+@pytest.fixture(scope="session")
+def _session_ca(tmp_path_factory):
+    directory = tmp_path_factory.mktemp("config-ca") / "mounted"
+    path = write_locked_ca(directory, make_authority("Packly config test CA").pem)
+    yield str(path)
+    unlock(directory)
+
+
+@pytest.fixture(autouse=True)
+def _database_ca(_session_ca, monkeypatch):
+    """A valid production CA file for make(). It is owned by the test user,
+    so the owner check is pointed at another UID here; tests/test_tls_config.py
+    tests that check with the real UID."""
+    global CA_FILE
+    CA_FILE = _session_ca
+    monkeypatch.setattr(tls, "effective_uid", lambda: -1)
 
 
 @pytest.fixture(autouse=True)
@@ -70,6 +96,7 @@ def make(**overrides: Any) -> Settings:
         "email_from": SENDER,
         "auth_allowed_origins": APP_ORIGIN,
         "auth_cookie_secure": True,
+        "database_ssl_root_cert": CA_FILE,
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)  # type: ignore[call-arg]
@@ -481,7 +508,8 @@ def test_redis_url_scheme(url):
 
 
 def test_rediss_is_accepted():
-    assert make(redis_url="rediss://cache.internal:6380/0").redis_url.startswith(
+    # Production also needs a password (Step 2.8, H2: tests/test_tls_config.py).
+    assert make(redis_url="rediss://:pw@cache.internal:6380/0").redis_url.startswith(
         "rediss://"
     )
 
@@ -512,8 +540,35 @@ def test_other_jwt_algorithms_are_rejected(alg):
         make(jwt_algorithm=alg)
 
 
-def test_llm_key_is_optional():
-    assert make().llm_key is None
+# ───────────────────────── LLM_KEY (Step 2.8, H5, D5) ─────────────────────────
+def test_llm_key_is_not_a_setting():
+    assert "llm_key" not in Settings.model_fields
+
+
+LLM_REFUSED = "LLM_KEY is no longer supported"
+
+
+@pytest.mark.parametrize("name", ["LLM_KEY", "llm_key"])
+def test_llm_key_in_the_environment_is_refused(monkeypatch, name):
+    monkeypatch.setenv(name, f"{SENTINEL}-llm")
+    with pytest.raises(ConfigError, match=LLM_REFUSED) as exc:
+        make(app_env="development", auth_allowed_origins=DEV_ORIGIN)
+    assert_no_leak(exc.value, f"{SENTINEL}-llm")
+
+
+@pytest.mark.parametrize("line", [f"LLM_KEY={SENTINEL}", "LLM_KEY=", "LLM_KEY"])
+def test_llm_key_in_a_dotenv_file_is_refused(tmp_path, line):
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"APP_ENV=development\n{line}\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match=LLM_REFUSED) as exc:
+        Settings(_env_file=env_file)  # type: ignore[call-arg]
+    assert_no_leak(exc.value)
+
+
+def test_llm_key_as_an_init_argument_is_refused():
+    with pytest.raises(ConfigError, match=LLM_REFUSED) as exc:
+        make(llm_key=f"{SENTINEL}-llm")
+    assert_no_leak(exc.value, f"{SENTINEL}-llm")
 
 
 # ───────────────────────── Production secrets ─────────────────────────
@@ -712,6 +767,7 @@ def _without_auth(**overrides: Any) -> dict[str, Any]:
         "email_provider": "resend",
         "resend_api_key": RESEND_KEY,
         "email_from": SENDER,
+        "database_ssl_root_cert": CA_FILE,
     }
     values.update(overrides)
     return values

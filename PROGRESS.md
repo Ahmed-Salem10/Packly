@@ -1248,7 +1248,7 @@ hover state depends on where the pointer rests).
   Superseded: PR #7 run `47699200808` passed every job on `d5534ea`,
   including CI step 13.
 
-### Step 2.6 — Invitations (2026-12-06, branch `feat/phase-2.6-invitations`)
+### Step 2.6 — Invitations (2026-12-06; merged in PR #8, `ff3c5bd`)
 
 Design: `docs/phase-2/design/phase-2.6-invitations.md` (decisions I1–I8,
 derived from the approved plan under the 2026-12-06 Track A authorization).
@@ -1327,7 +1327,7 @@ audit DB CHECKs already allow the four `invitation.*` actions with
 - ~~Staff organization: invitation routes answer 404 until Step 2.7 (U8).~~
   Superseded: Step 2.7 opens them to staff owners.
 
-### Step 2.7 — Platform staff (2026-12-07, branch `feat/phase-2.7-staff`)
+### Step 2.7 — Platform staff (2026-12-07; merged in PR #9, `15a1651`)
 
 **Status: implemented and verified locally; not yet merged.** The PR is
 opened only after Step 2.6 (PR #8) merges and this branch is rebased onto
@@ -1379,3 +1379,35 @@ the resulting `main`. Design: `docs/phase-2/design/phase-2.7-staff.md`
 - The audit trail page shows the latest events only (no filters beyond the
   organization).
 - The directory shows member counts, not owners' contact details.
+
+### Step 2.8 — Production hardening (2026-12-07, branch `feat/phase-2.8-production-hardening`, not merged, not deployed)
+
+Design: `docs/phase-2/design/phase-2.8-hardening.md` (Revision 4). Decisions,
+review notes, risk table and H1–H10 coverage: `docs/phase-2/step-2.8-decisions.md`.
+Operations: `docs/operations/production-datastores.md`. Audit:
+`docs/security/dependency-audit.md`.
+
+- **Datastores (H1, H2):** production verifies PostgreSQL and Redis TLS
+  (chain and host name, TLS 1.2+, no plain-text fallback, no bypass) on all
+  four connection paths: application engine, Alembic, Redis client, rate
+  limiter. `DATABASE_SSL_ROOT_CERT` required and checked (absolute, regular
+  file, not owned or writable by the app, directory not writable, PEM CA, no
+  private key). `REDIS_URL` must be `rediss://` with a password and no query.
+- **H3** docs off in production; **H4** actions SHA-pinned + Dependabot;
+  **H5** `LLM_KEY` refused; **H7** OTP guard tests; **H8** dependency audit
+  workflow (fails on High/Critical, unknown severity = High, infrastructure
+  failures exit 2); **H9** image check and Docker TLS tests in CI.
+- **H6:** script prepared for the owner (prints one word); result pending.
+- **Part B:** staff-route refusal matrix over the inventory, repository
+  tenant-scoping inventory, axe + 390 px checks added for register, not
+  found, staff and my-invitations screens, route-level code splitting
+  (entry 650.1 kB → 605.6 kB).
+
+Local verification (Windows): backend suite green (see the PR for final
+counts), Docker TLS integration 8 passed (real pg16 and redis 7), production
+image tests 6 passed, `verify-image.ps1` 67/67, dependency gate 69 tests,
+frontend unit 140 passed, targeted Chromium e2e 14 passed. POSIX-only
+permission tests run in Linux CI. Final CI results: recorded in the PR.
+
+Not production-ready: no hosting, backups, monitoring or secret rotation;
+see the risk table.

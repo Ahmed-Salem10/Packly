@@ -10,16 +10,19 @@ unavailable a check raises instead of hanging (slowapi does not swallow errors).
 import math
 import time
 from collections.abc import Awaitable, Callable
+from typing import Any
 
 from fastapi import Request
 from limits import RateLimitItem, parse
+from redis.connection import ConnectionPool
 from redis.exceptions import RedisError
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
-from packly.core.config import get_settings
+from packly.core.config import Settings, get_settings
 from packly.core.db_errors import service_unavailable
 from packly.core.errors import AppError
+from packly.core.tls import VerifiedSyncSSLConnection, redis_connection_kwargs
 
 # Passed through slowapi's documented ``storage_options`` to limits' RedisStorage,
 # which passes them to ``redis.from_url``. Seconds.
@@ -31,18 +34,40 @@ REDIS_STORAGE_OPTIONS: dict[str, float] = {
 settings = get_settings()
 
 
-def build_limiter(storage_uri: str) -> Limiter:
+def storage_options_for(settings: Settings) -> dict[str, Any]:
+    """limits' RedisStorage options.
+
+    Production (Step 2.8, H2): a ready-made pool whose connections verify the
+    certificate and host name exactly like the application client
+    (``core.tls``); limits then never calls ``redis.from_url``. Elsewhere the
+    URL is used as before.
+    """
+    options: dict[str, Any] = dict(REDIS_STORAGE_OPTIONS)
+    if settings.is_production:
+        pool_kwargs: dict[str, Any] = {
+            **redis_connection_kwargs(settings),
+            **REDIS_STORAGE_OPTIONS,
+        }
+        options = {
+            "connection_pool": ConnectionPool(
+                connection_class=VerifiedSyncSSLConnection, **pool_kwargs
+            )
+        }
+    return options
+
+
+def build_limiter(storage_uri: str, options: dict[str, Any] | None = None) -> Limiter:
     return Limiter(
         key_func=get_remote_address,
         storage_uri=storage_uri,
         # slowapi annotates this as Dict[str, str]; redis-py needs numbers.
-        storage_options=dict(REDIS_STORAGE_OPTIONS),  # type: ignore[arg-type]
+        storage_options=options if options is not None else dict(REDIS_STORAGE_OPTIONS),  # type: ignore[arg-type]
         strategy="moving-window",
         headers_enabled=True,
     )
 
 
-limiter = build_limiter(settings.redis_url)
+limiter = build_limiter(settings.redis_url, storage_options_for(settings))
 
 
 def ip_flood_limit(limit: str, *, scope: str) -> Callable[[Request], Awaitable[None]]:

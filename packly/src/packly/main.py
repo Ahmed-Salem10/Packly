@@ -3,6 +3,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from packly.core.config import Settings, get_settings
 from packly.core.csrf import AuthCsrfMiddleware
 from packly.core.errors import register_exception_handlers
 from packly.core.health import router as health_router
@@ -18,8 +19,19 @@ from packly.modules.identity.organizations_router import router as orgs_router
 from packly.modules.identity.router import auth_router, me_router, router
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(title="Packly", lifespan=lifespan)
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    # Step 2.8 (H3, D4): no interactive documentation or schema endpoint in
+    # production. app.openapi() still builds the schema (tests/test_openapi.py
+    # writes packly/openapi.json from it), so the frontend contract is intact.
+    production = settings.is_production
+    app = FastAPI(
+        title="Packly",
+        lifespan=lifespan,
+        docs_url=None if production else "/docs",
+        redoc_url=None if production else "/redoc",
+        openapi_url=None if production else "/openapi.json",
+    )
     setup_logging(level="INFO")
     app.state.limiter = limiter
 

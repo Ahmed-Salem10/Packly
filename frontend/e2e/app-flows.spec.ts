@@ -24,6 +24,7 @@ test("registration: wrong code, then the right one, then profile", async ({ page
   await page.goto("/register");
   await page.getByRole("button", { name: "أرسل الكود" }).click();
   await expect(page.getByText("اكتب بريداً إلكترونياً صحيحاً")).toBeVisible();
+  await expectAccessible(page, "register (validation error)");
   await page.getByLabel("البريد الإلكتروني").fill(email);
   await page.getByRole("button", { name: "أرسل الكود" }).click();
   const code = await readCode(email);
@@ -52,6 +53,7 @@ test("sign out, then sign in again with an emailed code (Arabic digits accepted)
   // A new history entry that shows account data (the email in the header).
   await page.goto("/no-such-page");
   await expect(page.getByRole("heading", { name: "الصفحة غير موجودة" })).toBeVisible();
+  await expectAccessible(page, "not found");
   await expect(page.getByText(email)).toBeVisible();
   await openUserMenu(page);
   await page.getByRole("menuitem", { name: "تسجيل الخروج" }).click();

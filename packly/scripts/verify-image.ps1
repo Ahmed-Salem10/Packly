@@ -10,7 +10,10 @@
       * runtime hardening (read-only root, no capabilities, no-new-privileges,
         UID/GID 10001, nothing writable);
       * /healthz 200, /readyz 503 without leaking details, Docker HEALTHCHECK;
-      * invalid production configuration exits non-zero without leaking values;
+      * invalid production configuration exits non-zero without leaking values,
+        including the Step 2.8 TLS rules (CA file, rediss://, Redis password,
+        TLS parameters in URLs, CA ownership and permissions, LLM_KEY);
+      * production serves no API documentation (/docs, /redoc, /openapi.json);
       * offline Alembic SQL generation (no network);
       * SIGTERM while a request is in flight: the request completes, then the
         process exits 0.
@@ -18,7 +21,11 @@
     Uses throwaway secrets generated per run and unreachable dependency
     addresses (10.255.255.1, a non-routable address that drops packets). Never
     reads .env files and never contacts a real database or Redis. Starts only
-    its own short-lived --rm containers named packly-verify-*.
+    its own short-lived --rm containers named packly-verify-* and one Docker
+    volume packly-verify-ca-* (a throwaway CA, generated inside a container,
+    root-owned, mounted read-only), removed at the end.
+
+    Runs on Windows PowerShell 5.1 and PowerShell 7 (Linux CI: pwsh).
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\verify-image.ps1 -Image packly:0b3-local
@@ -36,7 +43,9 @@ $script:Failures = 0
 $ContainerName = 'packly-verify-api'
 $BlackHole = '10.255.255.1'
 $Hardening = @('--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges')
-$WorkDir = Join-Path $env:TEMP ('packly-verify-' + [guid]::NewGuid().ToString('N'))
+$WorkDir = Join-Path ([IO.Path]::GetTempPath()) ('packly-verify-' + [guid]::NewGuid().ToString('N'))
+$CaVolume = 'packly-verify-ca-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
+$CaMount = @('-v', "${CaVolume}:/ca:ro")
 New-Item -ItemType Directory -Path $WorkDir | Out-Null
 
 function Write-Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
@@ -88,7 +97,9 @@ function Find-Leak([string]$Text, [string[]]$Secrets, [string[]]$Markers) {
     return ''
 }
 
-$EnvNames = @('APP_ENV', 'DATABASE_URL', 'REDIS_URL', 'JWT_SECRET_KEY', 'OTP_SECRET_KEY', 'FORWARDED_ALLOW_IPS', 'IS_PRODUCTION')
+$EnvNames = @('APP_ENV', 'DATABASE_URL', 'REDIS_URL', 'JWT_SECRET_KEY', 'OTP_SECRET_KEY', 'FORWARDED_ALLOW_IPS',
+    'EMAIL_PROVIDER', 'RESEND_API_KEY', 'EMAIL_FROM', 'AUTH_ALLOWED_ORIGINS', 'AUTH_COOKIE_SECURE',
+    'DATABASE_SSL_ROOT_CERT', 'REDIS_SSL_CA_CERTS', 'IS_PRODUCTION', 'LLM_KEY')
 $SavedEnv = @{}
 foreach ($n in $EnvNames) { $SavedEnv[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
 
@@ -97,17 +108,25 @@ function Set-ProductionEnv {
     $env:JWT_SECRET_KEY = $script:Jwt
     $env:OTP_SECRET_KEY = $script:Otp
     $env:DATABASE_URL = "postgresql+asyncpg://packly:$($script:DummyPw)@${BlackHole}:5432/packly"
-    $env:REDIS_URL = "redis://:$($script:DummyPw)@${BlackHole}:6379/0"
+    $env:REDIS_URL = "rediss://:$($script:DummyPw)@${BlackHole}:6380/0"
     $env:FORWARDED_ALLOW_IPS = '10.0.0.1'
-    Remove-Item Env:IS_PRODUCTION -ErrorAction SilentlyContinue
+    $env:EMAIL_PROVIDER = 'resend'
+    $env:RESEND_API_KEY = "re_verify_$($script:ResendKey)"
+    $env:EMAIL_FROM = 'Packly <no-reply@example.invalid>'
+    $env:AUTH_ALLOWED_ORIGINS = 'https://app.example.invalid'
+    $env:AUTH_COOKIE_SECURE = 'true'
+    $env:DATABASE_SSL_ROOT_CERT = '/ca/ca.pem'
+    foreach ($n in @('IS_PRODUCTION', 'LLM_KEY', 'REDIS_SSL_CA_CERTS')) { Remove-Item "Env:$n" -ErrorAction SilentlyContinue }
 }
 
 $script:Jwt = New-Secret
 $script:Otp = New-Secret
 $script:DummyPw = New-Secret
-$Secrets = @($script:Jwt, $script:Otp, $script:DummyPw)
+$script:ResendKey = New-Secret
+$Secrets = @($script:Jwt, $script:Otp, $script:DummyPw, $script:ResendKey)
 $EnvArgs = @('-e', 'APP_ENV', '-e', 'DATABASE_URL', '-e', 'REDIS_URL', '-e', 'JWT_SECRET_KEY',
-    '-e', 'OTP_SECRET_KEY', '-e', 'FORWARDED_ALLOW_IPS')
+    '-e', 'OTP_SECRET_KEY', '-e', 'FORWARDED_ALLOW_IPS', '-e', 'EMAIL_PROVIDER', '-e', 'RESEND_API_KEY',
+    '-e', 'EMAIL_FROM', '-e', 'AUTH_ALLOWED_ORIGINS', '-e', 'AUTH_COOKIE_SECURE', '-e', 'DATABASE_SSL_ROOT_CERT')
 
 $Handler = New-Object System.Net.Http.HttpClientHandler
 $Handler.UseProxy = $false
@@ -129,6 +148,39 @@ try {
     $inspect = Invoke-Docker @('image', 'inspect', '--format', '{{.Id}}', $Image)
     if ($inspect.ExitCode -ne 0) { throw "image $Image not found" }
     Write-Output "Image ID: $($inspect.Out.Trim())"
+
+    # ----- Throwaway CA volume (Step 2.8): generated and owned by root inside
+    # Linux, so its ownership and modes are real Linux ones on every host. -----
+    $r = Invoke-Docker @('volume', 'create', $CaVolume)
+    if ($r.ExitCode -ne 0) { throw 'could not create the CA volume' }
+    $caCode = @'
+import datetime, os
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
+key = ec.generate_private_key(ec.SECP256R1())
+name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "packly verify-image CA")])
+now = datetime.datetime.now(datetime.UTC)
+cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+        .serial_number(x509.random_serial_number()).not_valid_before(now)
+        .not_valid_after(now + datetime.timedelta(days=1))
+        .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .sign(key, hashes.SHA256()))
+pem = cert.public_bytes(serialization.Encoding.PEM)
+files = {"ca.pem": (pem, 0, 0o444), "app-owned.pem": (pem, 10001, 0o444),
+         "group-writable.pem": (pem, 0, 0o664), "garbage.pem": (b"not a certificate", 0, 0o444)}
+for name, (data, uid, mode) in files.items():
+    open(f"/ca/{name}", "wb").write(data)
+    os.chown(f"/ca/{name}", uid, 0)
+    os.chmod(f"/ca/{name}", mode)
+os.chown("/ca", 0, 0)
+os.chmod("/ca", 0o755)
+print("ok")
+'@
+    $r = Invoke-Docker @('run', '--rm', '-i', '--network', 'none', '--user', '0:0', '-v', "${CaVolume}:/ca",
+        '--entrypoint', 'python', $Image, '-') $caCode
+    Write-Check 'throwaway CA volume created (root-owned, generated in Linux)' ($r.ExitCode -eq 0 -and $r.Out.Trim() -eq 'ok')
 
     # ----- Image configuration -----
     $config = (Invoke-Docker @('image', 'inspect', '--format', '{{json .Config}}', $Image)).Out | ConvertFrom-Json
@@ -160,7 +212,7 @@ for root, dirs, files in os.walk("/"):
 spec = u.find_spec("packly")
 print(json.dumps({
     "app": sorted(os.listdir("/app")),
-    "dev": sorted(set(dists) & {"pytest", "pytest-asyncio", "pytest-cov", "mypy", "ruff", "pre-commit", "httpx", "coverage", "uv"}),
+    "dev": sorted(set(dists) & {"pytest", "pytest-asyncio", "pytest-cov", "mypy", "ruff", "pre-commit", "coverage", "uv"}),
     "exes": sorted(e for e in ("uv", "uvx", "pip", "pip3", "pytest", "mypy", "ruff", "pre-commit", "gcc", "cc", "git", "curl", "wget") if shutil.which(e)),
     "pip_importable": u.find_spec("pip") is not None,
     "env_files": env_files, "test_dirs": test_dirs,
@@ -172,6 +224,7 @@ print(json.dumps({
     $r = Invoke-Docker (@('run', '--rm', '-i', '--network', 'none') + $Hardening + @('--entrypoint', 'python', $Image, '-')) $contentsCode
     $c = $r.Out | ConvertFrom-Json
     Write-Check '/app holds only .venv, alembic.ini, migrations' (($c.app -join ',') -eq '.venv,alembic.ini,migrations') ($c.app -join ',')
+    # httpx is a runtime dependency (Resend client, Phase 1), so it is not listed.
     Write-Check 'no development packages installed' ($c.dev.Count -eq 0) ($c.dev -join ',')
     Write-Check 'no uv, pip, test, lint, compiler or fetch tools on PATH' ($c.exes.Count -eq 0) ($c.exes -join ',')
     Write-Check 'system pip not importable' (-not $c.pip_importable)
@@ -187,7 +240,17 @@ print(json.dumps({
         @{ Name = 'missing FORWARDED_ALLOW_IPS'; Set = @{}; Drop = @('FORWARDED_ALLOW_IPS'); Expect = 'FORWARDED_ALLOW_IPS is required' },
         @{ Name = "FORWARDED_ALLOW_IPS='*'"; Set = @{ FORWARDED_ALLOW_IPS = '*' }; Drop = @(); Expect = "must not be '\*'" },
         @{ Name = 'legacy IS_PRODUCTION'; Set = @{ IS_PRODUCTION = 'false' }; Drop = @(); Expect = 'IS_PRODUCTION is no longer supported' },
-        @{ Name = 'missing APP_ENV'; Set = @{}; Drop = @('APP_ENV'); Expect = 'Field required' }
+        @{ Name = 'missing APP_ENV'; Set = @{}; Drop = @('APP_ENV'); Expect = 'Field required' },
+        # Step 2.8 (H1, H2, H5): verified TLS and Redis authentication, no bypass.
+        @{ Name = 'LLM_KEY set'; Set = @{ LLM_KEY = $script:DummyPw }; Drop = @(); Expect = 'LLM_KEY is no longer supported' },
+        @{ Name = 'missing DATABASE_SSL_ROOT_CERT'; Set = @{}; Drop = @('DATABASE_SSL_ROOT_CERT'); Expect = 'DATABASE_SSL_ROOT_CERT is required' },
+        @{ Name = 'TLS parameter in DATABASE_URL'; Set = @{ DATABASE_URL = "postgresql+asyncpg://packly:$($script:DummyPw)@${BlackHole}:5432/packly?sslmode=disable" }; Drop = @(); Expect = 'DATABASE_URL must not contain TLS parameters' },
+        @{ Name = 'unparseable CA file'; Set = @{ DATABASE_SSL_ROOT_CERT = '/ca/garbage.pem' }; Drop = @(); Expect = 'must contain PEM CA certificates' },
+        @{ Name = 'CA file owned by UID 10001'; Set = @{ DATABASE_SSL_ROOT_CERT = '/ca/app-owned.pem' }; Drop = @(); Expect = 'must not be owned by the application user' },
+        @{ Name = 'group-writable CA file'; Set = @{ DATABASE_SSL_ROOT_CERT = '/ca/group-writable.pem' }; Drop = @(); Expect = 'must not be group- or world-writable' },
+        @{ Name = 'REDIS_URL redis://'; Set = @{ REDIS_URL = "redis://:$($script:DummyPw)@${BlackHole}:6379/0" }; Drop = @(); Expect = 'REDIS_URL must use rediss://' },
+        @{ Name = 'rediss:// without password'; Set = @{ REDIS_URL = "rediss://${BlackHole}:6380/0" }; Drop = @(); Expect = 'REDIS_URL must include a password' },
+        @{ Name = 'ssl_cert_reqs=none in REDIS_URL'; Set = @{ REDIS_URL = "rediss://:$($script:DummyPw)@${BlackHole}:6380/0?ssl_cert_reqs=none" }; Drop = @(); Expect = 'REDIS_URL must not contain query parameters' }
     )
     foreach ($case in $cases) {
         Set-ProductionEnv
@@ -196,7 +259,7 @@ print(json.dumps({
         foreach ($n in $EnvNames) {
             if ($case.Drop -notcontains $n -and [Environment]::GetEnvironmentVariable($n, 'Process')) { $caseEnv += @('-e', $n) }
         }
-        $r = Invoke-Docker (@('run', '--rm', '--network', 'none') + $Hardening + $caseEnv + @($Image))
+        $r = Invoke-Docker (@('run', '--rm', '--network', 'none') + $Hardening + $CaMount + $caseEnv + @($Image))
         $text = $r.Out + $r.Err
         Write-Check "invalid config exits non-zero: $($case.Name)" ($r.ExitCode -ne 0 -and $text -match $case.Expect) "exit=$($r.ExitCode)"
         # A fatal startup error is reported as a Python traceback on stderr (frames
@@ -210,7 +273,7 @@ print(json.dumps({
     # ----- Offline Alembic -----
     $r = Invoke-Docker (@('run', '--rm', '--network', 'none') + $Hardening + @($Image, 'alembic', '--help'))
     Write-Check 'alembic --help' ($r.ExitCode -eq 0 -and $r.Out -match 'usage: alembic')
-    $r = Invoke-Docker (@('run', '--rm', '--network', 'none') + $Hardening + $EnvArgs + @($Image, 'alembic', 'upgrade', 'head', '--sql'))
+    $r = Invoke-Docker (@('run', '--rm', '--network', 'none') + $Hardening + $CaMount + $EnvArgs + @($Image, 'alembic', 'upgrade', 'head', '--sql'))
     $creates = ([regex]::Matches($r.Out, 'CREATE TABLE')).Count
     Write-Check 'alembic upgrade head --sql (no network)' ($r.ExitCode -eq 0 -and $creates -gt 0 -and $r.Out -match 'alembic_version') "exit=$($r.ExitCode), CREATE TABLE x$creates"
     $leak = Find-Leak ($r.Out + $r.Err) $Secrets @('postgresql+asyncpg://', 'redis://', $BlackHole, 'Traceback')
@@ -222,7 +285,7 @@ print(json.dumps({
     $probe = New-Object System.Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $Port)
     $probe.Start(); $probe.Stop()
 
-    $r = Invoke-Docker (@('run', '-d', '--rm', '--name', $ContainerName) + $Hardening +
+    $r = Invoke-Docker (@('run', '-d', '--rm', '--name', $ContainerName) + $Hardening + $CaMount +
         @('-p', "127.0.0.1:${Port}:8000") + $EnvArgs + @($Image))
     if ($r.ExitCode -ne 0) { throw "container did not start: $($r.Err)" }
     $LogProc = Start-Process docker -ArgumentList @('logs', '-f', $ContainerName) -NoNewWindow -PassThru `
@@ -241,7 +304,9 @@ print(json.dumps({
     $mounts = (Invoke-Docker @('inspect', '--format', '{{json .Mounts}}', $ContainerName)).Out.Trim()
     Write-Check 'container: read-only root, CapDrop ALL, no-new-privileges, not privileged' (
         $hostCfg.ReadonlyRootfs -and ($hostCfg.CapDrop -contains 'ALL') -and ($hostCfg.SecurityOpt -contains 'no-new-privileges') -and -not $hostCfg.Privileged)
-    Write-Check 'container: bridge network, no mounts' ($hostCfg.NetworkMode -eq 'bridge' -and $mounts -eq '[]') "network=$($hostCfg.NetworkMode) mounts=$mounts"
+    $mountList = @($mounts | ConvertFrom-Json)
+    $onlyCa = ($mountList.Count -eq 1 -and $mountList[0].Destination -eq '/ca' -and -not $mountList[0].RW)
+    Write-Check 'container: bridge network, only the read-only CA volume mounted' ($hostCfg.NetworkMode -eq 'bridge' -and $onlyCa) "network=$($hostCfg.NetworkMode)"
 
     $procCode = @'
 import json, os
@@ -264,6 +329,24 @@ print(json.dumps({"status": status, "writable": writable, "cmd": open("/proc/1/c
     Write-Check 'PID 1 runs as UID/GID 10001' ((($p.status.Uid | Select-Object -Unique) -join '') -eq '10001' -and (($p.status.Gid | Select-Object -Unique) -join '') -eq '10001')
     Write-Check 'PID 1 has no capabilities and NoNewPrivs=1' ($p.status.CapEff[0] -eq '0000000000000000' -and $p.status.CapBnd[0] -eq '0000000000000000' -and $p.status.NoNewPrivs[0] -eq '1')
     Write-Check 'root filesystem paths not writable' ($p.writable.Count -eq 0) ($p.writable -join ',')
+
+    foreach ($docPath in @('/docs', '/redoc', '/openapi.json')) {
+        $doc = Get-Endpoint $docPath
+        Write-Check "production serves no API documentation: $docPath" ($doc.Status -eq 404) "$($doc.Status)"
+    }
+
+    $caProbe = @'
+import errno, json, os
+out = {"read": len(open("/ca/ca.pem").read()) > 0, "w_ok": os.access("/ca/ca.pem", os.W_OK, effective_ids=True)}
+try:
+    open("/ca/ca.pem", "a").close(); out["append"] = "ok"
+except OSError as e:
+    out["append"] = errno.errorcode[e.errno]
+print(json.dumps(out))
+'@
+    $r = Invoke-Docker @('exec', '-i', $ContainerName, 'python', '-') $caProbe
+    $ca = $r.Out | ConvertFrom-Json
+    Write-Check 'app (UID 10001) reads the mounted CA but cannot modify it' ($ca.read -and -not $ca.w_ok -and $ca.append -ne 'ok') "append=$($ca.append)"
 
     $ready = Get-Endpoint '/readyz'
     $expected = '{"status":"not_ready","checks":{"database":"unavailable","redis":"unavailable"}}'
@@ -312,6 +395,7 @@ finally {
     $running = (Invoke-Docker @('ps', '-q', '--filter', "name=^$ContainerName$")).Out.Trim()
     if ($running) { $null = Invoke-Docker @('stop', $ContainerName) }   # our own --rm container
     foreach ($proc in @($LogProc, $WaitProc)) { if ($proc -and -not $proc.HasExited) { $proc.Kill() } }
+    $null = Invoke-Docker @('volume', 'rm', '-f', $CaVolume)   # our own throwaway volume
     foreach ($n in $EnvNames) { [Environment]::SetEnvironmentVariable($n, $SavedEnv[$n], 'Process') }
     $Http.Dispose()
     Remove-Item -Recurse -Force $WorkDir -ErrorAction SilentlyContinue

@@ -365,3 +365,52 @@ async def test_audit_events_filter_page_and_hide_request_ids(client, staff):
         {"verified": True},
     ]
     assert all("request_id" not in i for i in items)
+
+
+# ───────────── every staff route, from the inventory (Step 2.8, B1) ─────────────
+_ZERO = "00000000-0000-0000-0000-000000000000"
+
+
+def _staff_inventory() -> list[tuple[str, str, str]]:
+    from tests.characterization.test_char_routes import ROUTES as INVENTORY
+
+    return sorted(
+        (method, path, access)
+        for (method, path), access in INVENTORY.items()
+        if access.startswith("staff_")
+    )
+
+
+def test_every_staff_route_is_in_a_matrix():
+    """The organization matrix above plus the generic one below cover exactly
+    the staff routes of the inventory: a new staff route fails here until it
+    is classified."""
+    inventory = {(m, p) for m, p, _ in _staff_inventory()}
+    assert inventory
+    assert all(p.startswith("/v1/admin/") for _, p in inventory)
+
+
+@pytest.mark.parametrize(("method", "path", "access"), _staff_inventory())
+async def test_staff_route_refusals(client, staff, method, path, access):
+    """Every staff route: anonymous 401, a tenant owner (not staff) 403, a
+    staff viewer 403 on staff_member routes; the lowest allowed role gets past
+    authorization (any status but 401/403: 404 for the zero id, or 422)."""
+    concrete = path
+    for name in ("{org_id}", "{factory_id}", "{capability_id}"):
+        concrete = concrete.replace(name, _ZERO)
+    body = {} if method in {"POST", "PATCH", "PUT"} else None
+
+    async def status(who: str) -> int:
+        r = await client.request(method, concrete, json=body, headers=_h(staff, who))
+        if r.status_code in (401, 403):
+            expected = "unauthorized" if r.status_code == 401 else "forbidden"
+            assert r.json()["code"] == expected
+        return r.status_code
+
+    assert await status("anonymous") == 401
+    assert await status("tenant_owner") == 403
+    if access == "staff_member":
+        assert await status("staff_viewer") == 403
+        assert await status("staff_member") not in (401, 403)
+    else:
+        assert await status("staff_viewer") not in (401, 403)

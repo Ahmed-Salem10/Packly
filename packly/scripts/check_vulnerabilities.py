@@ -1,0 +1,544 @@
+"""Dependency audit gate (Phase 2, Step 2.8, H8, D9).
+
+Reads the reports of ``pip-audit`` (JSON, OSV service) and ``npm audit
+--package-lock-only --json`` together with their exit codes, resolves the
+severity of each Python finding through OSV, applies the reviewed ignore list
+and decides:
+
+* exit 0: no High or Critical finding (after reviewed ignores);
+* exit 1: policy failure: a High or Critical finding (a finding without a
+  known severity counts as High), or an invalid, expired or stale ignore;
+* exit 2: audit infrastructure failure: a tool exited with an unexpected
+  code, a report is missing, malformed, partial or inconsistent with its exit
+  code, or OSV could not be queried. An incomplete audit is never "clean".
+
+Only advisory identifiers are sent to OSV (``GET /v1/vulns/<id>``). Standard
+library only. Usage (see .github/workflows/dependency-audit.yml)::
+
+    python scripts/check_vulnerabilities.py \\
+        --requirements req.txt --pip-report pip-audit.json --pip-exit 1 \\
+        --npm-report npm-audit.json --npm-exit 0 \\
+        --ignores ../security/vulnerability-ignores.toml
+"""
+
+import argparse
+import datetime
+import json
+import re
+import sys
+import time
+import tomllib
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+OSV_URL = "https://api.osv.dev/v1/vulns/{}"
+MAX_IGNORE_DAYS = 90
+FAILING = {"HIGH", "CRITICAL"}
+KNOWN_SEVERITIES = {"LOW", "MODERATE", "MEDIUM", "HIGH", "CRITICAL"}
+_RANK = {"LOW": 1, "MODERATE": 2, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
+ID_PATTERN = re.compile(
+    r"^(GHSA(-[23456789cfghjmpqrvwx]{4}){3}|PYSEC-\d{4}-\d+|CVE-\d{4}-\d{4,})$"
+)
+GHSA_URL = re.compile(r"/advisories/(GHSA(-[23456789cfghjmpqrvwx]{4}){3})$")
+
+
+class AuditError(Exception):
+    """The audit itself failed (exit 2). The message never contains secrets."""
+
+
+class PolicyError(Exception):
+    """The ignore list is invalid (exit 1)."""
+
+
+@dataclass
+class Finding:
+    ecosystem: str  # "pypi" | "npm"
+    package: str
+    version: str
+    ids: set[str]
+    severity: str  # LOW | MODERATE | HIGH | CRITICAL | UNKNOWN
+    primary: str
+    ignored_by: str | None = None
+
+    @property
+    def effective_severity(self) -> str:
+        return self.severity if self.severity in KNOWN_SEVERITIES else "HIGH"
+
+    @property
+    def fails(self) -> bool:
+        return self.ignored_by is None and self.effective_severity in FAILING
+
+
+@dataclass
+class Ignore:
+    id: str
+    package: str
+    ecosystem: str
+    reason: str
+    approved_by: str
+    added: datetime.date
+    expires: datetime.date
+    used: bool = field(default=False)
+
+
+# ───────────────────────── Ignore list ─────────────────────────
+def normalize(ecosystem: str, package: str) -> str:
+    package = package.strip().lower()
+    if ecosystem == "pypi":
+        package = re.sub(r"[-_.]+", "-", package)
+    return package
+
+
+def load_ignores(path: Path, today: datetime.date) -> list[Ignore]:
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise PolicyError(
+            f"ignore file unreadable or not TOML ({type(exc).__name__})"
+        ) from None
+    unknown = set(data) - {"ignore"}
+    if unknown:
+        raise PolicyError(f"ignore file has unknown top-level keys: {sorted(unknown)}")
+    entries = data.get("ignore", [])
+    if not isinstance(entries, list):
+        raise PolicyError("'ignore' must be an array of tables")
+    result: list[Ignore] = []
+    seen: set[tuple[str, str, str]] = set()
+    required = {
+        "id",
+        "package",
+        "ecosystem",
+        "reason",
+        "approved_by",
+        "added",
+        "expires",
+    }
+    for number, entry in enumerate(entries, 1):
+        where = f"ignore entry {number}"
+        if not isinstance(entry, dict) or set(entry) != required:
+            raise PolicyError(f"{where}: needs exactly the fields {sorted(required)}")
+        for name in ("id", "package", "ecosystem", "reason", "approved_by"):
+            if not isinstance(entry[name], str) or not entry[name].strip():
+                raise PolicyError(f"{where}: '{name}' must be a non-empty string")
+        if not ID_PATTERN.match(entry["id"]):
+            raise PolicyError(f"{where}: 'id' must be one exact GHSA, PYSEC or CVE id")
+        if entry["ecosystem"] not in ("pypi", "npm"):
+            raise PolicyError(f"{where}: 'ecosystem' must be 'pypi' or 'npm'")
+        if any(c in entry["package"] for c in "*?[]"):
+            raise PolicyError(
+                f"{where}: 'package' must be one exact name, no wildcards"
+            )
+        added, expires = entry["added"], entry["expires"]
+        if not all(type(d) is datetime.date for d in (added, expires)):
+            raise PolicyError(f"{where}: 'added' and 'expires' must be TOML dates")
+        if added > today:
+            raise PolicyError(f"{where}: 'added' is in the future")
+        if expires > added + datetime.timedelta(days=MAX_IGNORE_DAYS):
+            raise PolicyError(
+                f"{where}: expires more than {MAX_IGNORE_DAYS} days after 'added'"
+            )
+        if expires < today:
+            raise PolicyError(
+                f"{where}: expired on {expires.isoformat()} ({entry['id']})"
+            )
+        key = (
+            entry["ecosystem"],
+            normalize(entry["ecosystem"], entry["package"]),
+            entry["id"],
+        )
+        if key in seen:
+            raise PolicyError(f"{where}: duplicate of an earlier entry")
+        seen.add(key)
+        result.append(
+            Ignore(
+                entry["id"],
+                key[1],
+                entry["ecosystem"],
+                entry["reason"],
+                entry["approved_by"],
+                added,
+                expires,
+            )
+        )
+    return result
+
+
+# ───────────────────────── OSV ─────────────────────────
+Fetch = Callable[[str], dict[str, Any] | None]
+
+
+def osv_fetch(
+    identifier: str, *, attempts: int = 4, timeout: float = 15
+) -> dict[str, Any] | None:
+    """One OSV record; None for 404. Retries 429 and 5xx, then AuditError."""
+    if not ID_PATTERN.match(identifier) and not re.match(
+        r"^[A-Z]+-[\w.-]+$", identifier
+    ):
+        raise AuditError("unexpected advisory id format")
+    request = urllib.request.Request(
+        OSV_URL.format(identifier), headers={"User-Agent": "packly-dependency-audit"}
+    )
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                body = json.loads(response.read().decode("utf-8"))
+            if not isinstance(body, dict):
+                raise AuditError(f"OSV returned a malformed record for {identifier}")
+            return body
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return None
+            if exc.code != 429 and exc.code < 500:
+                raise AuditError(
+                    f"OSV answered HTTP {exc.code} for {identifier}"
+                ) from None
+            failure = f"OSV answered HTTP {exc.code} for {identifier}"
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            failure = f"OSV unreachable ({type(exc).__name__})"
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise AuditError(
+                f"OSV returned a malformed record for {identifier}"
+            ) from None
+        time.sleep(2**attempt)
+    raise AuditError(failure)
+
+
+def resolve_severity(ids: set[str], fetch: Fetch) -> tuple[str, set[str]]:
+    """Highest GHSA severity among the ids and their OSV aliases (one level).
+
+    Returns (severity or "UNKNOWN", all ids seen). A 404 for an id is skipped.
+    """
+    seen: set[str] = set()
+    records: dict[str, dict[str, Any]] = {}
+    queue = sorted(ids)
+    expanded = False
+    while queue:
+        for identifier in queue:
+            seen.add(identifier)
+            record = fetch(identifier)
+            if record is None:
+                continue
+            aliases = record.get("aliases", [])
+            if not isinstance(aliases, list) or not all(
+                isinstance(a, str) for a in aliases
+            ):
+                raise AuditError(f"OSV record for {identifier} has malformed aliases")
+            records[identifier] = record
+        if expanded:
+            break
+        expanded = True
+        found = {a for r in records.values() for a in r.get("aliases", [])}
+        queue = sorted(a for a in found - seen if a.startswith("GHSA-"))
+    best = "UNKNOWN"
+    for identifier, record in records.items():
+        if not identifier.startswith("GHSA-"):
+            continue
+        specific = record.get("database_specific")
+        severity = specific.get("severity") if isinstance(specific, dict) else None
+        if not isinstance(severity, str):
+            continue
+        severity = severity.upper()
+        if severity in _RANK and _RANK[severity] > _RANK.get(best, 0):
+            best = severity
+    all_ids = seen | {a for r in records.values() for a in r.get("aliases", [])}
+    return best, all_ids
+
+
+# ───────────────────────── Reports ─────────────────────────
+def _load_json(path: Path, tool: str) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise AuditError(
+            f"{tool} report missing (the tool did not produce it)"
+        ) from None
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        raise AuditError(f"{tool} report unreadable or not JSON") from None
+
+
+_MARKER = re.compile(
+    r"^(?P<req>[A-Za-z0-9][A-Za-z0-9._\[\],-]*==\S+)\s*;[^\\]*?(?P<cont>\\?)\s*$"
+)
+
+
+_PIN = re.compile(
+    r"^(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)(?P<extras>\[[^\]]*\])?"
+    r"==(?P<version>[^\s;\\]+)"
+)
+
+
+def _pins(lines: list[str]) -> list[tuple[str, str, str]]:
+    """(normalized name, extras, version) of every pinned requirement line."""
+    pins = []
+    for line in lines:
+        match = _PIN.match(line)
+        if match:
+            pins.append(
+                (
+                    normalize("pypi", match.group("name")),
+                    match.group("extras") or "",
+                    match.group("version"),
+                )
+            )
+    return pins
+
+
+def strip_markers(text: str) -> str:
+    """Remove environment markers from a ``uv export`` requirements file.
+
+    pip-audit silently SKIPS requirements whose markers do not match the
+    machine it runs on (e.g. ``colorama ; sys_platform == 'win32'`` on Linux),
+    so without this some locked packages would never be audited.
+
+    Fails closed (AuditError) unless the result keeps exactly the same pinned
+    packages (name, extras, version), the same hash lines, and no marker
+    remains; a package pinned twice (different versions per platform) also
+    fails, because one pip-audit run cannot audit both.
+    """
+    lines = text.splitlines()
+    out = []
+    for line in lines:
+        match = _MARKER.match(line)
+        if match:
+            line = match.group("req") + (" \\" if match.group("cont") else "")
+        out.append(line)
+    before, after = _pins(lines), _pins(out)
+    if sorted(before) != sorted(after) or not before:
+        raise AuditError("removing markers changed the pinned packages")
+    names = [name for name, _, _ in after]
+    if len(names) != len(set(names)):
+        raise AuditError("a package is pinned more than once in the export")
+    if [x for x in lines if "--hash=" in x] != [x for x in out if "--hash=" in x]:
+        raise AuditError("removing markers changed the hashes")
+    for line in out:
+        stripped = line.strip()
+        if stripped and not stripped.startswith(("#", "--")) and not _PIN.match(line):
+            # e.g. a URL or VCS requirement: not a name==version pin we can audit
+            raise AuditError("the export has a requirement that is not an exact pin")
+        if _PIN.match(line) and ";" in line:
+            raise AuditError("an environment marker could not be removed")
+    return "\n".join(out) + "\n"
+
+
+def requirement_pins(path: Path) -> dict[str, str]:
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        raise AuditError("requirements export missing") from None
+    pins: dict[str, str] = {}
+    for name, _extras, version in _pins(lines):
+        if name in pins:
+            raise AuditError("a package is pinned more than once in the export")
+        pins[name] = version
+    if not pins:
+        raise AuditError("requirements export lists no pinned packages")
+    return pins
+
+
+def requirement_names(path: Path) -> set[str]:
+    return set(requirement_pins(path))
+
+
+def pip_findings(
+    report_path: Path, exit_code: int, requirements: Path, fetch: Fetch
+) -> list[Finding]:
+    if exit_code not in (0, 1):
+        raise AuditError(f"pip-audit exited with {exit_code} (error, not findings)")
+    report = _load_json(report_path, "pip-audit")
+    deps = report.get("dependencies") if isinstance(report, dict) else None
+    if not isinstance(deps, list):
+        raise AuditError("pip-audit report has no 'dependencies' list")
+    audited: dict[str, str] = {}
+    findings: list[Finding] = []
+    for dep in deps:
+        if not isinstance(dep, dict) or not isinstance(dep.get("name"), str):
+            raise AuditError("pip-audit report has a malformed dependency")
+        if dep.get("skip_reason"):
+            raise AuditError("pip-audit skipped a dependency: the audit is incomplete")
+        vulns = dep.get("vulns")
+        if not isinstance(vulns, list) or not isinstance(dep.get("version"), str):
+            raise AuditError("pip-audit report has a malformed dependency")
+        name = normalize("pypi", dep["name"])
+        if name in audited:
+            raise AuditError("pip-audit report lists a package twice")
+        audited[name] = dep["version"]
+        for vuln in vulns:
+            if not isinstance(vuln, dict) or not isinstance(vuln.get("id"), str):
+                raise AuditError("pip-audit report has a malformed vulnerability")
+            aliases = vuln.get("aliases", [])
+            if not isinstance(aliases, list):
+                raise AuditError("pip-audit report has malformed aliases")
+            ids = {vuln["id"], *aliases}
+            severity, all_ids = resolve_severity(ids, fetch)
+            findings.append(
+                Finding("pypi", name, dep["version"], all_ids, severity, vuln["id"])
+            )
+    expected = requirement_pins(requirements)
+    missing = set(expected) - set(audited)
+    if missing:
+        raise AuditError(
+            f"pip-audit report covers {len(audited)} packages; {len(missing)} not audited"
+        )
+    if set(audited) - set(expected):
+        raise AuditError("pip-audit report lists packages that are not locked")
+    if any(audited[name] != version for name, version in expected.items()):
+        raise AuditError("pip-audit audited a different version than the lockfile pins")
+    if exit_code == 1 and not findings:
+        raise AuditError("pip-audit exited 1 without reporting a finding (an error)")
+    if exit_code == 0 and findings:
+        raise AuditError("pip-audit exited 0 but reported findings (inconsistent)")
+    return findings
+
+
+def npm_findings(report_path: Path, exit_code: int) -> list[Finding]:
+    if exit_code not in (0, 1):
+        raise AuditError(f"npm audit exited with {exit_code}")
+    report = _load_json(report_path, "npm audit")
+    if not isinstance(report, dict) or "error" in report:
+        raise AuditError("npm audit reported an error instead of results")
+    vulns = report.get("vulnerabilities")
+    meta = (
+        report.get("metadata", {}).get("vulnerabilities")
+        if isinstance(report.get("metadata"), dict)
+        else None
+    )
+    if (
+        report.get("auditReportVersion") != 2
+        or not isinstance(vulns, dict)
+        or not isinstance(meta, dict)
+    ):
+        raise AuditError("npm audit report is not the expected v2 shape")
+    findings: dict[tuple[str, str], Finding] = {}
+    for entry in vulns.values():
+        if not isinstance(entry, dict) or not isinstance(entry.get("via"), list):
+            raise AuditError("npm audit report has a malformed vulnerability")
+        for via in entry["via"]:
+            if isinstance(via, str):
+                continue  # inherited from another package, reported there
+            if not isinstance(via, dict) or not isinstance(via.get("name"), str):
+                raise AuditError("npm audit report has a malformed advisory")
+            match = GHSA_URL.search(str(via.get("url", "")))
+            identifier = match.group(1) if match else f"npm-{via.get('source')}"
+            severity = str(via.get("severity", "")).upper() or "UNKNOWN"
+            package = normalize("npm", via["name"])
+            key = (package, identifier)
+            if key not in findings:
+                findings[key] = Finding(
+                    "npm",
+                    package,
+                    str(via.get("range", "")),
+                    {identifier},
+                    severity,
+                    identifier,
+                )
+    total = meta.get("total")
+    if not isinstance(total, int):
+        raise AuditError("npm audit report has no vulnerability total")
+    if exit_code == 1 and total == 0:
+        raise AuditError(
+            "npm audit exited 1 without reporting a vulnerability (an error)"
+        )
+    if total > 0 and not findings:
+        raise AuditError("npm audit counted vulnerabilities but listed no advisory")
+    return list(findings.values())
+
+
+# ───────────────────────── Decision ─────────────────────────
+def apply_ignores(findings: list[Finding], ignores: list[Ignore]) -> list[Ignore]:
+    for finding in findings:
+        for ignore in ignores:
+            if (
+                ignore.ecosystem == finding.ecosystem
+                and ignore.package == finding.package
+                and ignore.id in finding.ids
+            ):
+                finding.ignored_by = ignore.id
+                ignore.used = True
+    return [ignore for ignore in ignores if not ignore.used]
+
+
+def evaluate(findings: list[Finding], ignores: list[Ignore]) -> tuple[int, list[str]]:
+    stale = apply_ignores(findings, ignores)
+    lines = []
+    for f in sorted(
+        findings, key=lambda f: (-_RANK.get(f.effective_severity, 3), f.package)
+    ):
+        state = (
+            f"ignored ({f.ignored_by})"
+            if f.ignored_by
+            else ("FAIL" if f.fails else "listed")
+        )
+        shown = f.severity if f.severity != "UNKNOWN" else "UNKNOWN (treated as HIGH)"
+        lines.append(
+            f"{f.ecosystem} {f.package} {f.version} {f.primary} {shown}: {state}"
+        )
+    for ignore in stale:
+        lines.append(
+            f"stale ignore: {ignore.id} for {ignore.ecosystem} {ignore.package} matches no finding"
+        )
+    failed = any(f.fails for f in findings) or bool(stale)
+    return (1 if failed else 0), lines
+
+
+def main(
+    argv: list[str] | None = None,
+    fetch: Fetch = osv_fetch,
+    today: datetime.date | None = None,
+) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv[:1] == ["prepare-requirements"]:
+        # prepare-requirements IN OUT: write IN without environment markers.
+        if len(argv) != 3:
+            print("usage: check_vulnerabilities.py prepare-requirements IN OUT")
+            return 2
+        try:
+            prepared = strip_markers(Path(argv[1]).read_text(encoding="utf-8"))
+        except (AuditError, OSError) as error:
+            print(f"AUDIT ERROR: {error}")
+            return 2
+        Path(argv[2]).write_text(prepared, encoding="utf-8")
+        return 0
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--requirements", type=Path, required=True)
+    parser.add_argument("--pip-report", type=Path, required=True)
+    parser.add_argument("--pip-exit", type=int, required=True)
+    parser.add_argument("--npm-report", type=Path, required=True)
+    parser.add_argument("--npm-exit", type=int, required=True)
+    parser.add_argument("--ignores", type=Path, required=True)
+    parser.add_argument("--summary", type=Path)
+    args = parser.parse_args(argv)
+    today = today or datetime.datetime.now(datetime.UTC).date()
+    try:
+        ignores = load_ignores(args.ignores, today)
+    except PolicyError as exc:
+        print(f"POLICY FAILURE: {exc}")
+        return 1
+    try:
+        findings = pip_findings(
+            args.pip_report, args.pip_exit, args.requirements, fetch
+        )
+        findings += npm_findings(args.npm_report, args.npm_exit)
+    except AuditError as exc:
+        print(f"AUDIT ERROR (not a clean result): {exc}")
+        return 2
+    code, lines = evaluate(findings, ignores)
+    header = (
+        "PASS: no High or Critical finding"
+        if code == 0
+        else "FAIL: High/Critical finding or ignore problem"
+    )
+    output = "\n".join([header, f"{len(findings)} finding(s)", *lines])
+    print(output)
+    if args.summary:
+        with args.summary.open("a", encoding="utf-8") as summary:
+            summary.write("## Dependency audit\n\n```\n" + output + "\n```\n")
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
