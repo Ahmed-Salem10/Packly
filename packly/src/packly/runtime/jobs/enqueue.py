@@ -14,6 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from packly.core.logging import current_correlation_id
+from packly.core.metrics import JOBS_ENQUEUED
 from packly.runtime.jobs.models import MAX_PAYLOAD_BYTES, Jobs
 from packly.runtime.jobs.registry import get_kind
 
@@ -76,4 +77,5 @@ async def enqueue(
         text("SELECT pg_notify(:channel, :queue)"),
         {"channel": NOTIFY_CHANNEL, "queue": spec.queue},
     )
+    JOBS_ENQUEUED.inc(kind=kind, queue=spec.queue)
     return job_id

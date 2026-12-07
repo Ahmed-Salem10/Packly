@@ -49,6 +49,15 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from packly.core.logging import bind_correlation
+from packly.core.metrics import (
+    JOB_DURATION,
+    JOBS_BY_STATE,
+    JOBS_FINISHED,
+    JOBS_OLDEST_QUEUED,
+    JOBS_REAPED,
+    WORKER_HEARTBEAT_AGE,
+    WORKERS_LIVE,
+)
 from packly.runtime.jobs.enqueue import NOTIFY_CHANNEL
 from packly.runtime.jobs.models import MAX_PAYLOAD_BYTES
 from packly.runtime.jobs.registry import (
@@ -161,7 +170,38 @@ async def reap_expired(sessions: async_sessionmaker[AsyncSession]) -> int:
         log.info("job_cancelled", job_id=str(row.id))
     for row in rows:
         log.warning("job_lease_expired", job_id=str(row.id), status=row.status)
+    if rows:
+        JOBS_REAPED.inc(len(rows))
     return len(rows)
+
+
+_SAMPLE_STATES = text(
+    "SELECT queue, kind, status, count(*) AS n FROM jobs "
+    "WHERE status IN ('queued', 'running', 'dead') GROUP BY queue, kind, status"
+)
+_SAMPLE_OLDEST = text(
+    "SELECT queue, EXTRACT(EPOCH FROM now() - min(run_at)) AS age FROM jobs "
+    "WHERE status = 'queued' AND run_at <= now() GROUP BY queue"
+)
+_SAMPLE_WORKERS = text(
+    "SELECT count(*) AS live, COALESCE(max(EXTRACT(EPOCH FROM now() - seen_at)), 0) "
+    "AS oldest FROM worker_heartbeats WHERE stopped_at IS NULL "
+    "AND seen_at > now() - interval '10 minutes'"
+)
+
+
+async def sample_queue_metrics(sessions: async_sessionmaker[AsyncSession]) -> None:
+    """Refresh the queue gauges (design 10.3); counts only, no job data."""
+    async with sessions() as session:
+        states = (await session.execute(_SAMPLE_STATES)).all()
+        oldest = (await session.execute(_SAMPLE_OLDEST)).all()
+        workers = (await session.execute(_SAMPLE_WORKERS)).one()
+    JOBS_BY_STATE.replace(
+        ({"queue": r.queue, "kind": r.kind, "status": r.status}, r.n) for r in states
+    )
+    JOBS_OLDEST_QUEUED.replace(({"queue": r.queue}, float(r.age)) for r in oldest)
+    WORKERS_LIVE.set(workers.live)
+    WORKER_HEARTBEAT_AGE.set(float(workers.oldest))
 
 
 def default_worker_id() -> str:
@@ -203,6 +243,7 @@ class Worker:
         self._wake = asyncio.Event()
         self._stopping = asyncio.Event()
         self.listening = False
+        self.loop_tick = 0.0  # monotonic time of the last claim-loop pass
 
     # ───────────── public ─────────────
     def stop(self) -> None:
@@ -223,6 +264,7 @@ class Worker:
         log.info("worker_started", worker_id=self.worker_id, queues=list(self.queues))
         try:
             while not self._stopping.is_set():
+                self.loop_tick = asyncio.get_running_loop().time()
                 await self.run_once()
                 self._wake.clear()
                 with contextlib.suppress(TimeoutError):
@@ -308,6 +350,7 @@ class Worker:
             report_progress=lambda value: self._progress(row.id, value),
             is_cancel_requested=lambda: self._cancel_flag(row.id),
         )
+        started = asyncio.get_running_loop().time()
         try:
             await self._run(row, spec, context)
         except asyncio.CancelledError:
@@ -316,6 +359,10 @@ class Worker:
             # The completion transaction itself failed (database down): the
             # job stays running and the reaper retries it after the lease.
             log.error("job_completion_failed", error=type(error).__name__)
+        finally:
+            JOB_DURATION.observe(
+                asyncio.get_running_loop().time() - started, kind=spec.name
+            )
 
     async def _run(self, row: Any, spec: JobKind, context: JobContext) -> None:
         try:
@@ -389,6 +436,12 @@ class Worker:
                 statement, {"id": row.id, "worker": self.worker_id, **params}
             )
             owned = bool(result.rowcount)  # type: ignore[attr-defined]
+            JOBS_FINISHED.inc(
+                kind=row.kind,
+                outcome=("retried" if outcome == "retry" else outcome)
+                if owned
+                else "discarded",
+            )
             if owned:
                 await session.execute(
                     _ATTEMPT_END,
@@ -456,6 +509,20 @@ class Worker:
             except Exception as error:  # noqa: BLE001
                 log.warning("reaper_failed", error=type(error).__name__)
             await asyncio.sleep(self.reap_interval_s)
+
+    async def sample_loop(self, interval_s: float = 15.0) -> None:
+        while True:
+            try:
+                await sample_queue_metrics(self.sessions)
+            except Exception as error:  # noqa: BLE001
+                log.warning("metrics_sample_failed", error=type(error).__name__)
+            await asyncio.sleep(interval_s)
+
+    def health(self, now: float) -> tuple[bool, bool]:
+        """(alive, ready): alive while the claim loop has run within three
+        poll intervals; ready when alive and the LISTEN connection is open."""
+        alive = (now - self.loop_tick) < max(3 * self.poll_interval_s, 10.0)
+        return alive, alive and self.listening
 
     async def _schedule_loop(self) -> None:
         if self.schedule_interval_s is None:

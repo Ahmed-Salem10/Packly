@@ -35,13 +35,33 @@ class RequestIdMiddleware:
         await self.app(scope, receive, send_with_id)
 
 
+def _route_template(request: Request) -> str:
+    """The matched route's template (``/v1/organizations/{org_id}``), never
+    the concrete path: ids must not become metric labels (design 10.3)."""
+    route = request.scope.get("route")
+    path = getattr(route, "path", None)
+    return path if isinstance(path, str) else "unmatched"
+
+
+def _observe(request: Request, status: int, seconds: float) -> None:
+    from packly.core.metrics import HTTP_DURATION, HTTP_REQUESTS
+
+    route = _route_template(request)
+    HTTP_REQUESTS.inc(
+        method=request.method, route=route, status_class=f"{status // 100}xx"
+    )
+    HTTP_DURATION.observe(seconds, method=request.method, route=route)
+
+
 async def access_log_middleware(request: Request, call_next):
     start = time.perf_counter()
     try:
         response = await call_next(request)
     except Exception:
+        _observe(request, 500, time.perf_counter() - start)
         log.exception("request_failed", method=request.method, path=request.url.path)
         raise
+    _observe(request, response.status_code, time.perf_counter() - start)
     log.info(
         "request",
         method=request.method,
