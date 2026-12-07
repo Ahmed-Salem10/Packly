@@ -110,10 +110,7 @@ def test_the_webhook_is_counted_by_one_limiter_only():
     )
     names = [d.call.__name__ for d in route.dependant.dependencies]  # type: ignore[attr-defined]
     assert names.count("async_ip_limit_webhook") == 1
-    assert not any(
-        name.endswith("resend_webhook")
-        for name in limiter._route_limits
-    )
+    assert not any(name.endswith("resend_webhook") for name in limiter._route_limits)
 
 
 # ───────────────────────── quotas ─────────────────────────

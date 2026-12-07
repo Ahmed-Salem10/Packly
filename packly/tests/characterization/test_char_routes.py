@@ -95,6 +95,10 @@ ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/v1/me/notifications/read-all"): "authenticated",
     ("GET", "/v1/me/notification-preferences"): "authenticated",
     ("PUT", "/v1/me/notification-preferences"): "authenticated",
+    # Operations (Phase 3, Step 3.7): members of the job's organization;
+    # cancel: owners. Everything else is the same 404.
+    ("GET", "/v1/operations/{operation_id}"): "authenticated",
+    ("POST", "/v1/operations/{operation_id}/cancel"): "authenticated",
     ("POST", "/v1/me/invitations/{invitation_id}/accept"): "authenticated",
     ("POST", "/v1/me/invitations/{invitation_id}/decline"): "authenticated",
     # Staff catalog (graded in Step 2.7)

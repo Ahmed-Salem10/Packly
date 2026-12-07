@@ -91,6 +91,13 @@ class JobKind:
     lease_s: float = 90.0
     backoff_base_s: float = 10.0
     backoff_cap_s: float = 3600.0
+    # Step 3.7: exposed through /v1/operations (members of the job's
+    # organization); only kinds whose result is a safe summary set this.
+    operation: bool = False
+    # Owners may cancel it through the API (cooperative, design 12.1).
+    cancellable: bool = False
+    # Fairness: at most this many running jobs of this kind per organization.
+    max_running_per_org: int | None = None
 
     def __post_init__(self) -> None:
         if self.queue not in QUEUES:
@@ -99,6 +106,10 @@ class JobKind:
             raise ValueError("max_attempts must be 1..25")
         if self.timeout_s >= self.lease_s:
             raise ValueError("timeout must be shorter than the lease (design 8.4)")
+        if self.cancellable and not self.operation:
+            raise ValueError("only an operation kind can be cancellable")
+        if self.max_running_per_org is not None and self.max_running_per_org < 1:
+            raise ValueError("max_running_per_org must be at least 1")
 
     def backoff(
         self,

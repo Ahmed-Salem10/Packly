@@ -33,6 +33,7 @@ export type AuditEventPage = Schemas["Page_AuditEventRead_"];
 export type AppNotification = Schemas["NotificationRead"];
 export type NotificationPage = Schemas["NotificationPage"];
 export type EmailPreference = Schemas["EmailPreference"];
+export type Operation = Schemas["OperationRead"];
 
 interface ErrorBody {
   code?: unknown;
@@ -241,6 +242,12 @@ export const api = {
       if (after) query.set("after", after);
       return authRequest<AuditEventPage>("GET", `/v1/admin/audit-events?${query.toString()}`);
     },
+  },
+
+  operations: {
+    get: (id: string) => authRequest<Operation>("GET", `/v1/operations/${encodeURIComponent(id)}`),
+    cancel: (id: string) =>
+      authRequest<Operation>("POST", `/v1/operations/${encodeURIComponent(id)}/cancel`),
   },
 
   notifications: {

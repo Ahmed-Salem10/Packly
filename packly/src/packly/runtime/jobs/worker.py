@@ -91,6 +91,57 @@ _CLAIM = text(
               actor_user_id, correlation_id
     """
 )
+# Kinds with a per-organization running limit (Step 3.7, design 7.5). The
+# transaction first takes a transaction-scoped advisory lock, so claims of
+# limited kinds are serialized and the running counts below are exact. An
+# organization at its limit is excluded from the scan (a flooding tenant
+# cannot fill the scan window), and the window function stops one batch from
+# claiming more than the remaining room of one organization.
+_CLAIM_LOCK = text("SELECT pg_advisory_xact_lock(:key)")
+_CLAIM_FAIR = text(
+    """
+    WITH candidates AS (
+        SELECT j.id, j.kind, j.organization_id, j.priority, j.run_at
+        FROM jobs j
+        WHERE j.status = 'queued' AND j.run_at <= now()
+          AND j.queue = ANY(:queues) AND j.kind = ANY(:kinds)
+          AND NOT j.cancel_requested AND j.attempts < j.max_attempts
+          AND (
+            (CAST(:org_limits AS jsonb) ->> j.kind) IS NULL
+            OR j.organization_id IS NULL
+            OR (SELECT count(*) FROM jobs r
+                WHERE r.status = 'running' AND r.kind = j.kind
+                  AND r.organization_id = j.organization_id)
+               < (CAST(:org_limits AS jsonb) ->> j.kind)::int)
+        ORDER BY j.priority, j.run_at
+        LIMIT :scan
+        FOR UPDATE SKIP LOCKED),
+    ranked AS (
+        SELECT c.id, c.priority, c.run_at,
+               (CAST(:org_limits AS jsonb) ->> c.kind)::int AS lim,
+               c.organization_id,
+               row_number() OVER (PARTITION BY c.kind, c.organization_id
+                                  ORDER BY c.priority, c.run_at) AS rn,
+               (SELECT count(*) FROM jobs r
+                WHERE r.status = 'running' AND r.kind = c.kind
+                  AND r.organization_id = c.organization_id) AS running
+        FROM candidates c),
+    chosen AS (
+        SELECT id FROM ranked
+        WHERE lim IS NULL OR organization_id IS NULL OR running + rn <= lim
+        ORDER BY priority, run_at
+        LIMIT :limit)
+    UPDATE jobs SET status = 'running', attempts = attempts + 1,
+        locked_by = :worker,
+        lease_until = now() + make_interval(
+            secs => COALESCE((CAST(:leases AS jsonb) ->> kind)::float, :default_lease)),
+        started_at = COALESCE(started_at, now())
+    WHERE id IN (SELECT id FROM chosen)
+    RETURNING id, kind, payload, attempts, max_attempts, organization_id,
+              actor_user_id, correlation_id
+    """
+)
+_CLAIM_LOCK_KEY = 0x7061636B6C79  # "packly": claims of fairness-limited kinds
 _ATTEMPT_START = text(
     "INSERT INTO job_attempts (job_id, attempt, worker_id) "
     "VALUES (:id, :attempt, :worker) "
@@ -301,20 +352,30 @@ class Worker:
     # ───────────── claim / execute / complete ─────────────
     async def _claim(self, limit: int) -> list[Any]:
         leases = json.dumps({name: k.lease_s for name, k in self.kinds.items()})
+        org_limits = {
+            name: k.max_running_per_org
+            for name, k in self.kinds.items()
+            if k.max_running_per_org is not None
+        }
+        params: dict[str, Any] = {
+            "worker": self.worker_id,
+            "leases": leases,
+            "default_lease": 90.0,
+            "queues": list(self.queues),
+            "kinds": list(self.kinds),
+            "limit": limit,
+        }
         async with self.sessions() as session, session.begin():
-            rows = (
-                await session.execute(
-                    _CLAIM,
-                    {
-                        "worker": self.worker_id,
-                        "leases": leases,
-                        "default_lease": 90.0,
-                        "queues": list(self.queues),
-                        "kinds": list(self.kinds),
-                        "limit": limit,
-                    },
-                )
-            ).all()
+            if org_limits:
+                await session.execute(_CLAIM_LOCK, {"key": _CLAIM_LOCK_KEY})
+                statement = _CLAIM_FAIR
+                params |= {
+                    "org_limits": json.dumps(org_limits),
+                    "scan": min(limit * 10, 200),
+                }
+            else:
+                statement = _CLAIM
+            rows = (await session.execute(statement, params)).all()
             for row in rows:
                 await session.execute(
                     _ATTEMPT_START,
