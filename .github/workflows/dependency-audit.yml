@@ -1,0 +1,107 @@
+# .github/workflows/dependency-audit.yml
+#
+# Phase 2, Step 2.8 (H8, D9): known-vulnerability audit of the locked
+# dependencies, exactly what CI installs (packly/uv.lock, all groups;
+# frontend/package-lock.json, all dependencies).
+#
+# Fails on High or Critical (a finding without a known severity counts as
+# High), with reviewed, expiring exceptions in security/vulnerability-ignores.toml.
+# An audit that could not complete (tool error, partial or malformed report,
+# OSV unreachable) fails as an infrastructure error, never as "clean".
+#
+# Data sent: package names and exact versions to api.osv.dev (pip-audit),
+# advisory ids to api.osv.dev (severity lookup), the lockfile dependency tree
+# to the npm registry's audit endpoint (npm audit). No source code, no
+# secrets: this workflow uses none.
+#
+# Results are not reproducible over time: advisory databases change, so a
+# commit that passed can fail later. The weekly run exists to catch that.
+
+name: Dependency audit
+
+on:
+  pull_request:
+    branches:
+      - main
+      - develop
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "17 5 * * 1" # Mondays 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packly-dependency-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Dependency audit (pip-audit, npm audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.6"
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+
+      - name: Export the locked Python dependencies (all groups, with hashes)
+        working-directory: ./packly
+        run: |
+          mkdir -p "$RUNNER_TEMP/audit"
+          uv export --frozen --all-groups --format requirements.txt --no-emit-project \
+            -o "$RUNNER_TEMP/audit/req.txt"
+          # pip-audit skips requirements whose platform markers do not match
+          # this runner; strip them so every locked package is audited.
+          python3 scripts/check_vulnerabilities.py prepare-requirements \
+            "$RUNNER_TEMP/audit/req.txt" "$RUNNER_TEMP/audit/req-all.txt"
+
+      # Exit 1 means "findings OR error" for pip-audit, so the exit code is
+      # recorded and the gate below decides; the step itself never fails here.
+      - name: pip-audit 2.10.1 (OSV)
+        working-directory: ./packly
+        run: |
+          set +e
+          uvx --from pip-audit==2.10.1 pip-audit \
+            -r "$RUNNER_TEMP/audit/req-all.txt" --require-hashes --disable-pip --no-deps \
+            -s osv -f json -o "$RUNNER_TEMP/audit/pip-audit.json"
+          echo $? > "$RUNNER_TEMP/audit/pip-exit"
+
+      - name: npm audit (lockfile only)
+        working-directory: ./frontend
+        run: |
+          set +e
+          npm audit --package-lock-only --json > "$RUNNER_TEMP/audit/npm-audit.json"
+          echo $? > "$RUNNER_TEMP/audit/npm-exit"
+
+      - name: Apply the threshold and the reviewed ignores
+        working-directory: ./packly
+        run: |
+          python3 scripts/check_vulnerabilities.py \
+            --requirements "$RUNNER_TEMP/audit/req-all.txt" \
+            --pip-report "$RUNNER_TEMP/audit/pip-audit.json" \
+            --pip-exit "$(cat "$RUNNER_TEMP/audit/pip-exit")" \
+            --npm-report "$RUNNER_TEMP/audit/npm-audit.json" \
+            --npm-exit "$(cat "$RUNNER_TEMP/audit/npm-exit")" \
+            --ignores ../security/vulnerability-ignores.toml \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the audit reports
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: dependency-audit-${{ github.run_id }}
+          path: ${{ runner.temp }}/audit
+          retention-days: 7
