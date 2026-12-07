@@ -413,6 +413,25 @@ async def test_shutdown_releases_running_jobs_without_counting_them(engine):
     assert (await job(engine, job_id)).status == "succeeded"  # attempt row reused
 
 
+async def test_shutdown_lets_a_job_finish_inside_the_drain_window(engine):
+    GATES[2] = asyncio.Event()
+    BEHAVIOUR[2] = "gate"
+    job_id = await add(engine, 2)
+    w = worker(engine, drain_s=10)
+    runner = asyncio.create_task(w.run())
+    for _ in range(100):
+        if w.running_count:
+            break
+        await asyncio.sleep(0.02)
+    w.stop()  # SIGTERM: stop claiming, keep running jobs
+    await asyncio.sleep(0.1)
+    assert not runner.done()
+    GATES[2].set()  # the job finishes during the drain
+    await asyncio.wait_for(runner, 10)
+    row = await job(engine, job_id)
+    assert (row.status, row.attempts, row.locked_by) == ("succeeded", 1, None)
+
+
 async def test_notify_wakes_a_listening_worker(engine):
     w = Worker(engine, kinds={"test.item": REGISTRY["test.item"]}, poll_interval_s=30)
     runner = asyncio.create_task(w.run())

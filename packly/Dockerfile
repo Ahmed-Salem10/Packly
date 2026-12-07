@@ -8,7 +8,11 @@
 #
 # Runtime configuration is supplied only as environment variables at run time
 # (APP_ENV, DATABASE_URL, REDIS_URL, JWT_SECRET_KEY, OTP_SECRET_KEY,
-# FORWARDED_ALLOW_IPS, optionally WEB_CONCURRENCY). Nothing secret is baked in.
+# FORWARDED_ALLOW_IPS, STORAGE_ROOT, optionally WEB_CONCURRENCY). Nothing
+# secret is baked in.
+#
+# The same image runs the job worker: `python -m packly.worker` (see
+# docs/operations/worker.md). Its health check targets port 9101.
 #
 # Migrations are never run at startup. Run them as an explicit one-off command
 # with this image, e.g.:  docker run --rm <env> <image> alembic upgrade head
@@ -50,7 +54,7 @@ FROM python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfe
 RUN groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --no-create-home \
        --home-dir /nonexistent --shell /usr/sbin/nologin app \
-    && python -m pip uninstall --yes --no-input pip
+    && python -m pip uninstall --yes --no-input pip     && install -d -o 10001 -g 10001 -m 0700 /data/files
 
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
@@ -58,6 +62,11 @@ ENV PATH="/app/.venv/bin:${PATH}" \
 
 WORKDIR /app
 
+# /data/files is the mount point of the private file-storage volume
+# (STORAGE_ROOT). It is owned by the app user so a new named volume mounted
+# there inherits that owner; with the read-only root filesystem it is
+# writable only when a volume is mounted.
+#
 # Root-owned and not writable by the app user. No uv, no source tree, no
 # tests, no dev dependencies, no .env files.
 COPY --from=builder /app/.venv /app/.venv

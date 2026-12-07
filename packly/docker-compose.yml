@@ -1,7 +1,7 @@
 # Packly local development (and disposable test services).
 #
 #   Start PostgreSQL + Redis:           docker compose up -d
-#   Also run the API in a container:    docker compose --profile app up -d --build
+#   Also run the API and the worker:    docker compose --profile app up -d --build
 #   Apply migrations (explicit, never automatic):
 #     from the host:                    uv run alembic upgrade head
 #     or in a container:                docker compose --profile app run --rm backend alembic upgrade head
@@ -60,12 +60,48 @@ services:
       APP_ENV: development
       DATABASE_URL: postgresql+asyncpg://app:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set and non-empty (see .env.example)}@postgres:5432/packly
       REDIS_URL: redis://redis:6379/0
+      STORAGE_ROOT: /data/files
     ports:
       - "127.0.0.1:8000:8000"
+    volumes:
+      - filedata:/data/files
     # Same hardening the image was verified with in Phase 0B.3.
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # The job worker (Phase 3): same image and settings as the backend, its own
+  # process. SIGTERM stops claiming and drains running jobs for up to 30 s;
+  # the grace period below leaves time for that before Docker kills it.
+  # /healthz, /readyz and /metrics listen on 127.0.0.1:9101 inside the
+  # container only (not published).
+  worker:
+    profiles: ["app"]
+    build: .
+    command: ["python", "-m", "packly.worker", "--drain-seconds", "30"]
+    env_file: .env
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+asyncpg://app:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set and non-empty (see .env.example)}@postgres:5432/packly
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_ROOT: /data/files
+    volumes:
+      - filedata:/data/files
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 45s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9101/healthz', timeout=2)"]
+      interval: 15s
+      timeout: 3s
+      start_period: 20s
+      retries: 3
     depends_on:
       postgres:
         condition: service_healthy
@@ -116,6 +152,7 @@ services:
 volumes:
   pgdata:
   redisdata:
+  filedata:
 
 networks:
   packly-test:
