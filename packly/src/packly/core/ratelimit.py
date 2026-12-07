@@ -22,6 +22,7 @@ from slowapi.util import get_remote_address
 from packly.core.config import Settings, get_settings
 from packly.core.db_errors import service_unavailable
 from packly.core.errors import AppError
+from packly.core.metrics import RATE_LIMITED
 from packly.core.tls import VerifiedSyncSSLConnection, redis_connection_kwargs
 
 # Passed through slowapi's documented ``storage_options`` to limits' RedisStorage,
@@ -97,6 +98,7 @@ def ip_flood_limit(limit: str, *, scope: str) -> Callable[[Request], Awaitable[N
         except RedisError:
             raise service_unavailable() from None
         retry_after = max(1, math.ceil(stats.reset_time - time.time()))
+        RATE_LIMITED.inc(limiter=scope)
         raise AppError(
             "rate_limited",
             "Too many requests. Try again later.",

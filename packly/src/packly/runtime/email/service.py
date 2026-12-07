@@ -25,6 +25,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from packly.core.metrics import EMAIL_SEND
+from packly.core.protection import CircuitBreaker, CircuitOpen
 from packly.modules.identity.models import Users
 from packly.runtime.email.models import EmailMessages, EmailSuppressions
 from packly.runtime.email.provider import (
@@ -48,6 +49,8 @@ log = structlog.get_logger("email")
 # Total retry window: sum of min(30 * 2**k, 1800) for 7 retries is well under
 # 4 hours, inside the provider's 24 hour idempotency window.
 SEND_MAX_ATTEMPTS = 8
+# Shared by every worker: 5 consecutive transient failures open it for 60 s.
+EMAIL_BREAKER = CircuitBreaker("email", threshold=5, cooldown_s=60.0)
 
 
 def address_hash(address: str) -> str:
@@ -168,10 +171,22 @@ async def send_email(ctx: JobContext, payload: SendEmail) -> dict[str, Any]:
         )
 
     try:
+        await EMAIL_BREAKER.before_call()
+    except CircuitOpen as open_:
+        # The provider was not called. Retried after the cool-down; the last
+        # attempt closes the message like any exhausted transient failure.
+        if ctx.attempt >= ctx.max_attempts:
+            await _close(ctx, payload.message_id, "failed", "provider_circuit_open")
+            EMAIL_SEND.inc(kind=kind, outcome="failed")
+        else:
+            EMAIL_SEND.inc(kind=kind, outcome="deferred")
+        raise TransientJobError("provider_circuit_open", open_.retry_after) from None
+    try:
         provider_id = await get_email_provider().send(
             OutgoingEmail(address, subject, body, f"email:{payload.message_id}")
         )
     except TransientEmailError as error:
+        await EMAIL_BREAKER.record(transient_failure=True)
         if ctx.attempt >= ctx.max_attempts:
             await _close(ctx, payload.message_id, "failed", error.code)
             EMAIL_SEND.inc(kind=kind, outcome="failed")
@@ -179,10 +194,12 @@ async def send_email(ctx: JobContext, payload: SendEmail) -> dict[str, Any]:
             EMAIL_SEND.inc(kind=kind, outcome="retried")
         raise TransientJobError(error.code, error.retry_after) from None
     except PermanentEmailError as error:
+        await EMAIL_BREAKER.record(transient_failure=False)  # the provider answered
         await _close(ctx, payload.message_id, "failed", error.code)
         EMAIL_SEND.inc(kind=kind, outcome="failed")
         raise PermanentJobError(error.code) from None
 
+    await EMAIL_BREAKER.record(transient_failure=False)
     async with ctx.sessions() as session, session.begin():
         await session.execute(
             update(EmailMessages)

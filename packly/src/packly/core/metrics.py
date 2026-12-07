@@ -244,6 +244,9 @@ PROVIDER_CALLS = counter(
 PROVIDER_DURATION = histogram(
     "provider_call_duration_seconds", "External provider call duration.", ("provider",)
 )
+CIRCUIT_OPEN = gauge(
+    "circuit_breaker_open", "1 while a provider's breaker refuses calls.", ("provider",)
+)
 RATE_LIMITED = counter(
     "rate_limited_total", "Requests refused by a limiter.", ("limiter",)
 )

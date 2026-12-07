@@ -349,12 +349,17 @@ async def committed(engine, monkeypatch):
         )
     provider = FakeProvider()
     monkeypatch.setattr(email_service, "get_email_provider", lambda: provider)
+    from packly.core.redis import redis_client
+
+    breaker_keys = email_service.EMAIL_BREAKER._keys
+    await redis_client.delete(*breaker_keys)  # the breaker is shared state
     yield {
         "user_id": user_id,
         "email": email,
         "provider": provider,
         "sessions": sessions,
     }
+    await redis_client.delete(*breaker_keys)
     async with sessions() as s, s.begin():
         await s.execute(
             text(
@@ -549,3 +554,35 @@ async def test_opted_out_category_is_not_sent_but_security_mail_is(engine, commi
                 text("DELETE FROM notification_preferences WHERE user_id = :u"),
                 {"u": committed["user_id"]},
             )
+
+
+async def test_open_breaker_defers_without_calling_the_provider(engine, committed):
+    for _ in range(email_service.EMAIL_BREAKER.threshold):
+        await email_service.EMAIL_BREAKER.record(transient_failure=True)
+    message_id = await _queue(committed)
+    w = _email_worker(engine)
+    await w.run_once()
+    await w.wait_idle()
+    assert committed["provider"].sent == []
+    assert (await _status(committed, message_id)).status == "queued"
+    async with committed["sessions"]() as s:
+        row = (
+            await s.execute(
+                select(Jobs.status, Jobs.last_error_code).where(
+                    Jobs.kind == "email.send"
+                )
+            )
+        ).one()
+    assert tuple(row) == ("queued", "provider_circuit_open")
+
+
+async def test_transient_provider_failures_feed_the_breaker(engine, committed):
+    from packly.core.redis import redis_client
+
+    committed["provider"].failures = [TransientEmailError("provider_503", 0)]
+    await _queue(committed)
+    w = _email_worker(engine)
+    await w.run_once()
+    await w.wait_idle()
+    failures = await redis_client.hget("cb:email", "failures")
+    assert failures is not None and int(failures) == 1

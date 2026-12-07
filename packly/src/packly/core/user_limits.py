@@ -77,6 +77,10 @@ async def consume(
     allowed, retry = await redis_client.register_script(_SCRIPT)(
         keys=keys_for(action, user_id, windows), args=args
     )
+    if int(allowed) != 1:
+        from packly.core.metrics import RATE_LIMITED
+
+        RATE_LIMITED.inc(limiter=action)
     if int(allowed) == 1:
         return LimitDecision(True)
     return LimitDecision(False, max(int(retry), 1))

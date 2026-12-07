@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from slowapi import _rate_limit_exceeded_handler
+from slowapi import _rate_limit_exceeded_handler as _slowapi_429
 from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -76,6 +76,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     _add_security_schemes(app)
     return app
+
+
+def _rate_limit_exceeded_handler(request, exc):
+    """slowapi's own 429 response, unchanged, plus the refusal metric."""
+    from packly.core.metrics import RATE_LIMITED
+
+    RATE_LIMITED.inc(limiter="ip")
+    return _slowapi_429(request, exc)
 
 
 def _add_security_schemes(app: FastAPI) -> None:

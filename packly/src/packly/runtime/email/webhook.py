@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from packly.core.config import get_settings
 from packly.core.db import get_db
 from packly.core.errors import AppError
-from packly.core.ratelimit import limiter
+from packly.core.protection import async_ip_limit
 from packly.runtime.email.models import EmailMessages, EmailSuppressions, WebhookEvents
 from packly.runtime.email.service import address_hash
 from packly.runtime.email.signing import InvalidSignature, decode_secret, verify
@@ -56,8 +56,13 @@ def _refuse() -> AppError:
     )
 
 
-@router.post("/resend", status_code=204, include_in_schema=False)
-@limiter.limit("300/minute")
+@router.post(
+    "/resend",
+    status_code=204,
+    include_in_schema=False,
+    # Step 3.6: the async limiter only (one limiter counts each request).
+    dependencies=[Depends(async_ip_limit(300, 60, scope="webhook"))],
+)
 async def resend_webhook(
     request: Request, db: Annotated[AsyncSession, Depends(get_db)]
 ) -> Response:
