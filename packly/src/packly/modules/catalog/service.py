@@ -16,15 +16,20 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from packly.core import audit
 from packly.core.errors import AppError, Conflict, NotFound
 from packly.core.pagination import Page, PageParams, paginate
-from packly.modules.catalog import profile
-from packly.modules.catalog.models import Capability, Factory, FactoryKind
+from packly.modules.catalog import capabilities, profile
+from packly.modules.catalog.models import (
+    Capability,
+    CapabilityValue,
+    Factory,
+    FactoryKind,
+)
 from packly.modules.catalog.repository import (
     CapabilityRepository,
     FactoryRepository,
@@ -238,17 +243,30 @@ class CatalogService:
         actor_id: uuid.UUID,
         commit: bool = True,
     ) -> Capability:
+        fields = data.model_dump()
         async with self._unit_of_work(commit):
             factory = await self._lock_factory(factory_id, None)
             if factory.org_id is not None:
                 await ensure_no_conflict(self.session, actor_id, factory.org_id)
-
-            capability = await self.capabilities.create_capability(
-                factory_id,
-                **data.model_dump(),
+            await capabilities.ensure_below_limit(self.session, factory.id)
+            resolved = await self._resolve_capability(fields, None)
+            low, high = resolved.get("size_min_mm"), resolved.get("size_max_mm")
+            if low is not None and high is not None and low > high:
+                raise capabilities.size_order()
+            capability, _ = await capabilities.write(
+                self.session,
+                factory_id=factory.id,
+                capability=None,
+                actor_id=actor_id,
+                resolved=resolved,
             )
-            self._audit_capability(
-                "capability.created", capability, actor_id, factory.org_id
+            capabilities.record(
+                self.session,
+                "capability.created",
+                capability.id,
+                actor_id,
+                factory.org_id,
+                source="staff",
             )
 
         return capability
@@ -284,37 +302,81 @@ class CatalogService:
             # Org, then factory, then the capability row; values are read
             # only after the locks, so the comparison below is not stale.
             factory = await self._lock_factory(factory_id, None)
-            capability = await self.session.scalar(
-                select(Capability)
-                .where(Capability.id == capability_id)
-                .with_for_update()
-                .execution_options(populate_existing=True)
+            capability = await capabilities.lock_capability(
+                self.session, capability_id, factory.id
             )
-            if capability is None:
-                raise NotFound("Capability")
             if not changes:
                 return capability
             if factory.org_id is not None:
                 await ensure_no_conflict(self.session, actor_id, factory.org_id)
 
-            changed = sorted(
-                k for k, v in changes.items() if getattr(capability, k) != v
+            resolved = await self._resolve_capability(changes, capability)
+            # Staff enter days; a week-entered value stays only if whole.
+            if (
+                "lead_days" in resolved
+                and capability.lead_time_unit == "week"
+                and resolved["lead_days"] % 7
+            ):
+                resolved["lead_time_unit"] = "day"
+            low = resolved.get("size_min_mm", capability.size_min_mm)
+            high = resolved.get("size_max_mm", capability.size_max_mm)
+            if low is not None and high is not None and low > high:
+                raise capabilities.size_order()
+            updated, changed = await capabilities.write(
+                self.session,
+                factory_id=factory.id,
+                capability=capability,
+                actor_id=actor_id,
+                resolved=resolved,
             )
-            if not changed:
-                return capability
-
-            updated = await self.capabilities.update_capability(
-                capability_id,
-                **changes,
-            )
-
-            if updated is None:
-                raise NotFound("Capability")
-            self._audit_capability(
-                "capability.updated", updated, actor_id, factory.org_id, fields=changed
-            )
+            if changed:
+                capabilities.record(
+                    self.session,
+                    "capability.updated",
+                    updated.id,
+                    actor_id,
+                    factory.org_id,
+                    source="staff",
+                    fields=changed,
+                )
 
         return updated
+
+    async def _resolve_capability(
+        self, fields: dict, current: Capability | None
+    ) -> dict:
+        """Staff fields (PD-16 names) to model attributes and join lists."""
+        out: dict = {}
+        if "product_type" in fields:
+            packaging, product = await capabilities.resolve_legacy_kind(
+                self.session, fields["product_type"], current=current
+            )
+            out["packaging_type_id"] = packaging.id
+            out["product_type_id"] = product.id if product else None
+        for api, list_name in (
+            ("materials", "materials"),
+            ("printing", "printing_methods"),
+            ("finishes", "finishes"),
+        ):
+            if api in fields:
+                out[
+                    capabilities.VALUE_FIELDS[list_name]
+                ] = await capabilities.resolve_values(
+                    self.session, list_name, fields[api], current=current
+                )
+        for key in (
+            "summary",
+            "moq",
+            "lead_days",
+            "offering",
+            "moq_unit",
+            "size_min_mm",
+            "size_max_mm",
+        ):
+            if key in fields:
+                value = fields[key]
+                out[key] = value.value if hasattr(value, "value") else value
+        return out
 
     # ---------------------------------------------------------
     # Locks, guards and audit
@@ -512,3 +574,75 @@ class CatalogService:
 
         if linked is not None and linked.id != current_factory_id:
             raise Conflict("This organization is already linked to another factory.")
+
+
+# ───────────────────────── Legacy mapping (unmapped report) ─────────────────
+async def _map_capability(
+    session: AsyncSession, actor_id: uuid.UUID, row, value, *, column: str
+) -> None:
+    """Apply a staff mapping of an archived capability value (S1–S8).
+
+    Org lock, factory lock, capability lock, conflict of interest (PD-25),
+    write, audit, all in the caller's transaction. A product type is only
+    filled while still empty (the mapping restores the original value and
+    never replaces a newer one); an array value is added once.
+    """
+    service = CatalogService(session)
+    factory_id = await session.scalar(
+        select(Capability.factory_id).where(Capability.id == row.row_id)
+    )
+    if factory_id is None:
+        raise AppError("legacy_row_missing", "The original row no longer exists.", 409)
+    factory = await service._lock_factory(factory_id, None)
+    capability = await capabilities.lock_capability(session, row.row_id, factory.id)
+    if factory.org_id is not None:
+        await ensure_no_conflict(session, actor_id, factory.org_id)
+    if column == "product_type":
+        if capability.packaging_type_id is not None:
+            raise AppError(
+                "legacy_already_resolved", "This product already has a type.", 409
+            )
+        capability.packaging_type_id = value.id
+        fields = ["packaging_type"]
+    else:
+        list_name = value.list_name
+        present = {v.id for v in capability.values_in(list_name)}
+        if value.id not in present:
+            session.add(
+                CapabilityValue(
+                    capability_id=capability.id, value_id=value.id, list_name=list_name
+                )
+            )
+        fields = [column if column == "materials" else "printing_methods"]
+    await session.flush()
+    capability.needs_mapping = await capabilities.unresolved_legacy(
+        session, capability, resolving=row.id
+    )
+    capability.version += 1
+    capability.updated_by = actor_id
+    capability.content_updated_at = func.now()
+    await session.flush()
+    capabilities.record(
+        session,
+        "capability.updated",
+        capability.id,
+        actor_id,
+        factory.org_id,
+        source="staff",
+        fields=fields,
+    )
+
+
+def _handler(column: str):
+    async def handle(session, actor_id, row, value) -> None:
+        await _map_capability(session, actor_id, row, value, column=column)
+
+    return handle
+
+
+for _column, _list in (
+    ("product_type", "packaging_type"),
+    ("materials", "material"),
+    ("printing", "printing_method"),
+):
+    vocabulary.LEGACY_TARGETS[("capabilities", _column)] = (_list, _handler(_column))

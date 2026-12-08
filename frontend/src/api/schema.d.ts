@@ -676,6 +676,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{org_id}/factory/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Capabilities */
+        get: operations["list_capabilities_v1_organizations__org_id__factory_capabilities_get"];
+        put?: never;
+        /** Create Capability */
+        post: operations["create_capability_v1_organizations__org_id__factory_capabilities_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/factory/capabilities/{capability_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Capability
+         * @description ``version`` is a query parameter here: a DELETE carries no body.
+         */
+        delete: operations["delete_capability_v1_organizations__org_id__factory_capabilities__capability_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Capability */
+        patch: operations["update_capability_v1_organizations__org_id__factory_capabilities__capability_id__patch"];
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/factory/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Overview */
+        get: operations["get_overview_v1_organizations__org_id__factory_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{org_id}/files": {
         parameters: {
             query?: never;
@@ -995,18 +1051,113 @@ export interface components {
         };
         /** CapabilityCreate */
         CapabilityCreate: {
+            /** Finishes */
+            finishes?: string[];
             /** Lead Days */
             lead_days: number;
             /** Materials */
             materials?: string[];
             /** Moq */
             moq: number;
+            /** @default piece */
+            moq_unit: components["schemas"]["MoqUnit"];
+            /**
+             * Offering
+             * @default product
+             * @enum {string}
+             */
+            offering: "product" | "service";
             /** Printing */
             printing?: string[];
             /** Product Type */
             product_type: string;
+            /** Size Max Mm */
+            size_max_mm?: number | null;
+            /** Size Min Mm */
+            size_min_mm?: number | null;
             /** Summary */
             summary: string;
+        };
+        /** CapabilityPatch */
+        CapabilityPatch: {
+            /** Finishes */
+            finishes?: string[] | null;
+            /** Lead Time */
+            lead_time?: number | null;
+            lead_time_unit?: components["schemas"]["LeadTimeUnit"] | null;
+            /** Materials */
+            materials?: string[] | null;
+            /** Moq */
+            moq?: number | null;
+            moq_unit?: components["schemas"]["MoqUnit"] | null;
+            /** Offering */
+            offering?: ("product" | "service") | null;
+            /** Packaging Type */
+            packaging_type?: string | null;
+            /** Printing Methods */
+            printing_methods?: string[] | null;
+            /** Product Type */
+            product_type?: string | null;
+            /** Size Max Mm */
+            size_max_mm?: number | null;
+            /** Size Min Mm */
+            size_min_mm?: number | null;
+            /** Sort Order */
+            sort_order?: number | null;
+            /** Summary */
+            summary?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** CapabilityRead */
+        CapabilityRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finishes */
+            finishes: components["schemas"]["ValueRef"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lead Days */
+            lead_days: number;
+            /** Lead Time */
+            lead_time: number;
+            /** Lead Time Unit */
+            lead_time_unit: string;
+            /** Materials */
+            materials: components["schemas"]["ValueRef"][];
+            /** Moq */
+            moq: number;
+            /** Moq Unit */
+            moq_unit: string;
+            /** Needs Mapping */
+            needs_mapping: boolean;
+            /** Offering */
+            offering: string;
+            packaging_type: components["schemas"]["ValueRef"] | null;
+            /** Printing Methods */
+            printing_methods: components["schemas"]["ValueRef"][];
+            product_type: components["schemas"]["ValueRef"] | null;
+            /** Size Max Mm */
+            size_max_mm: number | null;
+            /** Size Min Mm */
+            size_min_mm: number | null;
+            /** Sort Order */
+            sort_order: number;
+            /** Summary */
+            summary: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
         };
         /** CapabilityResponse */
         CapabilityResponse: {
@@ -1020,6 +1171,8 @@ export interface components {
              * Format: uuid
              */
             factory_id: string;
+            /** Finishes */
+            finishes: string[];
             /**
              * Id
              * Format: uuid
@@ -1027,14 +1180,34 @@ export interface components {
             id: string;
             /** Lead Days */
             lead_days: number;
+            /** Lead Time Unit */
+            lead_time_unit: string;
             /** Materials */
             materials: string[];
+            /** Materials Label Ar */
+            materials_label_ar: string[];
             /** Moq */
             moq: number;
+            /** Moq Unit */
+            moq_unit: string;
+            /** Needs Mapping */
+            needs_mapping: boolean;
+            /** Offering */
+            offering: string;
+            /** Packaging Type */
+            packaging_type: string | null;
             /** Printing */
             printing: string[];
+            /** Printing Label Ar */
+            printing_label_ar: string[];
             /** Product Type */
-            product_type: string;
+            product_type: string | null;
+            /** Product Type Label Ar */
+            product_type_label_ar: string | null;
+            /** Size Max Mm */
+            size_max_mm: number | null;
+            /** Size Min Mm */
+            size_min_mm: number | null;
             /** Summary */
             summary: string;
             /**
@@ -1042,21 +1215,96 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** CapabilitySummary */
+        CapabilitySummary: {
+            /** Count */
+            count: number;
+            /** Inactive Value Entries */
+            inactive_value_entries: string[];
+            /** Lead Days Max */
+            lead_days_max: number | null;
+            /** Lead Days Min */
+            lead_days_min: number | null;
+            /** Moq Ranges */
+            moq_ranges: components["schemas"]["MoqRange"][];
+            /** Needs Mapping Entries */
+            needs_mapping_entries: string[];
+            /** Packaging Types */
+            packaging_types: components["schemas"]["ValueRef"][];
         };
         /** CapabilityUpdate */
         CapabilityUpdate: {
+            /** Finishes */
+            finishes?: string[] | null;
             /** Lead Days */
             lead_days?: number | null;
             /** Materials */
             materials?: string[] | null;
             /** Moq */
             moq?: number | null;
+            moq_unit?: components["schemas"]["MoqUnit"] | null;
+            /** Offering */
+            offering?: ("product" | "service") | null;
             /** Printing */
             printing?: string[] | null;
             /** Product Type */
             product_type?: string | null;
+            /** Size Max Mm */
+            size_max_mm?: number | null;
+            /** Size Min Mm */
+            size_min_mm?: number | null;
             /** Summary */
             summary?: string | null;
+        };
+        /** CapabilityWrite */
+        CapabilityWrite: {
+            /** Finishes */
+            finishes?: string[];
+            /** Lead Time */
+            lead_time: number;
+            /** @default day */
+            lead_time_unit: components["schemas"]["LeadTimeUnit"];
+            /** Materials */
+            materials?: string[];
+            /** Moq */
+            moq: number;
+            /** @default piece */
+            moq_unit: components["schemas"]["MoqUnit"];
+            /**
+             * Offering
+             * @default product
+             * @enum {string}
+             */
+            offering: "product" | "service";
+            /** Packaging Type */
+            packaging_type: string;
+            /** Printing Methods */
+            printing_methods?: string[];
+            /** Product Type */
+            product_type?: string | null;
+            /** Size Max Mm */
+            size_max_mm?: number | null;
+            /** Size Min Mm */
+            size_min_mm?: number | null;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /** Summary */
+            summary: string;
+        };
+        /** CompletenessItem */
+        CompletenessItem: {
+            /** Done */
+            done: boolean;
+            /** Item */
+            item: string;
+            /** Required */
+            required: boolean;
         };
         /** EmailOTPRequest */
         EmailOTPRequest: {
@@ -1322,6 +1570,11 @@ export interface components {
              */
             status: "pending" | "expired";
         };
+        /**
+         * LeadTimeUnit
+         * @enum {string}
+         */
+        LeadTimeUnit: "day" | "week";
         /** MapLegacy */
         MapLegacy: {
             /**
@@ -1418,6 +1671,20 @@ export interface components {
          * @enum {string}
          */
         MembershipType: "owner" | "member" | "viewer";
+        /** MoqRange */
+        MoqRange: {
+            /** Max */
+            max: number;
+            /** Min */
+            min: number;
+            /** Unit */
+            unit: string;
+        };
+        /**
+         * MoqUnit
+         * @enum {string}
+         */
+        MoqUnit: "piece" | "sheet" | "kg" | "carton";
         /** MyInvitationAccepted */
         MyInvitationAccepted: {
             /**
@@ -1617,6 +1884,22 @@ export interface components {
             /** Name */
             name?: string | null;
         };
+        /** Overview */
+        Overview: {
+            /** Actions */
+            actions: string[];
+            capabilities: components["schemas"]["CapabilitySummary"];
+            /** Completeness */
+            completeness: components["schemas"]["CompletenessItem"][];
+            /** Profile Exists */
+            profile_exists: boolean;
+            /** Ready To Submit */
+            ready_to_submit: boolean;
+            /** Required Done */
+            required_done: number;
+            /** Required Total */
+            required_total: number;
+        };
         /**
          * OwnershipTransferCreate
          * @description ``POST …/ownership-transfers``: both fields required (Q4, design 8.4).
@@ -1652,6 +1935,13 @@ export interface components {
         Page_AuditEventRead_: {
             /** Items */
             items: components["schemas"]["AuditEventRead"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /** Page[CapabilityRead] */
+        Page_CapabilityRead_: {
+            /** Items */
+            items: components["schemas"]["CapabilityRead"][];
             /** Next Cursor */
             next_cursor?: string | null;
         };
@@ -3676,6 +3966,269 @@ export interface operations {
                 content?: never;
             };
             /** @description validation / vocabulary_unknown / vocabulary_inactive */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_capabilities_v1_organizations__org_id__factory_capabilities_get: {
+        parameters: {
+            query?: {
+                after?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_CapabilityRead_"];
+                };
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / factory_profile_missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / capability_limit_reached */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch / invalid_size_range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_capability_v1_organizations__org_id__factory_capabilities_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapabilityWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilityRead"];
+                };
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / factory_profile_missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / capability_limit_reached */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch / invalid_size_range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_capability_v1_organizations__org_id__factory_capabilities__capability_id__delete: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                capability_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / factory_profile_missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / capability_limit_reached */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch / invalid_size_range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_capability_v1_organizations__org_id__factory_capabilities__capability_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                capability_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapabilityPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilityRead"];
+                };
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / factory_profile_missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / capability_limit_reached */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch / invalid_size_range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_overview_v1_organizations__org_id__factory_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / factory_profile_missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / capability_limit_reached */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch / invalid_size_range */
             422: {
                 headers: {
                     [name: string]: unknown;

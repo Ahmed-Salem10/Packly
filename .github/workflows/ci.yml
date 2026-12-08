@@ -150,6 +150,13 @@ jobs:
           PACKLY_RUN_E2E_DB_TESTS: "1"
         run: uv run pytest -q tests/test_invitations_concurrency.py
 
+      # 15. Phase 4 catalog concurrency (Step 4.2): the capability limit and
+      #     optimistic versions under real races. Entirely e2e_db.
+      - name: Capability concurrency tests (packly_e2e)
+        env:
+          PACKLY_RUN_E2E_DB_TESTS: "1"
+        run: uv run pytest -q tests/phase4/test_capability_concurrency.py
+
   frontend:
     name: Frontend (types, lint, unit tests, build)
     runs-on: ubuntu-latest

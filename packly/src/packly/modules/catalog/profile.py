@@ -75,6 +75,41 @@ async def lock_organization(session: AsyncSession, org_id: uuid.UUID) -> None:
     )
 
 
+async def lock_as_member(
+    session: AsyncSession,
+    org_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    min_role: MembershipType = MembershipType.member,
+) -> MembershipType:
+    """Lock the organization row, then re-read the actor's role.
+
+    The route checked the role before this lock; membership changes take the
+    same lock, so re-reading it here closes the removal race.
+    """
+    await lock_organization(session, org_id)
+    role = await session.scalar(
+        select(Memberships.role).where(
+            Memberships.user_id == actor_id, Memberships.organization_id == org_id
+        )
+    )
+    if role is None:
+        raise NotFound("organization")
+    if ROLE_RANK[MembershipType(role)] < ROLE_RANK[min_role]:
+        raise Forbidden("Insufficient role")
+    return MembershipType(role)
+
+
+async def lock_member_factory(
+    session: AsyncSession, org_id: uuid.UUID, actor_id: uuid.UUID
+) -> Factory:
+    """Org lock, role re-check, then the factory row lock (capability writes)."""
+    await lock_as_member(session, org_id, actor_id)
+    factory = await get_for_org(session, org_id, lock=True)
+    if factory is None:
+        raise profile_missing()
+    return factory
+
+
 async def get_for_org(
     session: AsyncSession, org_id: uuid.UUID, *, lock: bool = False
 ) -> Factory | None:
@@ -136,19 +171,7 @@ async def save_profile(
     data: dict,
 ) -> Factory:
     """Create (``version`` None) or replace the profile of a factory org."""
-    await lock_organization(session, org_id)
-    # The route checked the role before this lock; membership changes take
-    # the same lock, so re-reading it here closes the removal race.
-    role = await session.scalar(
-        select(Memberships.role).where(
-            Memberships.user_id == actor_id, Memberships.organization_id == org_id
-        )
-    )
-    if role is None:
-        raise NotFound("organization")
-    if ROLE_RANK[MembershipType(role)] < ROLE_RANK[MembershipType.member]:
-        raise Forbidden("Insufficient role")
-    actor_role = MembershipType(role).value
+    actor_role = (await lock_as_member(session, org_id, actor_id)).value
     factory = await get_for_org(session, org_id, lock=True)
     if factory is None and version is not None:
         raise version_mismatch()

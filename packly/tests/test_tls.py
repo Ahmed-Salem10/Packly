@@ -206,6 +206,7 @@ EXPECTED_SETTINGS = [
     "email_from",
     "email_outbox_dir",
     "email_provider",
+    "factory_max_capabilities",  # Phase 4 (PD-15): capabilities per factory
     "forwarded_allow_ips",
     "jwt_algorithm",
     "jwt_secret_key",

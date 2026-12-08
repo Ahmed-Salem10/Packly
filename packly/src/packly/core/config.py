@@ -312,6 +312,8 @@ class Settings(BaseSettings):
     storage_root: str = "var/files"
     max_upload_bytes: int = Field(default=10 * 1_048_576, ge=1024, le=100 * 1_048_576)
     org_storage_quota_bytes: int = Field(default=1024 * 1_048_576, ge=1_048_576)
+    # Phase 4 (PD-15): bounds against runaway use, not product limits.
+    factory_max_capabilities: int = Field(default=200, ge=1, le=10_000)
     # Step 3.3: the API's internal metrics port (unset = no metrics server).
     # Served by a separate listener, never by the public application, and
     # bound to loopback unless the deployment sets an internal interface.

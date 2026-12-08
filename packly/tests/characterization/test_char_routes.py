@@ -138,6 +138,18 @@ ROUTES: dict[tuple[str, str], str] = {
     # everyone else, including buyer and staff orgs, gets the same 404.
     ("GET", "/v1/organizations/{org_id}/factory"): "factory_org_viewer",
     ("PUT", "/v1/organizations/{org_id}/factory"): "factory_org_member",
+    # Phase 4, Step 4.2: capabilities and the dashboard overview.
+    ("GET", "/v1/organizations/{org_id}/factory/overview"): "factory_org_viewer",
+    ("GET", "/v1/organizations/{org_id}/factory/capabilities"): "factory_org_viewer",
+    ("POST", "/v1/organizations/{org_id}/factory/capabilities"): "factory_org_member",
+    (
+        "PATCH",
+        "/v1/organizations/{org_id}/factory/capabilities/{capability_id}",
+    ): "factory_org_member",
+    (
+        "DELETE",
+        "/v1/organizations/{org_id}/factory/capabilities/{capability_id}",
+    ): "factory_org_member",
 }
 
 _ZERO_ID = "00000000-0000-0000-0000-000000000000"
