@@ -1482,7 +1482,7 @@ Review: PR #16.
 | 4.6 | Frontend foundations: files, factory, verification and vocabulary features; `react/no-danger` equivalent lint rule | `e940725` |
 | ci | `verify-image.ps1` gives its valid production environment the Step 4.3 scanner settings | `c16a3dc` |
 | 4.7 | Pages (requirements 12), browser tests J1–J6, isolation, axe, 360 px; `seed-unmapped` (test-only) | `4182f1e` |
-| 4.8 | Final gate, adversarial review of T-1–T-17, documentation; browser test of staff-owner mapping with the test-only `seed-staff-owner`; `seed-unmapped` repeatable (unique factory phone) | this commit |
+| 4.8 | Final gate, adversarial review of T-1–T-17, documentation; browser test of staff-owner mapping with the test-only `seed-staff-owner`; `seed-unmapped` repeatable (unique factory phone); follow-up: guard tests for every seed command, mutation regression tests, staff-decision cache refresh | `018c2f3` and the follow-up commit |
 
 **CI failure at Step 4.6 (`e940725`), diagnosed from the job logs:**
 - *Production image and TLS integration:* the pytest part passed (14);
@@ -1519,6 +1519,17 @@ controls and tests were traced (`tests/phase4/`, `tests/test_e2e_seed.py`,
   `e2e_server.py seed-staff-owner` (packly_e2e only, a verified user who is
   not staff yet); `seed-staff` still never grants owner (Step 2.7 design, its
   refusal test unchanged);
+- `seed-staff-owner` and `seed-unmapped` sit behind the same guards as the
+  other seed commands: the test guard refuses before any I/O (a test now
+  checks all four commands against each unsafe target), and the connection
+  must be `packly_e2e` at the migration head. `seed-staff-owner` writes one
+  staff membership and no audit event; the refusal cases (unknown, unverified,
+  already staff, bad email) change nothing;
+- mutations: submit, add documents, withdraw, document review and staff
+  decisions each send one request (the button is disabled while pending;
+  `verification-mutations.test.tsx` double-clicks submit, withdraw and
+  approve). A staff decision now also refreshes the organization's staff page
+  and the directory, which showed a stale `verified` until their next fetch;
 - `ProtectedImage` object URLs are not revoked when the query cache is
   cleared at sign-out (at most the 20 gallery images of the session).
 
@@ -1532,12 +1543,13 @@ commands run in `packly/`, frontend in `frontend/`.
 | Check | Command | Result |
 |---|---|---|
 | Lint / format / types | `uv run ruff check src/ tests/`, `uv run ruff format --check src/ tests/`, `uv run mypy src/packly/ tests/` | exit 0 / 0 / 0 (198 files formatted; mypy: 197 files, no issues) |
+| Scripts (not in CI's lint scope) | `uv run ruff check scripts/`, `uv run ruff format --check scripts/`, `uv run mypy scripts/e2e_server.py` | ruff exit 0, format exit 0; mypy exit 1 with 3 errors, all present on `main` (the `sa.insert(Model.__table__)` arg-type of the Step 2.5–2.7 seeds, lines 313, 372, 386); the two Phase 4 inserts use the mapped class and add none |
 | Migrations | `uv run python scripts/migrate_test_db.py upgrade head`, `downgrade base`, `upgrade head`, `check` | exit 0 each; check: "No new upgrade operations detected" |
 | Offline SQL | `alembic upgrade head --sql` inside the production image (no network, `verify-image.ps1`) | exit 0, 29 `CREATE TABLE`, no secrets or traceback |
 | Backend tests | `uv run pytest -q` | exit 0: 2155 passed, 7 skipped, 14 deselected (9 min 28 s) |
-| packly_e2e suites | `uv run pytest -q tests/test_e2e_lifecycle.py tests/test_e2e_seed.py`; `tests/test_members_concurrency.py`; `tests/test_invitations_concurrency.py`; `tests/phase4/test_capability_concurrency.py`; `tests/phase4/test_verification_concurrency.py` | exit 0 each: 51 (after the Step 4.8 seed tests), 12, 4, 2, 5 passed |
-| Frontend | `npm run api:check`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` | exit 0 each; generated types match `openapi.json`; vitest 215 passed (13 files) |
-| Browser, targeted | `npx playwright test e2e/factory.spec.ts e2e/staff.spec.ts e2e/organizations.spec.ts --project=chromium` | 5 factory tests (J1–J6, isolation, buyers and vocabulary, staff-owner mapping), E8 and the organization tests passed |
+| packly_e2e suites | `uv run pytest -q tests/test_e2e_lifecycle.py tests/test_e2e_seed.py`; `tests/test_members_concurrency.py`; `tests/test_invitations_concurrency.py`; `tests/phase4/test_capability_concurrency.py`; `tests/phase4/test_verification_concurrency.py` | exit 0 each: 63 (after the Step 4.8 seed tests), 12, 4, 2, 5 passed |
+| Frontend | `npm run api:check`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` | exit 0 each; generated types match `openapi.json`; vitest 218 passed (14 files, including the mutation regression tests) |
+| Browser, targeted | `npx playwright test e2e/factory.spec.ts e2e/staff.spec.ts e2e/organizations.spec.ts --project=chromium` | exit 0: 11 passed — 5 factory tests (J1–J6, isolation, buyers and vocabulary, staff-owner mapping), E8 and the organization tests |
 | Image verification | `scripts/verify-image.ps1 -Image <fresh build>` (Windows PowerShell 5.1) | `RESULT: PASS`, including both scanner refusals, offline SQL and `/healthz` |
 
 - The 7 skips are the POSIX file-ownership tests of `tests/test_tls_config.py`
@@ -1546,8 +1558,11 @@ commands run in `packly/`, frontend in `frontend/`.
   migration tests that skip on a database holding committed rows did not
   skip.
 - The warnings are PyJWT's notice about the 13-byte CI test secret.
-- The three-browser run (Chromium, Firefox, WebKit) is the CI browser job on
-  the PR head; its run is linked from PR #16 and is not repeated locally.
+- The three-browser run (Chromium, Firefox, WebKit) is the CI browser job,
+  not repeated locally. Only the CI run on PR #16's final head counts; this
+  file cannot name that commit, so the SHA and results are in the PR. Earlier
+  runs do not count: the one on `4182f1e` was cancelled when `018c2f3`
+  superseded it.
 
 **Scanner benchmark (Step 4.B): NOT run.** It needs the target staging host,
 which does not exist. Phase 4 is not production-ready.

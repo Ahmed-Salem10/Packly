@@ -421,7 +421,7 @@ async def seed_unmapped(db_url: str, text: str) -> None:
             async with conn.begin():
                 factory_id = uuid.uuid4()
                 await conn.execute(
-                    sa.insert(Factory.__table__).values(
+                    sa.insert(Factory).values(
                         id=factory_id,
                         name="مصنع قديم بلا منشأة",
                         # Unique per seed: factory phones are unique.
@@ -430,7 +430,7 @@ async def seed_unmapped(db_url: str, text: str) -> None:
                     )
                 )
                 await conn.execute(
-                    sa.insert(LegacyValue.__table__).values(
+                    sa.insert(LegacyValue).values(
                         id=uuid.uuid4(),
                         source_table="factories",
                         source_column="governorate",

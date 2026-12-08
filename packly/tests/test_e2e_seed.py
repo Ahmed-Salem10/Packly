@@ -94,16 +94,9 @@ def test_nothing_in_the_application_imports_the_seed_command():
         {"APP_ENV": "production"},
     ],
 )
-def test_seed_refuses_when_the_test_guard_fails(tmp_path, overrides):
-    env = {k: v for k, v in _guard_env().items() if not k.startswith("TEST_")}
-    env.update(
-        TEST_DATABASE_URL=FAB_TEST_DB,
-        TEST_REDIS_URL="redis://127.0.0.1:6999/0",
-        JWT_SECRET_KEY="fake-jwt-not-a-secret-0123456789",
-        OTP_SECRET_KEY="fake-otp-not-a-secret-0123456789",
-    )
-    env.update(overrides)
-    result = _run(
+@pytest.mark.parametrize(
+    "command",
+    [
         [
             "seed-membership",
             "--org-id",
@@ -113,9 +106,22 @@ def test_seed_refuses_when_the_test_guard_fails(tmp_path, overrides):
             "--role",
             "member",
         ],
-        env,
-        tmp_path,
+        ["seed-staff", "--email", "a@example.com", "--role", "member"],
+        ["seed-staff-owner", "--email", "a@example.com"],
+        ["seed-unmapped", "--text", "x"],
+    ],
+    ids=["membership", "staff", "staff-owner", "unmapped"],
+)
+def test_seed_refuses_when_the_test_guard_fails(tmp_path, overrides, command):
+    env = {k: v for k, v in _guard_env().items() if not k.startswith("TEST_")}
+    env.update(
+        TEST_DATABASE_URL=FAB_TEST_DB,
+        TEST_REDIS_URL="redis://127.0.0.1:6999/0",
+        JWT_SECRET_KEY="fake-jwt-not-a-secret-0123456789",
+        OTP_SECRET_KEY="fake-otp-not-a-secret-0123456789",
     )
+    env.update(overrides)
+    result = _run(command, env, tmp_path)
     assert result.returncode == 3
     assert (
         result.stderr == "e2e_server: refused by the test guard (UnsafeTestConfig).\n"

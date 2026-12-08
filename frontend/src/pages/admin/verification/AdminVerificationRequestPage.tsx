@@ -22,7 +22,8 @@ import {
   REQUEST_STATUS_LABEL,
   STATE_LABEL,
 } from "../../../features/verification/labels";
-import { STAFF_QUEUE_KEY, staffRequestKey, useStaffRequest } from "../../../features/verification/queries";
+import { adminOrgKey, ADMIN_KEY } from "../../../features/admin/queries";
+import { STAFF_QUEUE_KEY, staffOrgKey, staffRequestKey, useStaffRequest } from "../../../features/verification/queries";
 import { messageFor } from "../../../lib/messages";
 import { isStale, LoadError, LoadingCard, PageTitle } from "../../factory/common";
 import { NotFoundPage } from "../../NotFoundPage";
@@ -250,7 +251,14 @@ function DecisionPanel({ request: r, onDecided }: { request: StaffRequest; onDec
             });
       onDecided("تم تسجيل القرار وإبلاغ المصنع.");
       queryClient.setQueryData(staffRequestKey(r.id), next);
-      await queryClient.invalidateQueries({ queryKey: STAFF_QUEUE_KEY });
+      // A decision can change the grant and `verified`: refresh the queue, the
+      // organization's staff page and the directory (not this request: it is set).
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: STAFF_QUEUE_KEY }),
+        queryClient.invalidateQueries({ queryKey: staffOrgKey(r.organization_id) }),
+        queryClient.invalidateQueries({ queryKey: adminOrgKey(r.organization_id) }),
+        queryClient.invalidateQueries({ queryKey: [...ADMIN_KEY, "organizations"] }),
+      ]);
     } catch (e) {
       setError(messageFor(e));
       if (isStale(e)) await queryClient.invalidateQueries({ queryKey: staffRequestKey(r.id) });
