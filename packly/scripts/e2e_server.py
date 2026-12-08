@@ -392,6 +392,55 @@ async def seed_staff(db_url: str, email: str, role: str) -> None:
         await engine.dispose()
 
 
+async def seed_unmapped(db_url: str, text: str) -> None:
+    """Insert one unclaimed legacy factory (no organization, no governorate)
+    and its unmatched governorate text in ``packly_e2e`` (Step 4.7: staff map
+    an unmapped value, as after the M2 migration)."""
+    import sqlalchemy as sa
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    from packly.modules.catalog.models import Factory, FactoryKind
+    from packly.modules.catalog.vocabulary.models import LegacyValue
+
+    head = _migration_head()
+    engine = create_async_engine(db_url, poolclass=NullPool)
+    try:
+        async with engine.connect() as conn:
+            current = await conn.scalar(sa.text("SELECT current_database()"))
+            if current != "packly_e2e":
+                raise E2ERefused("connected database is not packly_e2e; refusing.")
+            version = await conn.scalar(
+                sa.text("SELECT version_num FROM alembic_version")
+            )
+            if version != head:
+                raise E2ERefused("packly_e2e is not at the migration head; refusing.")
+            await conn.rollback()
+
+            async with conn.begin():
+                factory_id = uuid.uuid4()
+                await conn.execute(
+                    sa.insert(Factory.__table__).values(
+                        id=factory_id,
+                        name="مصنع قديم بلا منشأة",
+                        wa_phone="+201000000000",
+                        kind=FactoryKind.factory,
+                    )
+                )
+                await conn.execute(
+                    sa.insert(LegacyValue.__table__).values(
+                        id=uuid.uuid4(),
+                        source_table="factories",
+                        source_column="governorate",
+                        row_id=factory_id,
+                        original_text=text,
+                        result="unmatched",
+                    )
+                )
+    finally:
+        await engine.dispose()
+
+
 def _alembic(db_url: str, *steps: tuple[str, str]) -> None:
     from alembic import command
     from alembic.config import Config
@@ -420,6 +469,8 @@ def main(argv: list[str]) -> int:
     staff = sub.add_parser("seed-staff")
     staff.add_argument("--email", required=True)
     staff.add_argument("--role", required=True)
+    unmapped = sub.add_parser("seed-unmapped")
+    unmapped.add_argument("--text", required=True)
     args = parser.parse_args(argv)
 
     db_url, redis_url, where = _targets()
@@ -435,6 +486,19 @@ def main(argv: list[str]) -> int:
         except E2ERefused as exc:
             raise _fail(str(exc)) from None
         sys.stderr.write("e2e_server: 1 staff membership seeded\n")
+        return 0
+    if args.cmd == "seed-unmapped":
+        database_only = where.split(", ")[0]
+        sys.stderr.write(f"e2e_server: seed-unmapped on {database_only}\n")
+        _point_settings_at(db_url, redis_url, {})
+        text = args.text.strip()
+        if not 1 <= len(text) <= 200:
+            raise _fail("--text must be 1-200 characters; refusing.")
+        try:
+            asyncio.run(seed_unmapped(db_url, text))
+        except E2ERefused as exc:
+            raise _fail(str(exc)) from None
+        sys.stderr.write("e2e_server: 1 unmapped value seeded\n")
         return 0
     if args.cmd == "seed-membership":
         database_only = where.split(", ")[0]

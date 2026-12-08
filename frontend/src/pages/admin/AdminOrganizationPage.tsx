@@ -18,6 +18,7 @@ import { ROLE_LABEL, TYPE_LABEL } from "../../features/organizations/labels";
 import { messageFor } from "../../lib/messages";
 import { NotFoundPage } from "../NotFoundPage";
 import { StaffOnly } from "./StaffOnly";
+import { FactoryVerificationPanel } from "./verification/FactoryVerificationPanel";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -91,8 +92,10 @@ function Organization({ orgId, detail }: { orgId: string; detail: AdminOrganizat
             )}
           </Field>
         </dl>
-        <VerificationControl orgId={orgId} verified={org.verified} />
+        {/* Phase 4: the legacy switch is for buyers; factories use the workflow. */}
+        {org.type === "buyer" && <VerificationControl orgId={orgId} verified={org.verified} />}
       </Card>
+      {org.type === "factory" && <FactoryVerificationPanel orgId={orgId} />}
       <Members orgId={orgId} />
       <Events orgId={orgId} />
     </div>

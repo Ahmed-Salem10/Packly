@@ -74,6 +74,7 @@ def test_nothing_in_the_application_imports_the_seed_command():
         text = path.read_text(encoding="utf-8")
         assert "seed_membership" not in text, path
         assert "seed_staff" not in text, path
+        assert "seed_unmapped" not in text, path
         assert "e2e_server" not in text, path
 
 
@@ -379,3 +380,57 @@ def test_cli_lives_only_in_scripts():
     script = Path(e2e.__file__)
     assert script.parent.name == "scripts"
     assert "seed-membership" in script.read_text(encoding="utf-8")
+
+
+# ───────────────── seed-unmapped (Step 4.7: staff unmapped screen) ─────────────────
+def _seed_unmapped(text: str):
+    if os.environ.get("PACKLY_RUN_E2E_DB_TESTS") != "1":
+        pytest.fail("packly_e2e would be written: set PACKLY_RUN_E2E_DB_TESTS=1")
+    return _run(["seed-unmapped", "--text", text], _guard_env(), PROJECT_ROOT)
+
+
+async def _unmapped_rows(text: str) -> list[tuple]:
+    engine = create_async_engine(E2E_URL, poolclass=NullPool)
+    try:
+        async with engine.connect() as conn:
+            rows = await conn.execute(
+                sa.text(
+                    "SELECT l.source_table, l.source_column, l.result,"
+                    " f.org_id, f.governorate_id"
+                    " FROM catalog_legacy_values l JOIN factories f ON f.id = l.row_id"
+                    " WHERE l.original_text = :t"
+                ),
+                {"t": text},
+            )
+            return [tuple(r) for r in rows.all()]
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.e2e_db
+async def test_seed_unmapped_adds_one_unclaimed_legacy_value(prepared_e2e):
+    text = "محافظة قديمة " + uuid.uuid4().hex[:6]
+    _, before_events = await _snapshot()
+
+    result = _seed_unmapped(text)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == (
+        f"e2e_server: seed-unmapped on {_where()}\ne2e_server: 1 unmapped value seeded\n"
+    )
+    # An unclaimed factory without a governorate: the M2 migration's shape.
+    assert await _unmapped_rows(text) == [
+        ("factories", "governorate", "unmatched", None, None)
+    ]
+    _, after_events = await _snapshot()
+    assert after_events == before_events
+
+
+@pytest.mark.e2e_db
+async def test_seed_unmapped_refuses_empty_text(prepared_e2e):
+    before = await _snapshot()
+    result = _seed_unmapped("   ")
+    assert result.returncode == 3, result.stderr
+    assert "--text" in result.stderr
+    assert "seeded" not in result.stderr
+    assert await _snapshot() == before

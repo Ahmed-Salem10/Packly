@@ -41,9 +41,9 @@ export function navFor(orgId: string | null, role?: Role, type?: OrgType): NavIt
       { to: `${base}/factory/products`, label: "المنتجات والخدمات", Icon: LayersIcon },
       { to: `${base}/factory/gallery`, label: "معرض الصور", Icon: ImageIcon },
       { to: `${base}/factory/verification`, label: "المستندات والتوثيق", Icon: ShieldIcon },
-      { to: `${base}/members`, label: "الفريق", Icon: UsersIcon },
+      { to: `${base}/members`, label: "الأعضاء", Icon: UsersIcon },
       ...invitations,
-      { to: `${base}/settings`, label: "الإعدادات", Icon: SettingsIcon },
+      { to: `${base}/settings`, label: "إعدادات المنشأة", Icon: SettingsIcon },
     ];
   }
   return [

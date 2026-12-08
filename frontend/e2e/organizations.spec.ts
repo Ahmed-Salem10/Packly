@@ -56,7 +56,9 @@ test("E1: a new user lands on the welcome screen and creates a buyer organizatio
 
 test("owner edits the profile; the switcher and page follow the server", async ({ page }) => {
   await signUp(page);
-  const orgId = await createOrganization(page, { type: "factory", name: "مصنع الدلتا", address: "طنطا" });
+  // A buyer: factory organizations get the Phase 4 menu and dashboard
+  // (factory.spec.ts); the organization settings page is the same for both.
+  const orgId = await createOrganization(page, { type: "buyer", name: "مصنع الدلتا", address: "طنطا" });
   await page.getByRole("link", { name: "ملف المنشأة" }).first().click();
   await expect(page).toHaveURL(new RegExp(`/o/${orgId}/settings$`));
   const save = page.getByRole("button", { name: "حفظ التغييرات" });
@@ -113,7 +115,7 @@ test("E2: switching organizations needs no new code; the address and menu update
   await expect(orgSwitcher(page)).toBeVisible();
   await page.getByRole("button", { name: "فتح القائمة" }).click();
   const drawer = page.getByRole("dialog", { name: "القائمة" });
-  await expect(drawer.getByRole("link", { name: "ملف المنشأة" })).toHaveAttribute("href", `/o/${factory}/settings`);
+  await expect(drawer.getByRole("link", { name: "إعدادات المنشأة" })).toHaveAttribute("href", `/o/${factory}/settings`);
   await expectAccessible(page, "mobile drawer with organization");
 });
 
