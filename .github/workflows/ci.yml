@@ -157,6 +157,14 @@ jobs:
           PACKLY_RUN_E2E_DB_TESTS: "1"
         run: uv run pytest -q tests/phase4/test_capability_concurrency.py
 
+      # 16. Phase 4, Step 4.4: verification transitions under real concurrency
+      #     (T-4): decisions, T9 against T10, submissions, withdraw against a
+      #     decision, submit against a locked-field edit.
+      - name: Verification concurrency tests (packly_e2e)
+        env:
+          PACKLY_RUN_E2E_DB_TESTS: "1"
+        run: uv run pytest -q tests/phase4/test_verification_concurrency.py
+
   # Phase 4, Step 4.3: the clamd client against a real ClamAV (T-7, T-16).
   # The pinned official image; the service is healthy only once its
   # signatures are loaded. PACKLY_REQUIRE_CLAMD makes a missing host a
