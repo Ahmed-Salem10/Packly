@@ -50,6 +50,10 @@ ROUTES: dict[tuple[str, str], str] = {
     ("HEAD", "/docs/oauth2-redirect"): "public",
     ("GET", "/redoc"): "public",
     ("HEAD", "/redoc"): "public",
+    # Provider webhook (Phase 3, Step 3.4): no session; authenticated by the
+    # Svix signature (tests/runtime/test_email.py), 404 while unconfigured.
+    # Hidden from the OpenAPI schema: it is not part of the frontend contract.
+    ("POST", "/v1/webhooks/resend"): "public",
     # Health
     ("GET", "/healthz"): "public",
     ("GET", "/readyz"): "public",
@@ -84,6 +88,23 @@ ROUTES: dict[tuple[str, str], str] = {
         "/v1/organizations/{org_id}/invitations/{invitation_id}",
     ): "org_owner+staff_org",
     ("GET", "/v1/me/invitations"): "authenticated",
+    # Notifications (Phase 3, Step 3.5): the caller's own rows only
+    ("GET", "/v1/me/notifications"): "authenticated",
+    ("GET", "/v1/me/notifications/unread-count"): "authenticated",
+    ("POST", "/v1/me/notifications/{notification_id}/read"): "authenticated",
+    ("POST", "/v1/me/notifications/read-all"): "authenticated",
+    ("GET", "/v1/me/notification-preferences"): "authenticated",
+    ("PUT", "/v1/me/notification-preferences"): "authenticated",
+    # Operations (Phase 3, Step 3.7): members of the job's organization;
+    # cancel: owners. Everything else is the same 404.
+    ("GET", "/v1/operations/{operation_id}"): "authenticated",
+    ("POST", "/v1/operations/{operation_id}/cancel"): "authenticated",
+    # Files: OrgAccess (viewer reads; member uploads; owner or uploader deletes).
+    ("GET", "/v1/organizations/{org_id}/files"): "authenticated",
+    ("POST", "/v1/organizations/{org_id}/files"): "authenticated",
+    ("GET", "/v1/organizations/{org_id}/files/{file_id}"): "authenticated",
+    ("DELETE", "/v1/organizations/{org_id}/files/{file_id}"): "authenticated",
+    ("GET", "/v1/organizations/{org_id}/files/{file_id}/content"): "authenticated",
     ("POST", "/v1/me/invitations/{invitation_id}/accept"): "authenticated",
     ("POST", "/v1/me/invitations/{invitation_id}/decline"): "authenticated",
     # Staff catalog (graded in Step 2.7)
@@ -150,6 +171,7 @@ def test_every_documented_operation_is_registered():
         "/docs",
         "/docs/oauth2-redirect",
         "/redoc",
+        "/v1/webhooks/resend",
     }
 
 

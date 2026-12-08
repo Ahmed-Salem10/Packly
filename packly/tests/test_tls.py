@@ -113,7 +113,7 @@ def test_production_database_gets_a_verifying_context(ca_file):
 
 def test_development_database_is_unchanged():
     settings = make(app_env="development", auth_allowed_origins=DEV_ORIGIN)
-    assert database_connect_args(settings) == {}
+    assert "ssl" not in database_connect_args(settings)
 
 
 def test_connect_args_win_over_url_parameters(ca_file):
@@ -201,6 +201,8 @@ EXPECTED_SETTINGS = [
     "auth_cookie_secure",
     "database_ssl_root_cert",
     "database_url",
+    "db_lock_timeout_ms",
+    "db_statement_timeout_ms",
     "email_from",
     "email_outbox_dir",
     "email_provider",
@@ -208,14 +210,21 @@ EXPECTED_SETTINGS = [
     "jwt_algorithm",
     "jwt_secret_key",
     "max_attempts",
+    "max_request_body_bytes",
+    "max_upload_bytes",  # file storage: the upload route's body limit
+    "metrics_host",  # Step 3.3: internal listener, loopback by default
+    "metrics_port",  # Step 3.3: off unless set
+    "org_storage_quota_bytes",  # file storage: per-organization total
     "otp_secret_key",
     "otp_ttl",
     "redis_ssl_ca_certs",
     "redis_url",
     "resend_api_key",
+    "resend_webhook_secret",  # Step 3.4: webhook off (404) unless set
     "session_absolute_days",
     "session_idle_days",
     "session_refresh_recovery_seconds",
+    "storage_root",  # file storage: private directory, absolute in production
 ]
 
 

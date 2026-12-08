@@ -64,6 +64,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         except Exception as exc:
             log.error("startup_failed", error=type(exc).__name__)
             raise  # the exit stack still closes the resources registered above
+        if settings.metrics_port is not None:  # Step 3.3: internal port only
+            from packly.core.internal_server import InternalServer, metrics_handler
+
+            server = InternalServer(
+                {"/metrics": metrics_handler},
+                settings.metrics_host,
+                settings.metrics_port,
+            )
+            await server.start()
+            stack.push_async_callback(server.stop)
         log.info("startup_complete", app_env=settings.app_env)
 
         yield

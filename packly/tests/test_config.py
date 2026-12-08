@@ -97,6 +97,7 @@ def make(**overrides: Any) -> Settings:
         "auth_allowed_origins": APP_ORIGIN,
         "auth_cookie_secure": True,
         "database_ssl_root_cert": CA_FILE,
+        "storage_root": "/data/files",
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)  # type: ignore[call-arg]
@@ -768,6 +769,7 @@ def _without_auth(**overrides: Any) -> dict[str, Any]:
         "resend_api_key": RESEND_KEY,
         "email_from": SENDER,
         "database_ssl_root_cert": CA_FILE,
+        "storage_root": "/data/files",
     }
     values.update(overrides)
     return values
@@ -858,3 +860,16 @@ def test_recovery_window_defaults_to_30():
 def test_idle_cannot_exceed_absolute():
     with pytest.raises(ConfigError, match="SESSION_IDLE_DAYS"):
         make(session_idle_days=31, session_absolute_days=30)
+
+
+@pytest.mark.parametrize(
+    "value", ["var/files", "./files", "files", "/data/../etc", "/", "C:/data/files"]
+)
+def test_production_refuses_an_unsafe_storage_root(value):
+    with pytest.raises(ConfigError, match="STORAGE_ROOT"):
+        make(storage_root=value)
+
+
+def test_storage_root_may_be_relative_outside_production():
+    settings = make(app_env="development", storage_root="var/files")
+    assert settings.storage_root == "var/files"

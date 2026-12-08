@@ -11,12 +11,12 @@ import os
 from collections.abc import Iterable
 from functools import lru_cache
 from itertools import islice
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 from urllib.parse import parse_qsl, urlsplit
 
 from dotenv import dotenv_values
-from pydantic import PositiveInt, SecretStr, model_validator
+from pydantic import Field, PositiveInt, SecretStr, model_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -298,6 +298,29 @@ class Settings(BaseSettings):
     session_idle_days: PositiveInt = 7
     session_refresh_recovery_seconds: int = MAX_REFRESH_RECOVERY_SECONDS
 
+    # Phase 3 runtime (Step 3.0). Per-connection PostgreSQL limits for the API
+    # and the worker (never for migrations), and the largest request body the
+    # API accepts outside the file-upload route.
+    db_statement_timeout_ms: int = 15_000
+    db_lock_timeout_ms: int = 5_000
+    max_request_body_bytes: int = 1_048_576
+    # File storage: a private directory (a mounted volume in deployments),
+    # never served directly. Production requires an absolute POSIX path with
+    # no ".." segment (the image sets /data/files, its volume mount point);
+    # a relative path would silently store tenant files under the working
+    # directory of whichever process started the app.
+    storage_root: str = "var/files"
+    max_upload_bytes: int = Field(default=10 * 1_048_576, ge=1024, le=100 * 1_048_576)
+    org_storage_quota_bytes: int = Field(default=1024 * 1_048_576, ge=1_048_576)
+    # Step 3.3: the API's internal metrics port (unset = no metrics server).
+    # Served by a separate listener, never by the public application, and
+    # bound to loopback unless the deployment sets an internal interface.
+    metrics_port: int | None = None
+    metrics_host: str = "127.0.0.1"
+    # Step 3.4: Resend webhook signing secret ("whsec_..."). Unset = the
+    # webhook endpoint answers 404 (Q8: enabled with hosting).
+    resend_webhook_secret: SecretStr | None = None
+
     # The same variable uvicorn reads for --forwarded-allow-ips. Required in
     # production; when unset elsewhere, uvicorn trusts only 127.0.0.1 and ::1.
     forwarded_allow_ips: str | None = None
@@ -401,6 +424,31 @@ class Settings(BaseSettings):
             raise ConfigError(
                 "SESSION_IDLE_DAYS must not exceed SESSION_ABSOLUTE_DAYS."
             )
+        for name, value, low, high in (
+            ("DB_STATEMENT_TIMEOUT_MS", self.db_statement_timeout_ms, 100, 300_000),
+            ("DB_LOCK_TIMEOUT_MS", self.db_lock_timeout_ms, 100, 60_000),
+            ("MAX_REQUEST_BODY_BYTES", self.max_request_body_bytes, 1_024, 10_485_760),
+        ):
+            if isinstance(value, bool) or not low <= value <= high:
+                raise ConfigError(f"{name} must be between {low} and {high}.")
+        if self.metrics_port is not None and (
+            isinstance(self.metrics_port, bool)
+            or not 1024 <= self.metrics_port <= 65535
+        ):
+            raise ConfigError("METRICS_PORT must be between 1024 and 65535.")
+        if self.resend_webhook_secret is not None:
+            from packly.runtime.email.signing import decode_secret
+
+            try:
+                decode_secret(self.resend_webhook_secret.get_secret_value())
+            except ValueError:
+                raise ConfigError(
+                    "RESEND_WEBHOOK_SECRET must be the 'whsec_...' signing secret."
+                ) from None
+        if self.db_lock_timeout_ms > self.db_statement_timeout_ms:
+            raise ConfigError(
+                "DB_LOCK_TIMEOUT_MS must not exceed DB_STATEMENT_TIMEOUT_MS."
+            )
         window = self.session_refresh_recovery_seconds
         if isinstance(window, bool) or not (
             MIN_REFRESH_RECOVERY_SECONDS <= window <= MAX_REFRESH_RECOVERY_SECONDS
@@ -457,6 +505,15 @@ class Settings(BaseSettings):
             )
         self._validate_database_tls()
         self._validate_redis_tls()
+        self._validate_storage_root()
+
+    def _validate_storage_root(self) -> None:
+        root = PurePosixPath(self.storage_root)
+        if not root.is_absolute() or ".." in root.parts or root == PurePosixPath("/"):
+            raise ConfigError(
+                "STORAGE_ROOT must be an absolute path to a dedicated directory "
+                "(production), e.g. /data/files."
+            )
 
     # ───── Step 2.8, H1/H2: verified TLS to the data stores (no exception) ─────
     def _validate_database_tls(self) -> None:

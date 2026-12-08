@@ -17,7 +17,29 @@ def is_db_unavailable(error: BaseException) -> bool:
         return True
     if isinstance(error, (sa_exc.OperationalError, sa_exc.InterfaceError)):
         return True
-    return isinstance(error, sa_exc.DBAPIError) and bool(error.connection_invalidated)
+    if isinstance(error, sa_exc.DBAPIError):
+        if error.connection_invalidated:
+            return True
+        # Phase 3, Step 3.0 (D3.11): a statement or lock timeout means the
+        # database is overloaded or a lock is held too long, not a bug.
+        return _sqlstate(error) in TIMEOUT_SQLSTATES
+    return False
+
+
+# 57014 query_canceled (statement_timeout), 55P03 lock_not_available
+# (lock_timeout).
+TIMEOUT_SQLSTATES = frozenset({"57014", "55P03"})
+
+
+def _sqlstate(error: "sa_exc.DBAPIError") -> str | None:
+    original = error.orig
+    for attribute in ("sqlstate", "pgcode"):
+        value = getattr(original, attribute, None)
+        if isinstance(value, str):
+            return value
+    cause = getattr(original, "__cause__", None)
+    value = getattr(cause, "sqlstate", None)
+    return value if isinstance(value, str) else None
 
 
 def service_unavailable() -> AppError:

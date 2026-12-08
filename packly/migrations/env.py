@@ -13,6 +13,7 @@ from packly.modules.identity.models import Users,Organizations,Memberships,Sessi
 from packly.modules.catalog.models import Factory,Capability
 import packly.core.idempotency  # noqa: F401
 import packly.core.audit  # noqa: F401
+import packly.runtime.models  # noqa: F401  (Phase 3 tables)
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
@@ -95,7 +96,7 @@ async def run_async_migrations() -> None:
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
         # Production: verified TLS, exactly like the application (Step 2.8, H1).
-        connect_args=database_connect_args(get_settings()),
+        connect_args=database_connect_args(get_settings(), timeouts=False),
     )
 
     async with connectable.connect() as connection:

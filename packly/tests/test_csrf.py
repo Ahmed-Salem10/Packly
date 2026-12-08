@@ -258,11 +258,17 @@ async def test_safe_methods_are_not_guarded(bare_client):
 
 # ───────────────────────── middleware order ─────────────────────────
 def test_middleware_order():
-    """Execution order: RequestId, access log, AuthCsrf (outermost first)."""
+    """Execution order: RequestId, body size limit (Phase 3, Step 3.0),
+    access log, AuthCsrf (outermost first)."""
+    from packly.core.middleware import BodySizeLimitMiddleware
+
     order = [m.cls for m in app.user_middleware]
-    assert order[0] is RequestIdMiddleware
-    assert order[1] is BaseHTTPMiddleware
-    assert order[2] is AuthCsrfMiddleware
+    assert order == [
+        RequestIdMiddleware,
+        BodySizeLimitMiddleware,
+        BaseHTTPMiddleware,
+        AuthCsrfMiddleware,
+    ]
 
 
 # ───────────────────────── CORS (T14) ─────────────────────────

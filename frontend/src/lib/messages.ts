@@ -27,10 +27,23 @@ const BY_CODE: Record<string, string | undefined> = {
   invitation_pending: "توجد دعوة معلقة لهذا البريد بالفعل.",
   pending_invitation_limit: "لدى المنشأة 100 دعوة معلقة، وهو الحد الأقصى. ألغِ بعضها أولاً.",
   invitation_not_found: "هذه الدعوة لم تعد متاحة: ربما أُلغيت أو انتهت صلاحيتها أو تم الرد عليها.",
+  // Platform runtime (Phase 3, Step 3.0)
+  payload_too_large: "حجم البيانات المرسلة أكبر من المسموح. قلّل حجمها ثم حاول مرة أخرى.",
+  // Notifications (Phase 3, Step 3.5)
+  notification_not_found: "هذا الإشعار لم يعد متاحاً.",
+  // Long-running operations and quotas (Phase 3, Steps 3.6 and 3.7)
+  operation_not_found: "هذه العملية غير موجودة أو لم تعد متاحة لك.",
+  operation_not_cancellable: "لا يمكن إلغاء هذه العملية الآن: ربما اكتملت أو أُلغيت بالفعل.",
+  quota_exceeded: "وصلت منشأتك إلى الحد المسموح لهذا النوع من العمليات. حاول لاحقاً.",
 };
 
 export const SIGNED_OUT_MESSAGE = "انتهت الجلسة. سجّل الدخول مرة أخرى للمتابعة.";
 export const OFFLINE_MESSAGE = "تعذر الاتصال بالخادم. تحقق من الاتصال ثم حاول مرة أخرى.";
+
+/** The Arabic message for a known error code, if any (operation failures). */
+export function messageForCode(code: string): string | undefined {
+  return BY_CODE[code];
+}
 
 export function messageFor(error: unknown): string {
   if (error instanceof SessionError) {

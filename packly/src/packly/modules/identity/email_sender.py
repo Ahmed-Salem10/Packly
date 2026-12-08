@@ -19,12 +19,14 @@ import asyncio
 import hashlib
 import logging
 import os
+import time
 from pathlib import Path
 from typing import Protocol
 
 import httpx
 
 from packly.core.config import get_settings
+from packly.core.metrics import EMAIL_SEND
 from packly.modules.identity.utils.email import mask_email
 
 logger = logging.getLogger(__name__)
@@ -79,7 +81,17 @@ class OutboxEmailSender:
         target = self._directory / name
         temp = target.with_suffix(".tmp")
         temp.write_text(code, encoding="ascii")
-        os.replace(temp, target)  # readers never see a partial file
+        # Readers never see a partial file. On Windows the replace fails while
+        # a reader (the browser-test helper) has the target open: retry
+        # briefly instead of failing the sign-in request.
+        for attempt in range(20):
+            try:
+                os.replace(temp, target)
+                return
+            except PermissionError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.05)
 
 
 class ResendEmailSender:
@@ -114,20 +126,24 @@ class ResendEmailSender:
                         headers={"Authorization": f"Bearer {self._api_key}"},
                     )
         except TimeoutError:
+            EMAIL_SEND.inc(kind="otp", outcome="failed")
             raise EmailDeliveryError(
                 "email provider request failed (total timeout)"
             ) from None
         except httpx.HTTPError as exc:
+            EMAIL_SEND.inc(kind="otp", outcome="failed")
             # Type only: httpx messages can include the URL or request details.
             raise EmailDeliveryError(
                 f"email provider request failed ({type(exc).__name__})"
             ) from None
 
         if not response.is_success:
+            EMAIL_SEND.inc(kind="otp", outcome="failed")
             # The body is not included: it is provider-controlled text.
             raise EmailDeliveryError(
                 f"email provider returned HTTP {response.status_code}"
             )
+        EMAIL_SEND.inc(kind="otp", outcome="sent")
         logger.info("Sign-in code handed to Resend for %s", mask_email(to))
 
 

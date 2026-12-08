@@ -35,6 +35,10 @@ SAMPLE: dict[str, dict[str, object]] = {
     "staff.bootstrapped": {"os_user": "deploy"},
     "admin.organization.viewed": {},
     "admin.organization.members_viewed": {},
+    "job.requeued": {"kind": "email.send"},
+    "job.cancelled": {"kind": "email.send"},
+    "file.uploaded": {"type": "pdf"},
+    "file.deleted": {"type": "png"},
 }
 
 

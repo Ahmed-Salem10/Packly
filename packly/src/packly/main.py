@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from slowapi import _rate_limit_exceeded_handler
+from slowapi import _rate_limit_exceeded_handler as _slowapi_429
 from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -9,14 +9,26 @@ from packly.core.errors import register_exception_handlers
 from packly.core.health import router as health_router
 from packly.core.lifecycle import lifespan
 from packly.core.logging import setup_logging
-from packly.core.middleware import RequestIdMiddleware, access_log_middleware
+from packly.core.middleware import (
+    BodySizeLimitMiddleware,
+    RequestIdMiddleware,
+    access_log_middleware,
+)
 from packly.core.ratelimit import limiter
 from packly.modules.catalog.router import router as catalog_router
+from packly.modules.files.router import UPLOAD_PATH_PATTERN
+from packly.modules.files.router import router as files_router
 from packly.modules.identity.admin_router import router as admin_router
 from packly.modules.identity.invitations_router import router as invitations_router
 from packly.modules.identity.members_router import router as members_router
 from packly.modules.identity.organizations_router import router as orgs_router
 from packly.modules.identity.router import auth_router, me_router, router
+from packly.modules.notifications.router import router as notifications_router
+from packly.modules.operations.router import router as operations_router
+from packly.runtime.email.webhook import router as webhook_router
+
+# Path prefix -> body limit for routes that accept larger bodies (Step 3.F).
+BODY_LIMIT_OVERRIDES: dict[str, int] = {}
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -44,6 +56,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # guard therefore sees the request id and its refusals are logged.
     app.add_middleware(AuthCsrfMiddleware)
     app.add_middleware(BaseHTTPMiddleware, dispatch=access_log_middleware)
+    # Phase 3, Step 3.0: after the request id (so a 413 carries it), before
+    # anything reads the body.
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        max_bytes=settings.max_request_body_bytes,
+        overrides={
+            **BODY_LIMIT_OVERRIDES,
+            UPLOAD_PATH_PATTERN: settings.max_upload_bytes,
+        },
+    )
     app.add_middleware(RequestIdMiddleware)
     register_exception_handlers(app)
     app.include_router(router)
@@ -54,10 +76,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(invitations_router)
     app.include_router(admin_router)
     app.include_router(catalog_router)
+    app.include_router(notifications_router)  # Step 3.5
+    app.include_router(operations_router)  # Step 3.7
+    app.include_router(files_router)  # file storage
+    app.include_router(webhook_router)  # Step 3.4: signature-authenticated
     app.include_router(health_router)  # /healthz (liveness), /readyz (readiness)
 
     _add_security_schemes(app)
     return app
+
+
+def _rate_limit_exceeded_handler(request, exc):
+    """slowapi's own 429 response, unchanged, plus the refusal metric."""
+    from packly.core.metrics import RATE_LIMITED
+
+    RATE_LIMITED.inc(limiter="ip")
+    return _slowapi_429(request, exc)
 
 
 def _add_security_schemes(app: FastAPI) -> None:

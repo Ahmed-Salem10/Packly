@@ -112,18 +112,33 @@ def verified_client_context(cafile: str | None) -> ssl.SSLContext:
     return context
 
 
-def database_connect_args(settings: "Settings") -> dict[str, Any]:
+def database_connect_args(
+    settings: "Settings", *, timeouts: bool = True
+) -> dict[str, Any]:
     """``connect_args`` for the SQLAlchemy engine.
 
     Production: ``ssl`` is a verifying context, so asyncpg uses
     ``sslmode=require`` semantics with our context: TLS or no connection,
-    never a plain-text retry. Elsewhere: nothing (unchanged behaviour).
+    never a plain-text retry.
+
+    Every environment (Phase 3, Step 3.0, D3.11): with ``timeouts`` each
+    connection starts with ``statement_timeout`` and ``lock_timeout``, so a
+    stuck query or a long lock wait fails instead of holding a pooled
+    connection. Migrations pass ``timeouts=False``: DDL may legitimately run
+    long, and is run deliberately by an operator.
     """
+    args: dict[str, Any] = {}
+    if timeouts:
+        args["server_settings"] = {
+            "statement_timeout": str(settings.db_statement_timeout_ms),
+            "lock_timeout": str(settings.db_lock_timeout_ms),
+        }
     if not settings.is_production:
-        return {}
+        return args
     if settings.database_ssl_root_cert is None:  # refused by Settings already
         raise RuntimeError("DATABASE_SSL_ROOT_CERT is required in production")
-    return {"ssl": verified_client_context(settings.database_ssl_root_cert)}
+    args["ssl"] = verified_client_context(settings.database_ssl_root_cert)
+    return args
 
 
 def redis_connection_kwargs(settings: "Settings") -> dict[str, Any]:

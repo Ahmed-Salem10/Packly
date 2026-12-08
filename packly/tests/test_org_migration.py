@@ -69,7 +69,23 @@ async def _org(db_session, name="Org", address: str | None = "Cairo", type_="buy
 
 
 def test_metadata_rules_match_the_application():
-    assert {a: frozenset(k) for a, k in mig.AUDIT_METADATA.items()} == ALLOWED_METADATA
+    """The newest migration that defines the audit CHECKs (Phase 3, file
+    storage) matches the application exactly; this one is a subset of it."""
+    import importlib.util
+    from pathlib import Path
+
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "migrations/versions/e8a1b4c7d2f9_files.py"
+    )
+    spec = importlib.util.spec_from_file_location("_audit_jobs_migration", path)
+    assert spec and spec.loader
+    latest = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(latest)
+    assert {
+        a: frozenset(k) for a, k in latest.AUDIT_METADATA.items()
+    } == ALLOWED_METADATA
+    assert set(mig.AUDIT_METADATA.items()) <= set(latest.AUDIT_METADATA.items())
     assert set(AuditAction.__args__) == set(ALLOWED_METADATA)
 
 

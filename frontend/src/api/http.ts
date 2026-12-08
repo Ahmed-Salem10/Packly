@@ -30,6 +30,10 @@ export type AdminOrganizationPage = Schemas["Page_AdminOrganizationRead_"];
 export type AdminOrganizationDetail = Schemas["AdminOrganizationDetail"];
 export type AuditEvent = Schemas["AuditEventRead"];
 export type AuditEventPage = Schemas["Page_AuditEventRead_"];
+export type AppNotification = Schemas["NotificationRead"];
+export type NotificationPage = Schemas["NotificationPage"];
+export type EmailPreference = Schemas["EmailPreference"];
+export type Operation = Schemas["OperationRead"];
 
 interface ErrorBody {
   code?: unknown;
@@ -238,6 +242,31 @@ export const api = {
       if (after) query.set("after", after);
       return authRequest<AuditEventPage>("GET", `/v1/admin/audit-events?${query.toString()}`);
     },
+  },
+
+  operations: {
+    get: (id: string) => authRequest<Operation>("GET", `/v1/operations/${encodeURIComponent(id)}`),
+    cancel: (id: string) =>
+      authRequest<Operation>("POST", `/v1/operations/${encodeURIComponent(id)}/cancel`),
+  },
+
+  notifications: {
+    list: (after: string | null, limit = 20) => {
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (after) query.set("after", after);
+      return authRequest<NotificationPage>("GET", `/v1/me/notifications?${query.toString()}`);
+    },
+    unreadCount: () =>
+      authRequest<Schemas["UnreadCount"]>("GET", "/v1/me/notifications/unread-count"),
+    read: (id: string) =>
+      authRequest<undefined>("POST", `/v1/me/notifications/${encodeURIComponent(id)}/read`),
+    readAll: () => authRequest<undefined>("POST", "/v1/me/notifications/read-all"),
+    preferences: () => authRequest<EmailPreference[]>("GET", "/v1/me/notification-preferences"),
+    setPreference: (category: "invitations", emailEnabled: boolean) =>
+      authRequest<EmailPreference[]>("PUT", "/v1/me/notification-preferences", {
+        category,
+        email_enabled: emailEnabled,
+      }),
   },
 
   myInvitations: {
