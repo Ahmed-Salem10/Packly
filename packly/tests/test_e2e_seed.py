@@ -376,6 +376,51 @@ async def test_seed_staff_refusals_change_nothing(prepared_e2e):
         assert await _snapshot() == before
 
 
+# ─────────── seed-staff-owner (Step 4.7: owner-only staff screens) ───────────
+def _seed_staff_owner(email: str):
+    if os.environ.get("PACKLY_RUN_E2E_DB_TESTS") != "1":
+        pytest.fail("packly_e2e would be written: set PACKLY_RUN_E2E_DB_TESTS=1")
+    return _run(["seed-staff-owner", "--email", email], _guard_env(), PROJECT_ROOT)
+
+
+@pytest.mark.e2e_db
+async def test_seed_staff_owner_adds_one_staff_owner(prepared_e2e):
+    user, email = await _user()
+    before_rows, before_events = await _snapshot()
+
+    result = _seed_staff_owner(email)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == (
+        f"e2e_server: seed-staff-owner on {_where()}\ne2e_server: 1 staff owner seeded\n"
+    )
+    assert email not in result.stderr
+    assert await _staff_rows(user) == [("staff", "owner")]
+    after_rows, after_events = await _snapshot()
+    assert len(after_rows) == len(before_rows) + 1
+    assert after_events == before_events
+
+
+@pytest.mark.e2e_db
+async def test_seed_staff_owner_refusals_change_nothing(prepared_e2e):
+    _, unverified_email = await _user(verified=False)
+    _, staff_email = await _user()
+    assert _seed_staff(staff_email).returncode == 0
+    cases = [
+        ("nobody-" + uuid.uuid4().hex[:8] + "@example.com", "no verified user"),
+        (unverified_email, "no verified user"),
+        (staff_email, "already staff"),
+        ("ä@example.com", "email"),
+    ]
+    before = await _snapshot()
+    for email, message in cases:
+        result = _seed_staff_owner(email)
+        assert result.returncode == 3, (message, result.stderr)
+        assert message in result.stderr, result.stderr
+        assert "seeded" not in result.stderr
+        assert await _snapshot() == before
+
+
 def test_cli_lives_only_in_scripts():
     script = Path(e2e.__file__)
     assert script.parent.name == "scripts"
@@ -424,6 +469,9 @@ async def test_seed_unmapped_adds_one_unclaimed_legacy_value(prepared_e2e):
     ]
     _, after_events = await _snapshot()
     assert after_events == before_events
+    # Repeatable within one database (each seed gets its own factory phone).
+    again = _seed_unmapped(text + " 2")
+    assert again.returncode == 0, again.stderr
 
 
 @pytest.mark.e2e_db

@@ -100,16 +100,19 @@ Each module follows the same layers: `models.py` (SQLAlchemy), `schemas.py`
 
 ### catalog
 
-Factories and their capabilities (product type, materials, printing, and an
-`embedding` vector column that nothing populates yet). Every endpoint
-requires platform staff: a membership (any role) in an organization of type
-`staff`, checked against the database on each request; other authenticated
-users get `403`. Nothing in the repository creates a staff organization or
-membership: no HTTP endpoint, script, seed or migration does, and the
-organization and member functions of `IdentityService` are not exposed over
-HTTP. Create endpoints require an
-`Idempotency-Key` header; list endpoints use cursor pagination
-(`after`, `limit` 1 to 100).
+Factories and their capabilities (packaging and product type, materials,
+printing, finishes, MOQ, lead time, sizes, and an `embedding` vector column
+that nothing populates yet), the controlled vocabulary, the factory gallery
+and factory verification (Phase 4). Factory organizations manage their own
+profile, capabilities, gallery and verification requests under
+`/v1/organizations/{org_id}/factory` (members write, viewers read, the owner
+submits; outsiders get the same 404). The `/v1/admin/...` catalog,
+vocabulary and verification routes require platform staff (a membership in
+the `staff` organization, checked against the database on each request;
+viewers read, members decide, owners override and manage the vocabulary).
+Create endpoints require an `Idempotency-Key` header; list endpoints use
+cursor pagination (`after`, `limit` 1 to 100). Phase 4 rules and runbooks:
+`docs/phase-4/` and `docs/operations/{verification,file-scanning,file-storage}.md`.
 
 ## HTTP endpoints
 
@@ -138,6 +141,20 @@ HTTP. Create endpoints require an
 | `PATCH /v1/admin/capabilities/{capability_id}` | Update a capability (staff) | |
 | `GET /healthz` | Liveness | |
 | `GET /readyz` | Readiness | |
+
+### API changes (Phase 4)
+
+Policy PD-16 (technical design 10). `openapi.json` and the frontend types are
+regenerated; no route was removed.
+
+| Change | Breaking |
+|---|---|
+| New factory self-service routes: `GET`/`PUT /v1/organizations/{org_id}/factory`, `.../factory/overview`, `.../factory/capabilities` (`GET`, `POST`, `PATCH`, `DELETE`; every write carries the row `version`, 409 `version_mismatch` when stale), `.../factory/gallery` (`GET`, `PUT`) | no (additive) |
+| New verification routes: `GET .../factory/verification`; `POST .../factory/verification/requests` (owner submits), `.../requests/{id}/documents`, `.../requests/{id}/withdraw`; locked identity fields while a request is open (409 `verification_field_locked`) | no (additive) |
+| New staff routes: `/v1/admin/verification/...` (queue, request, request-scoped audited document download, document review, approve, request changes, reject, revoke, override) and `/v1/admin/vocabulary/...` (lists, create, update, unmapped legacy values and their mapping); `GET /v1/vocabulary` for everyone signed in | no (additive) |
+| Staff catalog `governorate`, `product_type`, `materials` and `printing` are vocabulary codes (old text accepted on write and mapped, 422 when unmatched; responses carry the code and the Arabic label) | yes (values) |
+| `PUT /v1/admin/organizations/{org_id}/verification` (the legacy switch) is `deprecated`: unchanged for buyers, 409 `verification_workflow_required` for factories | yes (factory orgs only) |
+| File uploads take a `purpose` (`general`, `gallery`, `verification`); production scans every upload with clamd and refuses uploads while the scanner is unavailable (503) | behaviour change |
 
 Member mutations lock the organization row (`SELECT … FOR UPDATE`) first, then
 re-read the caller's and the target's memberships, so concurrent changes are

@@ -325,7 +325,8 @@ async def seed_membership(
 
 
 async def seed_staff(db_url: str, email: str, role: str) -> None:
-    """Make a verified user staff member/viewer in ``packly_e2e`` (S8)."""
+    """Make a verified user staff member/viewer in ``packly_e2e`` (S8), or
+    owner through the separate ``seed-staff-owner`` command (Step 4.7)."""
     import sqlalchemy as sa
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import NullPool
@@ -423,7 +424,8 @@ async def seed_unmapped(db_url: str, text: str) -> None:
                     sa.insert(Factory.__table__).values(
                         id=factory_id,
                         name="مصنع قديم بلا منشأة",
-                        wa_phone="+201000000000",
+                        # Unique per seed: factory phones are unique.
+                        wa_phone=f"+2010{factory_id.int % 10**8:08d}",
                         kind=FactoryKind.factory,
                     )
                 )
@@ -469,6 +471,9 @@ def main(argv: list[str]) -> int:
     staff = sub.add_parser("seed-staff")
     staff.add_argument("--email", required=True)
     staff.add_argument("--role", required=True)
+    # A separate, explicit command (Step 4.7): `seed-staff` never grants owner.
+    staff_owner = sub.add_parser("seed-staff-owner")
+    staff_owner.add_argument("--email", required=True)
     unmapped = sub.add_parser("seed-unmapped")
     unmapped.add_argument("--text", required=True)
     args = parser.parse_args(argv)
@@ -486,6 +491,20 @@ def main(argv: list[str]) -> int:
         except E2ERefused as exc:
             raise _fail(str(exc)) from None
         sys.stderr.write("e2e_server: 1 staff membership seeded\n")
+        return 0
+    if args.cmd == "seed-staff-owner":
+        # Only for owner-only staff screens in the browser tests (vocabulary
+        # mapping). packly_e2e only, a verified user who is not staff yet;
+        # the email rule is seed_arguments' own.
+        database_only = where.split(", ")[0]
+        sys.stderr.write(f"e2e_server: seed-staff-owner on {database_only}\n")
+        _point_settings_at(db_url, redis_url, {})
+        try:
+            _, email, _ = seed_arguments(str(uuid.UUID(int=0)), args.email, "member")
+            asyncio.run(seed_staff(db_url, email, "owner"))
+        except E2ERefused as exc:
+            raise _fail(str(exc)) from None
+        sys.stderr.write("e2e_server: 1 staff owner seeded\n")
         return 0
     if args.cmd == "seed-unmapped":
         database_only = where.split(", ")[0]

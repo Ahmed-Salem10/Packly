@@ -6,11 +6,15 @@ organizations with packaging factories: users belong to organizations
 catalog of factories and their production capabilities (product types,
 materials, printing).
 
-**Status: pre-production. Not production-ready.** Phase 1 (Email OTP via
-Resend) is complete: merged into `main` through PR #3 (merge commit
-`458669b`) and verified on GitHub Actions; it is not verified against the
-real Resend service (see [Current limitations](#current-limitations)).
-Progress and decisions are tracked in [`PROGRESS.md`](PROGRESS.md).
+**Status: pre-production. Not production-ready, nothing deployed.** Phases 1
+(email OTP), 2 (accounts, organizations, members, invitations, staff,
+hardening) and 3 (platform runtime: jobs, email, notifications, files) are
+merged into `main` (Phase 3 through PR #15, merge commit `d49637a`). Phase 4
+(factory self-service: profile, capabilities, gallery, controlled vocabulary,
+malware-scanned uploads and the verification workflow) is in review in PR #16
+and not merged; its release is blocked on the conditions P1–P8 of
+`docs/phase-4/phase-4-threat-model.md`, which include the Step 4.B scanner
+benchmark (not run: it needs a staging host). Progress and decisions are tracked in [`PROGRESS.md`](PROGRESS.md).
 
 ## Repository layout
 
@@ -213,8 +217,14 @@ a whole is not complete.
 
 ## Current limitations
 
-- **Not production-ready.** Phase 2 is in progress; see `PROGRESS.md`.
-- **Phase 2 incomplete:** Steps 2.6–2.8 are not merged yet (see CI above).
+- **Not production-ready.** Phase 4 is in review (PR #16, not merged); see
+  `PROGRESS.md`.
+- **Phase 4 release conditions P1–P8 are open** (`docs/phase-4/phase-4-threat-model.md`):
+  no hosting or staging (P1), no backed-up file volume (P2), real Resend not
+  exercised (P3), the Phase 3 TD1 limiter decision (P5), the clamd scanner
+  not deployed and the Step 4.B benchmark **not run** (P6), no alerting backend
+  (P7), no restore rehearsal (P8). P4 (`verify-image.ps1`) passes in CI with
+  PowerShell 7.
 - **Frontend bundle above Vite's 500 kB warning:** 587.6 kB (185.3 kB gzip)
   at Step 2.2, 606.6 kB (189.3 kB gzip) at Step 2.4, 625.1 kB (193.8 kB gzip)
   at Step 2.5 (with the BT10 hotfix), 637.5 kB (198.2 kB gzip) at Step 2.6.
@@ -238,8 +248,6 @@ a whole is not complete.
 - Phone OTP endpoints were removed; phone is now an optional contact field.
 - In `development` and `test`, OTP codes are written to the application log
   (`EMAIL_PROVIDER=console`) instead of being sent.
-- Organization and membership management exists in the service layer but has
-  no HTTP endpoints yet.
 - Capabilities have an `embedding` (vector) column, but nothing populates or
   queries it yet. (`LLM_KEY` was removed in Phase 2.8 and is refused at
   startup: delete it from your `.env`.)

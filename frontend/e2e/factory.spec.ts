@@ -12,7 +12,7 @@
  */
 import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-import { createOrganization, expectAccessible, seedStaff, seedUnmapped, signUp } from "./helpers";
+import { createOrganization, expectAccessible, seedStaff, seedStaffOwner, seedUnmapped, signUp } from "./helpers";
 
 async function actor(browser: Browser, name: string): Promise<{ page: Page; email: string }> {
   const page = await (await browser.newContext()).newPage();
@@ -289,7 +289,7 @@ test("buyers keep their menu and cannot open factory screens; staff see the voca
   await narrow(viewer.page, "vocabulary");
 
   // An unmapped legacy value (M2): listed with its source; mapping is for
-  // staff owners only (the API tests cover the mapping itself).
+  // staff owners only (the next test maps one).
   const legacy = `محافظة قديمة ${Date.now()}`;
   seedUnmapped(legacy);
   await viewer.page.goto("/admin/vocabulary/unmapped");
@@ -302,4 +302,26 @@ test("buyers keep their menu and cannot open factory screens; staff see the voca
   await narrow(viewer.page, "unmapped values");
   await viewer.page.goto("/admin/verification");
   await expectAccessible(viewer.page, "verification queue (viewer)");
+});
+
+test("a staff owner maps an unmapped legacy value to a vocabulary value", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const owner = await actor(browser, "مالك فريق القوائم");
+  seedStaffOwner(owner.email);
+  const legacy = `محافظة للربط ${Date.now()}`;
+  seedUnmapped(legacy);
+  const s = owner.page;
+  await s.goto("/admin/vocabulary/unmapped");
+  await expect(s.getByRole("heading", { level: 1, name: "قيم قديمة غير مربوطة" })).toBeVisible();
+  await expect(s.getByText("الربط متاح لمالكي فريق Packly فقط.")).toHaveCount(0);
+  const list = s.getByRole("list", { name: "القيم غير المربوطة" });
+  const item = list.getByRole("listitem").filter({ hasText: legacy });
+  const choice = item.getByLabel(`القيمة المطابقة لـ «${legacy}»`);
+  await expect(choice.locator("option")).not.toHaveCount(1); // the governorate values have loaded
+  await expect(item.getByRole("button", { name: "ربط" })).toBeDisabled();
+  await choice.selectOption({ label: "الجيزة" });
+  await expectAccessible(s, "unmapped values (staff owner)");
+  await item.getByRole("button", { name: "ربط" }).click();
+  // Mapped: the value leaves the list (the API test checks the factory row and the audit).
+  await expect(s.getByText(`«${legacy}»`)).toHaveCount(0);
 });
