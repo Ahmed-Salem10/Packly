@@ -23,6 +23,7 @@ import { unreadLabel } from "../features/notifications/labels";
 import { useUnreadCount } from "../features/notifications/queries";
 import { ROLE_LABEL, TYPE_LABEL } from "../features/organizations/labels";
 import type { NavItem } from "./nav";
+import { useStaffQueue } from "../features/verification/queries";
 import { navFor, staffNav } from "./nav";
 import { SessionExpiredDialog } from "./SessionExpiredDialog";
 
@@ -97,6 +98,8 @@ function SidebarContent({
   staff: Me["staff"];
   onNavigate?: () => void;
 }) {
+  // Staff only: the verification queue count (the server checks the role).
+  const queue = useStaffQueue(Boolean(staff));
   return (
     <div className="flex h-full flex-col gap-6 p-4">
       <div className="flex items-center gap-3 px-2 pt-1">
@@ -121,7 +124,7 @@ function SidebarContent({
       {staff && (
         <nav aria-label="فريق Packly" className="flex flex-col gap-1">
           <span className="px-3 text-body-sm font-semibold text-on-surface-variant">فريق Packly</span>
-          {staffNav(staff.organization_id).map((item) => (
+          {staffNav(staff.organization_id, queue.data?.items.length).map((item) => (
             <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
           ))}
         </nav>
@@ -299,7 +302,7 @@ function InvitationsLink() {
   );
 }
 
-function SidebarLink({ item: { to, label, Icon, end }, onNavigate }: { item: NavItem; onNavigate?: (() => void) | undefined }) {
+function SidebarLink({ item: { to, label, Icon, end, count }, onNavigate }: { item: NavItem; onNavigate?: (() => void) | undefined }) {
   return (
     <NavLink
       to={to}
@@ -316,6 +319,12 @@ function SidebarLink({ item: { to, label, Icon, end }, onNavigate }: { item: Nav
     >
       <Icon size={20} />
       {label}
+      {count !== undefined && count > 0 && (
+        <span className="ms-auto rounded-full bg-primary px-2 text-label-sm text-on-primary tabular-nums">
+          {count >= 100 ? "99+" : count}
+          <span className="sr-only"> طلب بانتظار المراجعة</span>
+        </span>
+      )}
     </NavLink>
   );
 }

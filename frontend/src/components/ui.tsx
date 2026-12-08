@@ -169,18 +169,15 @@ export function buttonClass(variant: Variant = "primary", block = false): string
   );
 }
 
-export function Badge({
-  tone = "neutral",
-  children,
-}: {
-  tone?: "neutral" | "primary" | "success" | "warning";
-  children: ReactNode;
-}) {
+export type BadgeTone = "neutral" | "primary" | "success" | "warning" | "error";
+
+export function Badge({ tone = "neutral", children }: { tone?: BadgeTone; children: ReactNode }) {
   const styles = {
     neutral: "bg-surface-low text-on-surface-variant",
     primary: "bg-primary-container text-on-primary-container",
     success: "bg-success-container text-on-success-container",
     warning: "bg-warning-container text-on-warning-container",
+    error: "bg-error-container text-on-error-container",
   }[tone];
   return (
     <span className={cx("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-label-sm font-semibold", styles)}>

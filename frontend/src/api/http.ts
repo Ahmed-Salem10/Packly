@@ -34,6 +34,31 @@ export type AppNotification = Schemas["NotificationRead"];
 export type NotificationPage = Schemas["NotificationPage"];
 export type EmailPreference = Schemas["EmailPreference"];
 export type Operation = Schemas["OperationRead"];
+// Phase 4: factory self-service, files, vocabulary and verification.
+export type FactoryProfile = Schemas["ProfileRead"];
+export type FactoryProfileWrite = Schemas["ProfileWrite"];
+export type FactoryOverview = Schemas["Overview"];
+export type Capability = Schemas["CapabilityRead"];
+export type CapabilityWrite = Schemas["CapabilityWrite"];
+export type CapabilityPatch = Schemas["CapabilityPatch"];
+export type CapabilityPage = Schemas["Page_CapabilityRead_"];
+export type Gallery = Schemas["GalleryRead"];
+export type StoredFile = Schemas["FileRead"];
+export type Vocabulary = Schemas["VocabularyRead"];
+export type VocabularyItem = Schemas["VocabularyItem"];
+export type AdminVocabularyItem = Schemas["AdminVocabularyItem"];
+export type AdminVocabularyPage = Schemas["AdminVocabularyPage"];
+export type VocabularyCreate = Schemas["VocabularyCreate"];
+export type VocabularyUpdate = Schemas["VocabularyUpdate"];
+export type UnmappedPage = Schemas["UnmappedPage"];
+export type UnmappedItem = Schemas["UnmappedItem"];
+export type Verification = Schemas["VerificationRead"];
+export type VerificationRequestView = Schemas["RequestRead"];
+export type DocumentWrite = Schemas["DocumentWrite"];
+export type StaffRequest = Schemas["StaffRequest"];
+export type StaffQueue = Schemas["Queue"];
+export type StaffOrganizationVerification = Schemas["StaffOrganizationVerification"];
+export type FilePurpose = "general" | "gallery" | "verification";
 
 interface ErrorBody {
   code?: unknown;
@@ -115,6 +140,7 @@ export async function authRequest<T>(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   body?: unknown,
+  extraHeaders?: Record<string, string>,
 ): Promise<T> {
   const result = await session.authorized((token) =>
     fetch(path, {
@@ -122,6 +148,7 @@ export async function authRequest<T>(
       method,
       headers: {
         ...headersFor(path, method, body !== undefined),
+        ...extraHeaders,
         Authorization: `Bearer ${token}`,
       },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -130,6 +157,39 @@ export async function authRequest<T>(
   if (!(result instanceof Response)) throw new SessionError(result);
   return readJson<T>(result);
 }
+
+/** A binary upload (files API): the raw bytes, the name and the purpose in headers. */
+export async function authUpload<T>(path: string, file: File, purpose: FilePurpose): Promise<T> {
+  const result = await session.authorized((token) =>
+    fetch(path, {
+      ...REQUEST_DEFAULTS,
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/octet-stream",
+        "X-File-Name": encodeURIComponent(file.name),
+        "X-File-Purpose": purpose,
+        Authorization: `Bearer ${token}`,
+      },
+      body: file,
+    }),
+  );
+  if (!(result instanceof Response)) throw new SessionError(result);
+  return readJson<T>(result);
+}
+
+/** A protected download as a Blob (the files API needs the bearer token). */
+export async function authDownload(path: string): Promise<Blob> {
+  const result = await session.authorized((token) =>
+    fetch(path, { ...REQUEST_DEFAULTS, headers: { Authorization: `Bearer ${token}` } }),
+  );
+  if (!(result instanceof Response)) throw new SessionError(result);
+  if (!result.ok) throw await toApiError(result);
+  return result.blob();
+}
+
+const org = (orgId: string) => `/v1/organizations/${encodeURIComponent(orgId)}`;
+const enc = encodeURIComponent;
 
 // ───────────── endpoints ─────────────
 export const api = {
@@ -267,6 +327,111 @@ export const api = {
         category,
         email_enabled: emailEnabled,
       }),
+  },
+
+  vocabulary: () => authRequest<Vocabulary>("GET", "/v1/vocabulary"),
+
+  factory: {
+    profile: (orgId: string) => authRequest<FactoryProfile>("GET", `${org(orgId)}/factory`),
+    saveProfile: (orgId: string, input: FactoryProfileWrite) =>
+      authRequest<FactoryProfile>("PUT", `${org(orgId)}/factory`, input),
+    overview: (orgId: string) => authRequest<FactoryOverview>("GET", `${org(orgId)}/factory/overview`),
+    capabilities: (orgId: string) =>
+      authRequest<CapabilityPage>("GET", `${org(orgId)}/factory/capabilities?limit=100`),
+    /** ``key`` is kept for one form submission so a retry cannot create twice. */
+    addCapability: (orgId: string, input: CapabilityWrite, key: string) =>
+      authRequest<Capability>("POST", `${org(orgId)}/factory/capabilities`, input, {
+        "Idempotency-Key": key,
+      }),
+    updateCapability: (orgId: string, id: string, input: CapabilityPatch) =>
+      authRequest<Capability>("PATCH", `${org(orgId)}/factory/capabilities/${enc(id)}`, input),
+    deleteCapability: (orgId: string, id: string, version: number) =>
+      authRequest<undefined>(
+        "DELETE",
+        `${org(orgId)}/factory/capabilities/${enc(id)}?version=${String(version)}`,
+      ),
+    gallery: (orgId: string) => authRequest<Gallery>("GET", `${org(orgId)}/factory/gallery`),
+    saveGallery: (orgId: string, version: number, fileIds: string[]) =>
+      authRequest<Gallery>("PUT", `${org(orgId)}/factory/gallery`, { version, file_ids: fileIds }),
+  },
+
+  files: {
+    upload: (orgId: string, file: File, purpose: FilePurpose) =>
+      authUpload<StoredFile>(`${org(orgId)}/files`, file, purpose),
+    content: (orgId: string, fileId: string) =>
+      authDownload(`${org(orgId)}/files/${enc(fileId)}/content`),
+  },
+
+  verification: {
+    get: (orgId: string) => authRequest<Verification>("GET", `${org(orgId)}/factory/verification`),
+    submit: (orgId: string, documents: DocumentWrite[]) =>
+      authRequest<Verification>("POST", `${org(orgId)}/factory/verification/requests`, { documents }),
+    addDocuments: (orgId: string, requestId: string, version: number, documents: DocumentWrite[]) =>
+      authRequest<Verification>(
+        "POST",
+        `${org(orgId)}/factory/verification/requests/${enc(requestId)}/documents`,
+        { version, documents },
+      ),
+    withdraw: (orgId: string, requestId: string, version: number) =>
+      authRequest<Verification>(
+        "POST",
+        `${org(orgId)}/factory/verification/requests/${enc(requestId)}/withdraw`,
+        { version },
+      ),
+  },
+
+  /** Staff verification (Step 4.4); the server checks the staff role and conflicts. */
+  staffVerification: {
+    queue: () => authRequest<StaffQueue>("GET", "/v1/admin/verification/requests?limit=100"),
+    request: (id: string) => authRequest<StaffRequest>("GET", `/v1/admin/verification/requests/${enc(id)}`),
+    document: (id: string, fileId: string) =>
+      authDownload(`/v1/admin/verification/requests/${enc(id)}/documents/${enc(fileId)}/content`),
+    reviewDocument: (
+      id: string,
+      fileId: string,
+      body: { version: number; status: "accepted" | "needs_changes"; reason?: string | null },
+    ) =>
+      authRequest<StaffRequest>(
+        "POST",
+        `/v1/admin/verification/requests/${enc(id)}/documents/${enc(fileId)}/review`,
+        body,
+      ),
+    approve: (id: string, body: Schemas["Approve"]) =>
+      authRequest<StaffRequest>("POST", `/v1/admin/verification/requests/${enc(id)}/approve`, body),
+    requestChanges: (id: string, body: Schemas["Decision"]) =>
+      authRequest<StaffRequest>("POST", `/v1/admin/verification/requests/${enc(id)}/request-changes`, body),
+    reject: (id: string, body: Schemas["Decision"]) =>
+      authRequest<StaffRequest>("POST", `/v1/admin/verification/requests/${enc(id)}/reject`, body),
+    organization: (orgId: string) =>
+      authRequest<StaffOrganizationVerification>("GET", `/v1/admin/verification/organizations/${enc(orgId)}`),
+    revoke: (orgId: string, body: Schemas["Revoke"]) =>
+      authRequest<StaffOrganizationVerification>(
+        "POST",
+        `/v1/admin/verification/organizations/${enc(orgId)}/revoke`,
+        body,
+      ),
+    override: (orgId: string, note: string) =>
+      authRequest<StaffOrganizationVerification>(
+        "POST",
+        `/v1/admin/verification/organizations/${enc(orgId)}/override`,
+        { note },
+      ),
+  },
+
+  /** Staff vocabulary management (Step 4.0; staff owners write). */
+  staffVocabulary: {
+    list: (listName: string) => authRequest<AdminVocabularyPage>("GET", `/v1/admin/vocabulary/${enc(listName)}`),
+    create: (listName: string, body: VocabularyCreate) =>
+      authRequest<AdminVocabularyItem>("POST", `/v1/admin/vocabulary/${enc(listName)}`, body),
+    update: (listName: string, valueId: string, body: VocabularyUpdate) =>
+      authRequest<AdminVocabularyItem>("PATCH", `/v1/admin/vocabulary/${enc(listName)}/${enc(valueId)}`, body),
+    unmapped: (after: string | null) => {
+      const query = new URLSearchParams({ limit: "50" });
+      if (after) query.set("after", after);
+      return authRequest<UnmappedPage>("GET", `/v1/admin/vocabulary/unmapped?${query.toString()}`);
+    },
+    map: (archiveId: string, valueId: string) =>
+      authRequest<undefined>("POST", `/v1/admin/vocabulary/unmapped/${enc(archiveId)}/map`, { value_id: valueId }),
   },
 
   myInvitations: {

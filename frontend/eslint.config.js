@@ -18,6 +18,15 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       ...jsxA11y.flatConfigs.strict.rules,
       "@typescript-eslint/restrict-template-expressions": ["error", { allowNumber: true }],
+      // Phase 4 (threat model T-14): factory text is rendered as text only,
+      // never as HTML (the react/no-danger rule, without a new plugin).
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message: "Render text, never HTML: factory and staff text is untrusted.",
+        },
+      ],
     },
   },
   {
