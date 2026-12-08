@@ -44,6 +44,13 @@ SAMPLE: dict[str, dict[str, object]] = {
     "vocabulary.deactivated": {"list": "material", "code": "kraft"},
     "vocabulary.reactivated": {"list": "material", "code": "kraft"},
     "vocabulary.legacy_mapped": {"source_column": "governorate", "list": "governorate"},
+    "factory.profile_created": {"source": "factory"},
+    "factory.profile_updated": {"source": "staff", "fields": ["name"]},
+    "factory.linked": {"source": "staff"},
+    "factory.unlinked": {"source": "staff"},
+    "capability.created": {"source": "factory"},
+    "capability.updated": {"source": "factory", "fields": ["moq"]},
+    "capability.deleted": {"source": "factory"},
 }
 
 

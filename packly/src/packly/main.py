@@ -15,6 +15,7 @@ from packly.core.middleware import (
     access_log_middleware,
 )
 from packly.core.ratelimit import limiter
+from packly.modules.catalog.factory_router import router as factory_router
 from packly.modules.catalog.router import router as catalog_router
 from packly.modules.catalog.vocabulary.router import (
     admin_router as vocabulary_admin_router,
@@ -82,6 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(catalog_router)
     app.include_router(vocabulary_router)  # Phase 4, Step 4.0
     app.include_router(vocabulary_admin_router)
+    app.include_router(factory_router)  # Phase 4, Step 4.1
     app.include_router(notifications_router)  # Step 3.5
     app.include_router(operations_router)  # Step 3.7
     app.include_router(files_router)  # file storage

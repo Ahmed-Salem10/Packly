@@ -12,7 +12,7 @@ class FactoryRepository:
     ALLOWED_UPDATE_FIELDS: ClassVar[frozenset[str]] = frozenset(
         {
             "name",
-            "governorate",
+            "governorate_id",
             "wa_phone",
             "kind",
             "active",
@@ -101,14 +101,14 @@ class FactoryRepository:
 
     def list_query(
         self,
-        governorate: str | None = None,
+        governorate_id: uuid.UUID | None = None,
         active: bool | None = None,
         kind: FactoryKind | None = None,
     ) -> Select[tuple[Factory]]:
         query: Select[tuple[Factory]] = select(Factory)
 
-        if governorate is not None:
-            query = query.where(Factory.governorate == governorate)
+        if governorate_id is not None:
+            query = query.where(Factory.governorate_id == governorate_id)
 
         if active is not None:
             query = query.where(Factory.active == active)

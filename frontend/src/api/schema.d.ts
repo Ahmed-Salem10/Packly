@@ -658,6 +658,24 @@ export interface paths {
         patch: operations["update_organization_v1_organizations__org_id__patch"];
         trace?: never;
     };
+    "/v1/organizations/{org_id}/factory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Profile */
+        get: operations["get_profile_v1_organizations__org_id__factory_get"];
+        /** Put Profile */
+        put: operations["put_profile_v1_organizations__org_id__factory_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{org_id}/files": {
         parameters: {
             query?: never;
@@ -1096,17 +1114,29 @@ export interface components {
         FactoryDetailResponse: {
             /** Active */
             active: boolean;
+            /** Address */
+            address: string | null;
             /** Avg Reply Min */
             avg_reply_min: number | null;
             /** Capabilities */
             capabilities: components["schemas"]["CapabilityResponse"][];
+            /** City */
+            city: string | null;
+            /** Coverage All */
+            coverage_all: boolean;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Description */
+            description: string | null;
+            /** Established Year */
+            established_year: number | null;
             /** Governorate */
-            governorate: string;
+            governorate: string | null;
+            /** Governorate Label Ar */
+            governorate_label_ar: string | null;
             /**
              * Id
              * Format: uuid
@@ -1124,8 +1154,12 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Version */
+            version: number;
             /** Wa Phone */
             wa_phone: string;
+            /** Workforce Band */
+            workforce_band: string | null;
         };
         /**
          * FactoryKind
@@ -1136,15 +1170,27 @@ export interface components {
         FactoryResponse: {
             /** Active */
             active: boolean;
+            /** Address */
+            address: string | null;
             /** Avg Reply Min */
             avg_reply_min: number | null;
+            /** City */
+            city: string | null;
+            /** Coverage All */
+            coverage_all: boolean;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Description */
+            description: string | null;
+            /** Established Year */
+            established_year: number | null;
             /** Governorate */
-            governorate: string;
+            governorate: string | null;
+            /** Governorate Label Ar */
+            governorate_label_ar: string | null;
             /**
              * Id
              * Format: uuid
@@ -1162,8 +1208,12 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Version */
+            version: number;
             /** Wa Phone */
             wa_phone: string;
+            /** Workforce Band */
+            workforce_band: string | null;
         };
         /** FactoryUpdate */
         FactoryUpdate: {
@@ -1633,6 +1683,82 @@ export interface components {
             /** Next Cursor */
             next_cursor?: string | null;
         };
+        /** ProfileRead */
+        ProfileRead: {
+            /** Address */
+            address: string | null;
+            /** City */
+            city: string | null;
+            /** Coverage */
+            coverage: components["schemas"]["ValueRef"][];
+            /** Coverage All */
+            coverage_all: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string | null;
+            /** Established Year */
+            established_year: number | null;
+            governorate: components["schemas"]["ValueRef"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["FactoryKind"];
+            /** Name */
+            name: string;
+            /** Services */
+            services: components["schemas"]["ValueRef"][];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+            /** Wa Phone */
+            wa_phone: string;
+            /** Workforce Band */
+            workforce_band: string | null;
+        };
+        /**
+         * ProfileWrite
+         * @description The whole profile (PUT). ``version`` is required except on creation.
+         */
+        ProfileWrite: {
+            /** Address */
+            address?: string | null;
+            /** City */
+            city?: string | null;
+            /** Coverage */
+            coverage?: string[];
+            /**
+             * Coverage All
+             * @default false
+             */
+            coverage_all: boolean;
+            /** Description */
+            description?: string | null;
+            /** Established Year */
+            established_year?: number | null;
+            /** Governorate */
+            governorate: string;
+            kind: components["schemas"]["FactoryKind"];
+            /** Name */
+            name: string;
+            /** Services */
+            services?: string[];
+            /** Version */
+            version?: number | null;
+            /** Wa Phone */
+            wa_phone: string;
+            /** Workforce Band */
+            workforce_band?: ("1_10" | "11_50" | "51_200" | "201_500" | "500_plus") | null;
+        };
         /**
          * RegisterRequest
          * @description Creates an account after the email OTP proves control of the address.
@@ -1715,6 +1841,15 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** ValueRef */
+        ValueRef: {
+            /** Active */
+            active: boolean;
+            /** Code */
+            code: string;
+            /** Label Ar */
+            label_ar: string;
         };
         /** VerificationUpdate */
         VerificationUpdate: {
@@ -3442,6 +3577,110 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    get_profile_v1_organizations__org_id__factory_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileRead"];
+                };
+            };
+            /** @description forbidden / verification_owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / factory_profile_missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / phone_in_use / verification_field_locked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation / vocabulary_unknown / vocabulary_inactive */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    put_profile_v1_organizations__org_id__factory_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileRead"];
+                };
+            };
+            /** @description forbidden / verification_owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / factory_profile_missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / phone_in_use / verification_field_locked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation / vocabulary_unknown / vocabulary_inactive */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

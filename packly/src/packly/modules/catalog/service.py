@@ -1,12 +1,29 @@
+"""Staff catalog administration (``/v1/admin/factories``, capabilities).
+
+Phase 4, Step 4.1 makes these writes meet the mandatory staff-catalog rules
+(requirements 8.7 S1–S8; technical design 4.5):
+
+1. lock the organization rows involved (the factory's current org and, when
+   ``org_id`` changes, the new one) in ascending id order;
+2. lock the factory row;
+3. conflict-of-interest check on every org involved (PD-25), link
+   validation (S5) and the registered guards (the verification step adds
+   the critical-field rules, PD-24);
+4. write; 5. audit in the same session; 6. commit (or roll back everything).
+"""
+
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from packly.core import audit
 from packly.core.errors import AppError, Conflict, NotFound
 from packly.core.pagination import Page, PageParams, paginate
+from packly.modules.catalog import profile
 from packly.modules.catalog.models import Capability, Factory, FactoryKind
 from packly.modules.catalog.repository import (
     CapabilityRepository,
@@ -18,7 +35,9 @@ from packly.modules.catalog.schemas import (
     FactoryCreate,
     FactoryUpdate,
 )
-from packly.modules.identity.models import OrgType
+from packly.modules.catalog.vocabulary import service as vocabulary
+from packly.modules.identity.conflicts import ensure_no_conflict
+from packly.modules.identity.models import Organizations, OrgType
 from packly.modules.identity.repository import OrganizationRepository
 
 _UNIQUE_CONFLICTS = {
@@ -36,9 +55,9 @@ class CatalogService:
         The service commits the transaction.
 
     commit=False:
-        The caller is responsible for committing.
-        Use this with IdemContext.complete() so the business
-        operation and idempotency result are committed together.
+        The caller commits (``IdemContext.complete()``), so the business
+        operation, its audit events and the idempotency result are committed
+        together.
     """
 
     def __init__(self, session: AsyncSession):
@@ -55,35 +74,65 @@ class CatalogService:
         self,
         data: FactoryCreate,
         *,
+        actor_id: uuid.UUID,
         commit: bool = True,
     ) -> Factory:
         fields = data.model_dump()
 
         async with self._unit_of_work(commit):
+            org_id = fields.pop("org_id")
+            await self._lock_orgs([org_id])
+            governorate = await vocabulary.resolve(
+                self.session, "governorate", fields.pop("governorate")
+            )
             await self._ensure_wa_phone_free(fields["wa_phone"])
-            await self._ensure_org_linkable(fields["org_id"])
+            after: list = []
+            if org_id is not None:
+                await self._ensure_org_linkable(org_id)
+                await ensure_no_conflict(self.session, actor_id, org_id)
+                after = await self._guards(
+                    org_id, None, actor_id, {"org_id"}, created=True
+                )
 
-            factory = await self.factories.create_factory(**fields)
+            factory = await self.factories.create_factory(
+                **fields,
+                org_id=org_id,
+                governorate_id=governorate.id,
+                updated_by=actor_id,
+            )
+            self._audit("factory.profile_created", factory, actor_id, org_id)
+            if org_id is not None:
+                self._audit("factory.linked", factory, actor_id, org_id)
+            for callback in after:
+                await callback()
 
-        return factory
+        return await self._reload(factory.id)
 
     async def update_factory(
         self,
         factory_id: uuid.UUID,
         data: FactoryUpdate,
         *,
+        actor_id: uuid.UUID,
         commit: bool = True,
     ) -> Factory:
         changes = data.model_dump(exclude_unset=True)
 
         async with self._unit_of_work(commit):
-            factory = await self.factories.get_by_id(factory_id)
-
-            if factory is None:
-                raise NotFound("Factory")
-
+            factory = await self._lock_factory(factory_id, changes.get("org_id"))
             if not changes:
                 return factory
+
+            old_org = factory.org_id
+            new_org = changes.get("org_id", old_org)
+            if "governorate" in changes:
+                value = await vocabulary.resolve(
+                    self.session,
+                    "governorate",
+                    changes.pop("governorate"),
+                    current_id=factory.governorate_id,
+                )
+                changes["governorate_id"] = value.id
 
             if "wa_phone" in changes:
                 await self._ensure_wa_phone_free(
@@ -91,21 +140,46 @@ class CatalogService:
                     current_factory_id=factory.id,
                 )
 
-            if "org_id" in changes and changes["org_id"] is not None:
-                await self._ensure_org_linkable(
-                    changes["org_id"],
-                    current_factory_id=factory.id,
+            changed = {
+                ("governorate" if k == "governorate_id" else k)
+                for k, v in changes.items()
+                if getattr(factory, k) != v
+            }
+            if not changed:
+                return factory
+            relinked = "org_id" in changed
+            involved = sorted({o for o in (old_org, new_org) if o is not None})
+
+            if relinked and new_org is not None:
+                await self._ensure_org_linkable(new_org, current_factory_id=factory.id)
+            for org_id in involved:
+                await ensure_no_conflict(self.session, actor_id, org_id)
+            after: list = []
+            for org_id in involved:
+                after += await self._guards(
+                    org_id, factory.id, actor_id, changed, created=False
                 )
 
-            updated = await self.factories.update_factory(
-                factory_id,
-                **changes,
-            )
+            for key, value in changes.items():
+                setattr(factory, key, value)
+            factory.version += 1
+            factory.updated_by = actor_id
+            await self.session.flush()
 
-            if updated is None:
-                raise NotFound("Factory")
+            fields = sorted(changed - {"org_id"})
+            if fields:
+                self._audit(
+                    "factory.profile_updated", factory, actor_id, new_org, fields=fields
+                )
+            if relinked:
+                if old_org is not None:
+                    self._audit("factory.unlinked", factory, actor_id, old_org)
+                if new_org is not None:
+                    self._audit("factory.linked", factory, actor_id, new_org)
+            for callback in after:
+                await callback()
 
-        return updated
+        return await self._reload(factory_id)
 
     async def get_factory(
         self,
@@ -128,8 +202,18 @@ class CatalogService:
     ) -> Page:
         """Cursor pagination without COUNT or capability loading."""
 
+        governorate_id = None
+        if governorate is not None:
+            # A filter may name an inactive value (existing rows keep it).
+            value, _ = vocabulary.match_in(
+                await vocabulary.values_of(self.session, "governorate"), governorate
+            )
+            if value is None:
+                raise vocabulary.unknown("governorate")
+            governorate_id = value.id
+
         query = self.factories.list_query(
-            governorate=governorate,
+            governorate_id=governorate_id,
             active=active,
             kind=kind,
         )
@@ -151,17 +235,20 @@ class CatalogService:
         factory_id: uuid.UUID,
         data: CapabilityCreate,
         *,
+        actor_id: uuid.UUID,
         commit: bool = True,
     ) -> Capability:
         async with self._unit_of_work(commit):
-            factory = await self.factories.get_by_id(factory_id)
-
-            if factory is None:
-                raise NotFound("Factory")
+            factory = await self._lock_factory(factory_id, None)
+            if factory.org_id is not None:
+                await ensure_no_conflict(self.session, actor_id, factory.org_id)
 
             capability = await self.capabilities.create_capability(
                 factory_id,
                 **data.model_dump(),
+            )
+            self._audit_capability(
+                "capability.created", capability, actor_id, factory.org_id
             )
 
         return capability
@@ -182,17 +269,38 @@ class CatalogService:
         capability_id: uuid.UUID,
         data: CapabilityUpdate,
         *,
+        actor_id: uuid.UUID,
         commit: bool = True,
     ) -> Capability:
         changes = data.model_dump(exclude_unset=True)
 
         async with self._unit_of_work(commit):
-            capability = await self.capabilities.get_by_id(capability_id)
-
-            if capability is None:
+            factory_id = await self.session.scalar(
+                select(Capability.factory_id).where(Capability.id == capability_id)
+            )
+            if factory_id is None:
                 raise NotFound("Capability")
 
+            # Org, then factory, then the capability row; values are read
+            # only after the locks, so the comparison below is not stale.
+            factory = await self._lock_factory(factory_id, None)
+            capability = await self.session.scalar(
+                select(Capability)
+                .where(Capability.id == capability_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            if capability is None:
+                raise NotFound("Capability")
             if not changes:
+                return capability
+            if factory.org_id is not None:
+                await ensure_no_conflict(self.session, actor_id, factory.org_id)
+
+            changed = sorted(
+                k for k, v in changes.items() if getattr(capability, k) != v
+            )
+            if not changed:
                 return capability
 
             updated = await self.capabilities.update_capability(
@@ -202,8 +310,127 @@ class CatalogService:
 
             if updated is None:
                 raise NotFound("Capability")
+            self._audit_capability(
+                "capability.updated", updated, actor_id, factory.org_id, fields=changed
+            )
 
         return updated
+
+    # ---------------------------------------------------------
+    # Locks, guards and audit
+    # ---------------------------------------------------------
+
+    async def _lock_orgs(self, org_ids) -> None:
+        for org_id in sorted({o for o in org_ids if o is not None}):
+            await self.session.execute(
+                select(Organizations.id)
+                .where(Organizations.id == org_id)
+                .with_for_update()
+            )
+
+    async def _lock_factory(
+        self, factory_id: uuid.UUID, new_org: uuid.UUID | None
+    ) -> Factory:
+        """Org rows first (ascending id), then the factory row.
+
+        The factory's org is read before it is locked; if it changed in
+        between, the locks are taken again for the new value.
+        """
+        for _ in range(3):
+            row = (
+                await self.session.execute(
+                    select(Factory.id, Factory.org_id).where(Factory.id == factory_id)
+                )
+            ).one_or_none()
+            if row is None:
+                raise NotFound("Factory")
+            await self._lock_orgs([row.org_id, new_org])
+            factory = await self.session.scalar(
+                select(Factory)
+                .where(Factory.id == factory_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            if factory is None:
+                raise NotFound("Factory")
+            if factory.org_id == row.org_id:
+                return factory
+        raise AppError("factory_link_changed", "The factory link changed; retry.", 409)
+
+    async def _guards(
+        self,
+        org_id: uuid.UUID,
+        factory_id: uuid.UUID | None,
+        actor_id: uuid.UUID,
+        fields: set[str],
+        *,
+        created: bool,
+    ) -> list:
+        return await profile.run_guards(
+            self.session,
+            profile.ProfileChange(
+                organization_id=org_id,
+                factory_id=factory_id,
+                actor_id=actor_id,
+                actor_role=None,
+                source="staff",
+                fields=frozenset(fields),
+                created=created,
+            ),
+        )
+
+    def _audit(
+        self,
+        action: str,
+        factory: Factory,
+        actor_id: uuid.UUID,
+        org_id: uuid.UUID | None,
+        *,
+        fields: list[str] | None = None,
+    ) -> None:
+        metadata: dict[str, object] = {"source": "staff"}
+        if action == "factory.profile_updated":
+            metadata["fields"] = fields or []
+        audit.record(
+            self.session,
+            action=action,  # type: ignore[arg-type]
+            target_type="factory",
+            target_id=factory.id,
+            actor_user_id=actor_id,
+            organization_id=org_id,
+            metadata=metadata,
+        )
+
+    def _audit_capability(
+        self,
+        action: str,
+        capability: Capability,
+        actor_id: uuid.UUID,
+        org_id: uuid.UUID | None,
+        *,
+        fields: list[str] | None = None,
+    ) -> None:
+        metadata: dict[str, object] = {"source": "staff"}
+        if action == "capability.updated":
+            metadata["fields"] = fields or []
+        audit.record(
+            self.session,
+            action=action,  # type: ignore[arg-type]
+            target_type="capability",
+            target_id=capability.id,
+            actor_user_id=actor_id,
+            organization_id=org_id,
+            metadata=metadata,
+        )
+
+    async def _reload(self, factory_id: uuid.UUID) -> Factory:
+        factory = await self.session.scalar(
+            select(Factory)
+            .where(Factory.id == factory_id)
+            .execution_options(populate_existing=True)
+        )
+        assert factory is not None
+        return factory
 
     # ---------------------------------------------------------
     # Transaction management

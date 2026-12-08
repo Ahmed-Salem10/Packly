@@ -298,7 +298,10 @@ async def update_value(
 # ───────────────────────── Legacy archive and mapping ─────────────────────
 # (source_table, source_column) -> (vocabulary list, handler). Each handler
 # applies a mapping to the source row; the catalog steps register theirs.
-LegacyHandler = Callable[[AsyncSession, LegacyValue, VocabularyValue], Awaitable[None]]
+# (session, actor_id, archive row, value): the target's own locked, audited write.
+LegacyHandler = Callable[
+    [AsyncSession, uuid.UUID, LegacyValue, VocabularyValue], Awaitable[None]
+]
 LEGACY_TARGETS: dict[tuple[str, str], tuple[str, LegacyHandler]] = {}
 
 
@@ -366,7 +369,7 @@ async def map_legacy(
         raise unknown(list_name)
     if not value.active:
         raise inactive(list_name, value.code)
-    await handler(session, row, value)
+    await handler(session, actor_id, row, value)
     session.add(
         LegacyMapping(archive_id=archive_id, value_id=value.id, mapped_by=actor_id)
     )

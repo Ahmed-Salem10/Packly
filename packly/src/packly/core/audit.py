@@ -48,6 +48,13 @@ AuditAction = Literal[
     "vocabulary.deactivated",
     "vocabulary.reactivated",
     "vocabulary.legacy_mapped",
+    "factory.profile_created",
+    "factory.profile_updated",
+    "factory.linked",
+    "factory.unlinked",
+    "capability.created",
+    "capability.updated",
+    "capability.deleted",
 ]
 
 ALLOWED_METADATA: dict[str, frozenset[str]] = {
@@ -78,6 +85,15 @@ ALLOWED_METADATA: dict[str, frozenset[str]] = {
     "vocabulary.deactivated": frozenset({"list", "code"}),
     "vocabulary.reactivated": frozenset({"list", "code"}),
     "vocabulary.legacy_mapped": frozenset({"source_column", "list"}),
+    # Phase 4, Step 4.1: catalog writes from the factory and staff routes
+    # (technical design 4.5); "source" is "factory" or "staff".
+    "factory.profile_created": frozenset({"source"}),
+    "factory.profile_updated": frozenset({"source", "fields"}),
+    "factory.linked": frozenset({"source"}),
+    "factory.unlinked": frozenset({"source"}),
+    "capability.created": frozenset({"source"}),
+    "capability.updated": frozenset({"source", "fields"}),
+    "capability.deleted": frozenset({"source"}),
 }
 
 # Identifiers only: lower-case words, field names, uuids, OS user names.

@@ -658,6 +658,17 @@
             "title": "Active",
             "type": "boolean"
           },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
           "avg_reply_min": {
             "anyOf": [
               {
@@ -676,14 +687,69 @@
             "title": "Capabilities",
             "type": "array"
           },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "coverage_all": {
+            "title": "Coverage All",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
           },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "established_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Established Year"
+          },
           "governorate": {
-            "title": "Governorate",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Governorate"
+          },
+          "governorate_label_ar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Governorate Label Ar"
           },
           "id": {
             "format": "uuid",
@@ -725,9 +791,24 @@
             "title": "Updated At",
             "type": "string"
           },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
           "wa_phone": {
             "title": "Wa Phone",
             "type": "string"
+          },
+          "workforce_band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workforce Band"
           }
         },
         "required": [
@@ -735,11 +816,19 @@
           "org_id",
           "name",
           "governorate",
+          "governorate_label_ar",
           "wa_phone",
           "kind",
           "active",
           "response_rate",
           "avg_reply_min",
+          "city",
+          "address",
+          "description",
+          "established_year",
+          "workforce_band",
+          "coverage_all",
+          "version",
           "created_at",
           "updated_at",
           "capabilities"
@@ -761,6 +850,17 @@
             "title": "Active",
             "type": "boolean"
           },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
           "avg_reply_min": {
             "anyOf": [
               {
@@ -772,14 +872,69 @@
             ],
             "title": "Avg Reply Min"
           },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "coverage_all": {
+            "title": "Coverage All",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
           },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "established_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Established Year"
+          },
           "governorate": {
-            "title": "Governorate",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Governorate"
+          },
+          "governorate_label_ar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Governorate Label Ar"
           },
           "id": {
             "format": "uuid",
@@ -821,9 +976,24 @@
             "title": "Updated At",
             "type": "string"
           },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
           "wa_phone": {
             "title": "Wa Phone",
             "type": "string"
+          },
+          "workforce_band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workforce Band"
           }
         },
         "required": [
@@ -831,11 +1001,19 @@
           "org_id",
           "name",
           "governorate",
+          "governorate_label_ar",
           "wa_phone",
           "kind",
           "active",
           "response_rate",
           "avg_reply_min",
+          "city",
+          "address",
+          "description",
+          "established_year",
+          "workforce_band",
+          "coverage_all",
+          "version",
           "created_at",
           "updated_at"
         ],
@@ -2052,6 +2230,283 @@
         "title": "Page[UserOrganizationRead]",
         "type": "object"
       },
+      "ProfileRead": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "coverage": {
+            "items": {
+              "$ref": "#/components/schemas/ValueRef"
+            },
+            "title": "Coverage",
+            "type": "array"
+          },
+          "coverage_all": {
+            "title": "Coverage All",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "established_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Established Year"
+          },
+          "governorate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FactoryKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/ValueRef"
+            },
+            "title": "Services",
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "wa_phone": {
+            "title": "Wa Phone",
+            "type": "string"
+          },
+          "workforce_band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workforce Band"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "governorate",
+          "wa_phone",
+          "kind",
+          "city",
+          "address",
+          "description",
+          "established_year",
+          "workforce_band",
+          "coverage_all",
+          "coverage",
+          "services",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ProfileRead",
+        "type": "object"
+      },
+      "ProfileWrite": {
+        "additionalProperties": false,
+        "description": "The whole profile (PUT). ``version`` is required except on creation.",
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "coverage": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 27,
+            "title": "Coverage",
+            "type": "array"
+          },
+          "coverage_all": {
+            "default": false,
+            "title": "Coverage All",
+            "type": "boolean"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "established_year": {
+            "anyOf": [
+              {
+                "maximum": 2100.0,
+                "minimum": 1800.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Established Year"
+          },
+          "governorate": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Governorate",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FactoryKind"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "services": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Services",
+            "type": "array"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "wa_phone": {
+            "title": "Wa Phone",
+            "type": "string"
+          },
+          "workforce_band": {
+            "anyOf": [
+              {
+                "enum": [
+                  "1_10",
+                  "11_50",
+                  "51_200",
+                  "201_500",
+                  "500_plus"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workforce Band"
+          }
+        },
+        "required": [
+          "name",
+          "governorate",
+          "wa_phone",
+          "kind"
+        ],
+        "title": "ProfileWrite",
+        "type": "object"
+      },
       "RegisterRequest": {
         "additionalProperties": false,
         "description": "Creates an account after the email OTP proves control of the address.",
@@ -2261,6 +2716,29 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "ValueRef": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label_ar": {
+            "title": "Label Ar",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label_ar",
+          "active"
+        ],
+        "title": "ValueRef",
         "type": "object"
       },
       "VerificationUpdate": {
@@ -4764,6 +5242,114 @@
         "summary": "Update Organization",
         "tags": [
           "Organizations"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/factory": {
+      "get": {
+        "operationId": "get_profile_v1_organizations__org_id__factory_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / verification_owner_required"
+          },
+          "404": {
+            "description": "not_found / factory_profile_missing"
+          },
+          "409": {
+            "description": "version_mismatch / phone_in_use / verification_field_locked"
+          },
+          "422": {
+            "description": "validation / vocabulary_unknown / vocabulary_inactive"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Profile",
+        "tags": [
+          "Factory"
+        ]
+      },
+      "put": {
+        "operationId": "put_profile_v1_organizations__org_id__factory_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / verification_owner_required"
+          },
+          "404": {
+            "description": "not_found / factory_profile_missing"
+          },
+          "409": {
+            "description": "version_mismatch / phone_in_use / verification_field_locked"
+          },
+          "422": {
+            "description": "validation / vocabulary_unknown / vocabulary_inactive"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Profile",
+        "tags": [
+          "Factory"
         ]
       }
     },

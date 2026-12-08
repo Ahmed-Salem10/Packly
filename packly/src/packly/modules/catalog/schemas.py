@@ -164,12 +164,23 @@ class FactoryResponse(ORMOut):
     id: uuid.UUID
     org_id: uuid.UUID | None
     name: str
-    governorate: str
+    # A vocabulary code since Phase 4 (PD-16: same field name; requests accept
+    # a code or an exactly matching legacy text). NULL while an unmatched
+    # legacy value waits for staff mapping.
+    governorate: str | None
+    governorate_label_ar: str | None
     wa_phone: str
     kind: FactoryKind
     active: bool
     response_rate: float | None
     avg_reply_min: int | None
+    city: str | None
+    address: str | None
+    description: str | None
+    established_year: int | None
+    workforce_band: str | None
+    coverage_all: bool
+    version: int
     created_at: datetime
     updated_at: datetime
 
