@@ -349,6 +349,7 @@ async def test_t9_migrations_and_the_application_engine_use_verified_tls(postgre
         EMAIL_FROM=test_config.SENDER,
         AUTH_ALLOWED_ORIGINS=test_config.APP_ORIGIN,
         AUTH_COOKIE_SECURE="true",
+        STORAGE_ROOT="/data/files",  # as the image sets it (production requires it)
     )
     result = await asyncio.to_thread(
         subprocess.run,

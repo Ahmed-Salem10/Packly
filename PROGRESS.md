@@ -1380,7 +1380,7 @@ the resulting `main`. Design: `docs/phase-2/design/phase-2.7-staff.md`
   organization).
 - The directory shows member counts, not owners' contact details.
 
-### Step 2.8 — Production hardening (2026-12-07, branch `feat/phase-2.8-production-hardening`, not merged, not deployed)
+### Step 2.8 — Production hardening (2026-12-07; merged in PR #10, `fc19802`; not deployed)
 
 Design: `docs/phase-2/design/phase-2.8-hardening.md` (Revision 4). Decisions,
 review notes, risk table and H1–H10 coverage: `docs/phase-2/step-2.8-decisions.md`.
@@ -1411,3 +1411,53 @@ permission tests run in Linux CI. Final CI results: recorded in the PR.
 
 Not production-ready: no hosting, backups, monitoring or secret rotation;
 see the risk table.
+
+## Phase 3 — Platform runtime (2026-12-07/08, branch `feat/phase-3-platform-runtime`, PR open, not merged, not deployed)
+
+Design: `docs/phase-3/`. Every step has tests; the full gate is recorded
+below.
+
+| Step | What | Commit |
+|---|---|---|
+| 3.0 | Runtime foundations: structured logging with redaction, request ids, body size limit, database time limits | `10ec471` |
+| 3.1 | PostgreSQL job queue: SKIP LOCKED claims, LISTEN/NOTIFY, leases, heartbeats, reaper, retries, dead jobs, operator CLI (audited) | `58f9f1c` |
+| 3.2 | Scheduling (one claim per slot across workers) and retention purges | `025b3c8` |
+| review | Adversarial review of 3.0–3.2, findings R1–R10 fixed (`docs/phase-3/review-3.0-3.2.md`) | `3069d05` |
+| 3.3 | Metrics (bounded labels, no tenant data) and worker health on an internal listener | `c373a0a` |
+| 3.4 | Email delivery: provider abstraction, idempotency keys, delivery records, Svix-signed webhook, suppressions | `225124d` |
+| 3.5 | In-app notifications (read/unread, pagination, isolation) and email preferences | `fb6739d` |
+| 3.6 | Async per-IP limiter for new routes, per-tenant quotas, provider circuit breaker; existing limits unchanged (`docs/phase-3/step-3.6-decisions.md`) | `d1d3d47` |
+| 3.7 | Operation status and cancel API; per-organization running limits; `useOperation` / `OperationStatus` | `bb35d69` |
+| files | Private tenant file storage: local-volume backend, content validation, authorized streaming downloads, quotas, lifecycle | `9bea68f` |
+| 3.8 | Worker in Compose, shared file volume, worker runbook; the claim loop survives database errors; deferrals use no attempt | `a496888`, `53f53e3` |
+| 3.9 | Final review fixes, notifications browser test | `26b12ce` |
+| review | Production storage root must be absolute; escaped PDF names; file name in `X-File-Name` (not the URL); exact orphan keys; test-only outbox retry (Windows) | `cb5c7fa`, `d657f9b`, `9033a97` |
+| gate | `t9` Docker test supplies `STORAGE_ROOT` like the image | final commit |
+
+### Final gate (2026-12-08, local, Windows; real PostgreSQL and Redis test containers)
+
+| Check | Result |
+|---|---|
+| ruff check / ruff format --check / mypy | exit 0 / 0 / 0 |
+| Migrations: downgrade base, upgrade head (14 revisions), drift check | exit 0; "No new upgrade operations detected" |
+| Backend `pytest` | exit 0: 1807 passed, 7 skipped, 39 deselected |
+| Frontend typecheck / lint / vitest / build | exit 0 each; OpenAPI and generated types unchanged |
+| Browsers (`npm run e2e`, Playwright exit 0) | 108 passed: Chromium 36, Firefox 36, WebKit 36 |
+| Docker image build | exit 0 |
+| Docker tests (`PACKLY_RUN_DOCKER_TESTS=1`, TLS integration and image) | exit 0: 14 passed |
+| Container smoke (API + worker, documented hardening) | both healthy, `/readyz` 200, UID/GID 10001, read-only root, only `/data/files` writable, SIGTERM exit 0 |
+| Dependency audit (CI commands, threshold gate) | exit 0: no High or Critical; 30 Moderate/Low in `filelock`, already reviewed, lockfiles unchanged from `main` |
+
+Not run locally: `scripts/verify-image.ps1` (needs PowerShell 7; CI runs it).
+An earlier Docker test run failed on `t9` (missing `STORAGE_ROOT`, fixed) and
+then hung after its last test; the hang did not recur in a fresh run with
+`faulthandler_timeout`, so its cause is unknown.
+
+**Delivery semantics:** at least once. Exactly-once execution is not
+claimed; handlers are written to be repeated safely.
+
+**Not done / limits:** no file UI yet (API only); the PDF check reads names
+(escaped or not) but not compressed object streams, so it is not a malware scanner; the existing slowapi limits keep their
+synchronous Redis path (TD1, bounded by 1 s timeouts); nothing was deployed
+and no real provider credentials were used.
+
