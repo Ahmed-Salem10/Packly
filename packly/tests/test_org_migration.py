@@ -68,7 +68,7 @@ async def _org(db_session, name="Org", address: str | None = "Cairo", type_="buy
     return org_id
 
 
-LATEST_AUDIT_MIGRATION = "migrations/versions/c4d0f6b2e8a3_files_scan_gallery.py"
+LATEST_AUDIT_MIGRATION = "migrations/versions/d5e1a7c3f9b4_verification.py"
 
 
 def test_metadata_rules_match_the_application():

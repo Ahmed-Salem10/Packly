@@ -56,6 +56,16 @@ AuditAction = Literal[
     "capability.created",
     "capability.updated",
     "capability.deleted",
+    "verification.submitted",
+    "verification.withdrawn",
+    "verification.documents_added",
+    "verification.document_reviewed",
+    "verification.document_viewed",
+    "verification.approved",
+    "verification.changes_requested",
+    "verification.rejected",
+    "verification.revoked",
+    "verification.override_granted",
 ]
 
 ALLOWED_METADATA: dict[str, frozenset[str]] = {
@@ -96,6 +106,19 @@ ALLOWED_METADATA: dict[str, frozenset[str]] = {
     "capability.created": frozenset({"source"}),
     "capability.updated": frozenset({"source", "fields"}),
     "capability.deleted": frozenset({"source"}),
+    # Phase 4, Step 4.4: verification (requirements 8.3). Reasons are the
+    # PD-5 codes; "source" is factory, profile_edit, staff, re_review or
+    # system. Notes are never audited.
+    "verification.submitted": frozenset({"kind", "source"}),
+    "verification.withdrawn": frozenset({"kind", "source"}),
+    "verification.documents_added": frozenset({"document_types"}),
+    "verification.document_reviewed": frozenset({"document_type", "review_status"}),
+    "verification.document_viewed": frozenset({"document_type"}),
+    "verification.approved": frozenset({"kind", "reasons"}),
+    "verification.changes_requested": frozenset({"reasons"}),
+    "verification.rejected": frozenset({"kind", "reasons"}),
+    "verification.revoked": frozenset({"reason", "source"}),
+    "verification.override_granted": frozenset(),
 }
 
 # Identifiers only: lower-case words, field names, uuids, OS user names.

@@ -52,6 +52,19 @@ SAMPLE: dict[str, dict[str, object]] = {
     "capability.created": {"source": "factory"},
     "capability.updated": {"source": "factory", "fields": ["moq"]},
     "capability.deleted": {"source": "factory"},
+    "verification.submitted": {"kind": "review", "source": "factory"},
+    "verification.withdrawn": {"kind": "review", "source": "factory"},
+    "verification.documents_added": {"document_types": ["tax_card"]},
+    "verification.document_reviewed": {
+        "document_type": "tax_card",
+        "review_status": "accepted",
+    },
+    "verification.document_viewed": {"document_type": "tax_card"},
+    "verification.approved": {"kind": "review", "reasons": []},
+    "verification.changes_requested": {"reasons": ["document_expired"]},
+    "verification.rejected": {"kind": "re_review", "reasons": ["other"]},
+    "verification.revoked": {"reason": "fraud", "source": "staff"},
+    "verification.override_granted": {},
 }
 
 
