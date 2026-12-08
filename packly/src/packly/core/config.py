@@ -322,6 +322,9 @@ class Settings(BaseSettings):
     clamd_host: str | None = None
     clamd_port: int = Field(default=3310, ge=1, le=65535)
     scanner_timeout_seconds: float = Field(default=30.0, ge=1.0, le=300.0)
+    # Phase 4, Step 4.4 (PD-4, PD-23): hours after a change request or a
+    # rejection before a new submission; 0 (the default) is off.
+    verification_resubmit_cooldown_hours: int = Field(default=0, ge=0, le=720)
     # Step 3.3: the API's internal metrics port (unset = no metrics server).
     # Served by a separate listener, never by the public application, and
     # bound to loopback unless the deployment sets an internal interface.

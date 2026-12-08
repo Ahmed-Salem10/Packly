@@ -143,6 +143,40 @@ ROUTES: dict[tuple[str, str], str] = {
     # Step 4.3: the gallery.
     ("GET", "/v1/organizations/{org_id}/factory/gallery"): "factory_org_viewer",
     ("PUT", "/v1/organizations/{org_id}/factory/gallery"): "factory_org_member",
+    # Step 4.4: verification. Writes on the factory side are owner-only in
+    # the service (PD-18: a member gets 403 verification_owner_required).
+    ("GET", "/v1/organizations/{org_id}/factory/verification"): "factory_org_viewer",
+    (
+        "POST",
+        "/v1/organizations/{org_id}/factory/verification/requests",
+    ): "factory_org_member",
+    (
+        "POST",
+        "/v1/organizations/{org_id}/factory/verification/requests/{request_id}/documents",
+    ): "factory_org_member",
+    (
+        "POST",
+        "/v1/organizations/{org_id}/factory/verification/requests/{request_id}/withdraw",
+    ): "factory_org_member",
+    ("GET", "/v1/admin/verification/requests"): "staff_viewer",
+    ("GET", "/v1/admin/verification/requests/{request_id}"): "staff_viewer",
+    (
+        "GET",
+        "/v1/admin/verification/requests/{request_id}/documents/{file_id}/content",
+    ): "staff_viewer",
+    (
+        "POST",
+        "/v1/admin/verification/requests/{request_id}/documents/{file_id}/review",
+    ): "staff_member",
+    ("POST", "/v1/admin/verification/requests/{request_id}/approve"): "staff_member",
+    (
+        "POST",
+        "/v1/admin/verification/requests/{request_id}/request-changes",
+    ): "staff_member",
+    ("POST", "/v1/admin/verification/requests/{request_id}/reject"): "staff_member",
+    ("GET", "/v1/admin/verification/organizations/{org_id}"): "staff_viewer",
+    ("POST", "/v1/admin/verification/organizations/{org_id}/revoke"): "staff_member",
+    ("POST", "/v1/admin/verification/organizations/{org_id}/override"): "staff_owner",
     ("GET", "/v1/organizations/{org_id}/factory/capabilities"): "factory_org_viewer",
     ("POST", "/v1/organizations/{org_id}/factory/capabilities"): "factory_org_member",
     (

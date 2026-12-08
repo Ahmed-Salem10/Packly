@@ -26,6 +26,31 @@
         "title": "AccessTokenResponse",
         "type": "object"
       },
+      "AddDocumentsWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentWrite"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Documents",
+            "type": "array"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "documents"
+        ],
+        "title": "AddDocumentsWrite",
+        "type": "object"
+      },
       "AdminOrganizationDetail": {
         "description": "One tenant organization as staff see it (audited read, O6).",
         "properties": {
@@ -197,6 +222,52 @@
           "items"
         ],
         "title": "AdminVocabularyPage",
+        "type": "object"
+      },
+      "Approve": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_exception": {
+            "default": false,
+            "title": "Evidence Exception",
+            "type": "boolean"
+          },
+          "internal_note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Internal Note"
+          },
+          "staff_note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Note"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "Approve",
         "type": "object"
       },
       "AuditEventRead": {
@@ -1319,6 +1390,157 @@
         "title": "CompletenessItem",
         "type": "object"
       },
+      "Decision": {
+        "additionalProperties": false,
+        "properties": {
+          "internal_note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Internal Note"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Reasons",
+            "type": "array"
+          },
+          "staff_note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Note"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reasons"
+        ],
+        "title": "Decision",
+        "type": "object"
+      },
+      "DocumentRead": {
+        "properties": {
+          "document_type": {
+            "title": "Document Type",
+            "type": "string"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "review_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Reason"
+          },
+          "review_status": {
+            "title": "Review Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "document_type",
+          "review_status",
+          "review_reason"
+        ],
+        "title": "DocumentRead",
+        "type": "object"
+      },
+      "DocumentReview": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "accepted",
+              "needs_changes"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "status"
+        ],
+        "title": "DocumentReview",
+        "type": "object"
+      },
+      "DocumentWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "document_type": {
+            "enum": [
+              "commercial_register",
+              "tax_card",
+              "industrial_license",
+              "iso_certificate",
+              "food_safety_certificate",
+              "other"
+            ],
+            "title": "Document Type",
+            "type": "string"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "document_type"
+        ],
+        "title": "DocumentWrite",
+        "type": "object"
+      },
       "EmailOTPRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2084,6 +2306,25 @@
           "file_ids"
         ],
         "title": "GalleryWrite",
+        "type": "object"
+      },
+      "GrantRead": {
+        "properties": {
+          "granted_at": {
+            "format": "date-time",
+            "title": "Granted At",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "granted_at"
+        ],
+        "title": "GrantRead",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -2953,6 +3194,22 @@
         "title": "OrganizationUpdate",
         "type": "object"
       },
+      "Override": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "title": "Override",
+        "type": "object"
+      },
       "Overview": {
         "properties": {
           "actions": {
@@ -3510,6 +3767,63 @@
         "title": "ProfileWrite",
         "type": "object"
       },
+      "Queue": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QueueItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Queue",
+        "type": "object"
+      },
+      "QueueItem": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "organization_name": {
+            "title": "Organization Name",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "organization_id",
+          "organization_name",
+          "kind",
+          "submitted_at",
+          "version"
+        ],
+        "title": "QueueItem",
+        "type": "object"
+      },
       "RegisterRequest": {
         "additionalProperties": false,
         "description": "Creates an account after the email OTP proves control of the address.",
@@ -3550,6 +3864,643 @@
           "code"
         ],
         "title": "RegisterRequest",
+        "type": "object"
+      },
+      "RequestRead": {
+        "description": "A request as the factory sees it: no internal note, no staff ids.",
+        "properties": {
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentRead"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "staff_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Note"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "submitted_at",
+          "decided_at",
+          "reasons",
+          "staff_note",
+          "version",
+          "documents"
+        ],
+        "title": "RequestRead",
+        "type": "object"
+      },
+      "RevocationRead": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "title": "Revoked At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revoked_at",
+          "reason",
+          "note"
+        ],
+        "title": "RevocationRead",
+        "type": "object"
+      },
+      "Revoke": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reason": {
+            "maxLength": 40,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "Revoke",
+        "type": "object"
+      },
+      "StaffDocument": {
+        "properties": {
+          "content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Type"
+          },
+          "document_type": {
+            "title": "Document Type",
+            "type": "string"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
+          "review_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Reason"
+          },
+          "review_status": {
+            "title": "Review Status",
+            "type": "string"
+          },
+          "scanned": {
+            "title": "Scanned",
+            "type": "boolean"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          }
+        },
+        "required": [
+          "file_id",
+          "document_type",
+          "review_status",
+          "review_reason",
+          "filename",
+          "content_type",
+          "size_bytes",
+          "scanned"
+        ],
+        "title": "StaffDocument",
+        "type": "object"
+      },
+      "StaffGrant": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "granted_at": {
+            "format": "date-time",
+            "title": "Granted At",
+            "type": "string"
+          },
+          "granted_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Granted By"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "revoke_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoke Note"
+          },
+          "revoke_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoke Reason"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "revoked_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked By"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "request_id",
+          "granted_by",
+          "granted_at",
+          "active",
+          "revoked_at",
+          "revoked_by",
+          "revoke_reason",
+          "revoke_note",
+          "note"
+        ],
+        "title": "StaffGrant",
+        "type": "object"
+      },
+      "StaffHistoryItem": {
+        "properties": {
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "submitted_at",
+          "decided_at",
+          "decided_by",
+          "reasons"
+        ],
+        "title": "StaffHistoryItem",
+        "type": "object"
+      },
+      "StaffOrganizationVerification": {
+        "properties": {
+          "conflict_of_interest": {
+            "title": "Conflict Of Interest",
+            "type": "boolean"
+          },
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/StaffGrant"
+            },
+            "title": "Grants",
+            "type": "array"
+          },
+          "open_request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Request Id"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "organization_name": {
+            "title": "Organization Name",
+            "type": "string"
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/StaffHistoryItem"
+            },
+            "title": "Requests",
+            "type": "array"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "organization_id",
+          "organization_name",
+          "state",
+          "verified",
+          "open_request_id",
+          "grants",
+          "requests",
+          "conflict_of_interest"
+        ],
+        "title": "StaffOrganizationVerification",
+        "type": "object"
+      },
+      "StaffRequest": {
+        "properties": {
+          "conflict_of_interest": {
+            "title": "Conflict Of Interest",
+            "type": "boolean"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/StaffDocument"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "grant_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant Kind"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "internal_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Internal Note"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "organization_name": {
+            "title": "Organization Name",
+            "type": "string"
+          },
+          "profile_snapshot": {
+            "additionalProperties": true,
+            "title": "Profile Snapshot",
+            "type": "object"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "required_documents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Documents",
+            "type": "array"
+          },
+          "staff_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Note"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "submitted_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted By"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "organization_id",
+          "organization_name",
+          "kind",
+          "status",
+          "submitted_by",
+          "submitted_at",
+          "decided_by",
+          "decided_at",
+          "reasons",
+          "staff_note",
+          "internal_note",
+          "profile_snapshot",
+          "version",
+          "documents",
+          "required_documents",
+          "state",
+          "grant_kind",
+          "conflict_of_interest"
+        ],
+        "title": "StaffRequest",
+        "type": "object"
+      },
+      "SubmitWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentWrite"
+            },
+            "maxItems": 20,
+            "title": "Documents",
+            "type": "array"
+          }
+        },
+        "required": [
+          "documents"
+        ],
+        "title": "SubmitWrite",
         "type": "object"
       },
       "UnitItem": {
@@ -3742,6 +4693,73 @@
           "active"
         ],
         "title": "ValueRef",
+        "type": "object"
+      },
+      "VerificationRead": {
+        "properties": {
+          "grant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrantRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/RequestRead"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "open_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequestRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "optional_documents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Optional Documents",
+            "type": "array"
+          },
+          "required_documents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Documents",
+            "type": "array"
+          },
+          "revocations": {
+            "items": {
+              "$ref": "#/components/schemas/RevocationRead"
+            },
+            "title": "Revocations",
+            "type": "array"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "required_documents",
+          "optional_documents",
+          "grant",
+          "open_request",
+          "history",
+          "revocations"
+        ],
+        "title": "VerificationRead",
         "type": "object"
       },
       "VerificationUpdate": {
@@ -3984,6 +5002,21 @@
           "version"
         ],
         "title": "VocabularyUpdate",
+        "type": "object"
+      },
+      "WithdrawWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "WithdrawWrite",
         "type": "object"
       }
     },
@@ -4784,7 +5817,8 @@
     },
     "/v1/admin/organizations/{org_id}/verification": {
       "put": {
-        "description": "Staff member and above. Recorded as\n``organization.verification_changed``; the same value changes nothing.",
+        "deprecated": true,
+        "description": "Staff member and above. Recorded as\n``organization.verification_changed``; the same value changes nothing.\n\nDeprecated (Phase 4): buyer organizations only. A factory organization\nanswers 409 ``verification_workflow_required``.",
         "operationId": "set_verification_v1_admin_organizations__org_id__verification_put",
         "parameters": [
           {
@@ -4846,6 +5880,617 @@
         "summary": "Set Verification",
         "tags": [
           "Admin - Organizations"
+        ]
+      }
+    },
+    "/v1/admin/verification/organizations/{org_id}": {
+      "get": {
+        "operationId": "get_organization_v1_admin_verification_organizations__org_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffOrganizationVerification"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Organization",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/organizations/{org_id}/override": {
+      "post": {
+        "description": "T11: staff owner only; reason ``staff_override`` and a required note.",
+        "operationId": "override_v1_admin_verification_organizations__org_id__override_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Override"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffOrganizationVerification"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Override",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/organizations/{org_id}/revoke": {
+      "post": {
+        "description": "T10.",
+        "operationId": "revoke_v1_admin_verification_organizations__org_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Revoke"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffOrganizationVerification"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/requests": {
+      "get": {
+        "description": "Open requests, oldest first.",
+        "operationId": "queue_v1_admin_verification_requests_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Queue",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/requests/{request_id}": {
+      "get": {
+        "operationId": "get_request_v1_admin_verification_requests__request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Request",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/requests/{request_id}/approve": {
+      "post": {
+        "description": "T4 (review) or T8 (re-review).",
+        "operationId": "approve_v1_admin_verification_requests__request_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Approve"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approve",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/requests/{request_id}/documents/{file_id}/content": {
+      "get": {
+        "description": "A document of a request, for review. Audited before the bytes go out.",
+        "operationId": "download_document_v1_admin_verification_requests__request_id__documents__file_id__content_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download Document",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/requests/{request_id}/documents/{file_id}/review": {
+      "post": {
+        "description": "T3.",
+        "operationId": "review_document_v1_admin_verification_requests__request_id__documents__file_id__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Review Document",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/requests/{request_id}/reject": {
+      "post": {
+        "description": "T6 (review) or T9 (re-review; revokes the grant in the same event).",
+        "operationId": "reject_v1_admin_verification_requests__request_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reject",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/requests/{request_id}/request-changes": {
+      "post": {
+        "description": "T5 (a review only).",
+        "operationId": "request_changes_v1_admin_verification_requests__request_id__request_changes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Request Changes",
+        "tags": [
+          "Admin - Verification"
         ]
       }
     },
@@ -6774,6 +8419,266 @@
         "summary": "Get Overview",
         "tags": [
           "Factory"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/factory/verification": {
+      "get": {
+        "operationId": "get_verification_v1_organizations__org_id__factory_verification_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Verification",
+        "tags": [
+          "Verification"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/factory/verification/requests": {
+      "post": {
+        "description": "T1: submit for review (or re-review, when already verified). Owner only.",
+        "operationId": "submit_request_v1_organizations__org_id__factory_verification_requests_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / verification_owner_required"
+          },
+          "404": {
+            "description": "not_found / file not found / verification_request"
+          },
+          "409": {
+            "description": "verification_already_open / verification_state_changed / version_mismatch / verification_profile_incomplete / verification_cooldown / file_not_scanned"
+          },
+          "422": {
+            "description": "validation_error / verification_documents_missing / verification_document_needs_replacement / file_purpose_mismatch"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Submit Request",
+        "tags": [
+          "Verification"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/factory/verification/requests/{request_id}/documents": {
+      "post": {
+        "description": "Attach evidence to the open re-review (PD-22). Owner only.",
+        "operationId": "add_documents_v1_organizations__org_id__factory_verification_requests__request_id__documents_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddDocumentsWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / verification_owner_required"
+          },
+          "404": {
+            "description": "not_found / file not found / verification_request"
+          },
+          "409": {
+            "description": "verification_already_open / verification_state_changed / version_mismatch / verification_profile_incomplete / verification_cooldown / file_not_scanned"
+          },
+          "422": {
+            "description": "validation_error / verification_documents_missing / verification_document_needs_replacement / file_purpose_mismatch"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Add Documents",
+        "tags": [
+          "Verification"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/factory/verification/requests/{request_id}/withdraw": {
+      "post": {
+        "description": "T2: withdraw an open review. Owner only; a re-review cannot be withdrawn.",
+        "operationId": "withdraw_request_v1_organizations__org_id__factory_verification_requests__request_id__withdraw_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / verification_owner_required"
+          },
+          "404": {
+            "description": "not_found / file not found / verification_request"
+          },
+          "409": {
+            "description": "verification_already_open / verification_state_changed / version_mismatch / verification_profile_incomplete / verification_cooldown / file_not_scanned"
+          },
+          "422": {
+            "description": "validation_error / verification_documents_missing / verification_document_needs_replacement / file_purpose_mismatch"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Withdraw Request",
+        "tags": [
+          "Verification"
         ]
       }
     },

@@ -38,6 +38,11 @@ MEMBER_ACTIONS: tuple[str, ...] = (
     "ownership.transferred",
     "file.uploaded",
     "file.deleted",
+    # Phase 4, Step 4.4: only the factory owner submits, withdraws or adds
+    # documents (the system withdrawal has no actor).
+    "verification.submitted",
+    "verification.withdrawn",
+    "verification.documents_added",
 )
 # These name the member they are about.
 MEMBERSHIP_SUBJECT_ACTIONS: tuple[str, ...] = (

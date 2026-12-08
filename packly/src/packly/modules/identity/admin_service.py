@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from packly.core import audit
 from packly.core.audit import AuditEvents
+from packly.core.errors import AppError
 from packly.modules.identity.models import Organizations, OrgType
 from packly.modules.identity.repository import (
     AdminRepository,
@@ -114,6 +115,14 @@ class AdminService:
             org = await self.admin.lock_tenant(org_id)
             if org is None:
                 raise OrganizationNotFoundError("Organization not found.")
+            if org.type == OrgType.factory:
+                # Phase 4 (R-LEGACY): factory verification is grant-backed and
+                # changes only through the workflow (T1-T11).
+                raise AppError(
+                    "verification_workflow_required",
+                    "Factory verification changes only through the workflow.",
+                    409,
+                )
             if org.verified != verified:
                 org.verified = verified
                 audit.record(

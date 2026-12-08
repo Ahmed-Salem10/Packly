@@ -168,6 +168,7 @@ async def list_organization_members(
 @router.put(
     "/organizations/{org_id}/verification",
     response_model=AdminOrganizationRead,
+    deprecated=True,  # Phase 4: buyer orgs only; factories use the workflow
     dependencies=[Depends(admin_flood_limit)],
     responses={
         **_COMMON,
@@ -184,7 +185,10 @@ async def set_verification(
     service: Service,
 ) -> AdminOrganizationRead:
     """Staff member and above. Recorded as
-    ``organization.verification_changed``; the same value changes nothing."""
+    ``organization.verification_changed``; the same value changes nothing.
+
+    Deprecated (Phase 4): buyer organizations only. A factory organization
+    answers 409 ``verification_workflow_required``."""
     try:
         item = await service.set_verification(staff.user_id, org_id, data.verified)
     except Exception as exc:

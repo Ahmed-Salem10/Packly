@@ -231,6 +231,7 @@ EXPECTED_SETTINGS = [
     "session_idle_days",
     "session_refresh_recovery_seconds",
     "storage_root",  # file storage: private directory, absolute in production
+    "verification_resubmit_cooldown_hours",  # Step 4.4 (PD-4): 0 = off
 ]
 
 

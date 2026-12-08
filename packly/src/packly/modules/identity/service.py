@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import ClassVar
@@ -42,6 +43,17 @@ from packly.modules.identity.schemas import (
 from packly.modules.identity.utils.email import normalize_email
 
 # Unique constraints on users that mean "this account already exists".
+# Phase 4, Step 4.4: other modules guard organization edits (the
+# verification lock on a factory organization's name). Called under the
+# organization lock with (session, org, actor, changed fields); a guard
+# raises to refuse and may return a callback run after the write.
+ORG_UPDATE_GUARDS: list[
+    Callable[
+        [AsyncSession, Organizations, uuid.UUID, set[str]],
+        Awaitable[Callable[[], Awaitable[None]] | None],
+    ]
+] = []
+
 _USER_UNIQUE_CONFLICTS = {
     "ix_users_lower_email": "Email already registered.",
     "uq_users_email": "Email already registered.",
@@ -260,8 +272,16 @@ class IdentityService:
                 for field, value in requested.items()
                 if getattr(org, field) != value
             }
+            after = []
+            if changes:
+                for guard in ORG_UPDATE_GUARDS:
+                    callback = await guard(self.session, org, actor_id, set(changes))
+                    if callback is not None:
+                        after.append(callback)
             if changes:
                 await self.orgs.update_organization(org_id, **changes)
+                for callback in after:
+                    await callback()
                 audit.record(
                     self.session,
                     action="organization.updated",
