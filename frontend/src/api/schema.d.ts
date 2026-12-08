@@ -213,6 +213,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/vocabulary/unmapped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Unmapped */
+        get: operations["list_unmapped_v1_admin_vocabulary_unmapped_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/vocabulary/unmapped/{archive_id}/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Map Unmapped */
+        post: operations["map_unmapped_v1_admin_vocabulary_unmapped__archive_id__map_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/vocabulary/{list_name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin List */
+        get: operations["admin_list_v1_admin_vocabulary__list_name__get"];
+        put?: never;
+        /** Admin Create */
+        post: operations["admin_create_v1_admin_vocabulary__list_name__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/vocabulary/{list_name}/{value_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Admin Update */
+        patch: operations["admin_update_v1_admin_vocabulary__list_name___value_id__patch"];
+        trace?: never;
+    };
     "/v1/auth/email/otp/request": {
         parameters: {
             query?: never;
@@ -755,6 +824,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/vocabulary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Vocabulary */
+        get: operations["read_vocabulary_v1_vocabulary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -810,6 +896,42 @@ export interface components {
             type: components["schemas"]["OrgType"];
             /** Verified */
             verified: boolean;
+        };
+        /** AdminVocabularyItem */
+        AdminVocabularyItem: {
+            /** Active */
+            active: boolean;
+            /** Aliases */
+            aliases: string[];
+            /** Code */
+            code: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label Ar */
+            label_ar: string;
+            /** Label En */
+            label_en: string | null;
+            /** List */
+            list: string;
+            /** Parent Code */
+            parent_code: string | null;
+            /** Sort Order */
+            sort_order: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** AdminVocabularyPage */
+        AdminVocabularyPage: {
+            /** Items */
+            items: components["schemas"]["AdminVocabularyItem"][];
         };
         /**
          * AuditEventRead
@@ -1149,6 +1271,14 @@ export interface components {
              * @enum {string}
              */
             status: "pending" | "expired";
+        };
+        /** MapLegacy */
+        MapLegacy: {
+            /**
+             * Value Id
+             * Format: uuid
+             */
+            value_id: string;
         };
         /** MeMembership */
         MeMembership: {
@@ -1520,6 +1650,46 @@ export interface components {
             /** Phone */
             phone?: string | null;
         };
+        /** UnitItem */
+        UnitItem: {
+            /** Code */
+            code: string;
+            /** Label Ar */
+            label_ar: string;
+        };
+        /** UnmappedItem */
+        UnmappedItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** List */
+            list: string | null;
+            /**
+             * Migrated At
+             * Format: date-time
+             */
+            migrated_at: string;
+            /** Original Text */
+            original_text: string;
+            /**
+             * Row Id
+             * Format: uuid
+             */
+            row_id: string;
+            /** Source Column */
+            source_column: string;
+            /** Source Table */
+            source_table: string;
+        };
+        /** UnmappedPage */
+        UnmappedPage: {
+            /** Items */
+            items: components["schemas"]["UnmappedItem"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** UnreadCount */
         UnreadCount: {
             /** Unread Count */
@@ -1550,6 +1720,65 @@ export interface components {
         VerificationUpdate: {
             /** Verified */
             verified: boolean;
+        };
+        /** VocabularyCreate */
+        VocabularyCreate: {
+            /** Aliases */
+            aliases?: string[];
+            /** Code */
+            code: string;
+            /** Label Ar */
+            label_ar: string;
+            /** Label En */
+            label_en?: string | null;
+            /** Parent Code */
+            parent_code?: string | null;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+        };
+        /** VocabularyItem */
+        VocabularyItem: {
+            /** Active */
+            active: boolean;
+            /** Code */
+            code: string;
+            /** Label Ar */
+            label_ar: string;
+            /** Label En */
+            label_en: string | null;
+            /** Parent Code */
+            parent_code: string | null;
+            /** Sort Order */
+            sort_order: number;
+        };
+        /** VocabularyRead */
+        VocabularyRead: {
+            /** Lists */
+            lists: {
+                [key: string]: components["schemas"]["VocabularyItem"][];
+            };
+            /** Units */
+            units: {
+                [key: string]: components["schemas"]["UnitItem"][];
+            };
+        };
+        /** VocabularyUpdate */
+        VocabularyUpdate: {
+            /** Active */
+            active?: boolean | null;
+            /** Aliases */
+            aliases?: string[] | null;
+            /** Label Ar */
+            label_ar?: string | null;
+            /** Label En */
+            label_en?: string | null;
+            /** Sort Order */
+            sort_order?: number | null;
+            /** Version */
+            version: number;
         };
     };
     responses: never;
@@ -2120,6 +2349,173 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    list_unmapped_v1_admin_vocabulary_unmapped_get: {
+        parameters: {
+            query?: {
+                after?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnmappedPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    map_unmapped_v1_admin_vocabulary_unmapped__archive_id__map_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                archive_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MapLegacy"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_list_v1_admin_vocabulary__list_name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_name: "governorate" | "packaging_type" | "product_type" | "material" | "printing_method" | "finish" | "service";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVocabularyPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_create_v1_admin_vocabulary__list_name__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_name: "governorate" | "packaging_type" | "product_type" | "material" | "printing_method" | "finish" | "service";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VocabularyCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVocabularyItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_update_v1_admin_vocabulary__list_name___value_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_name: "governorate" | "packaging_type" | "product_type" | "material" | "printing_method" | "finish" | "service";
+                value_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VocabularyUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVocabularyItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -3809,6 +4205,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    read_vocabulary_v1_vocabulary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VocabularyRead"];
+                };
             };
         };
     };

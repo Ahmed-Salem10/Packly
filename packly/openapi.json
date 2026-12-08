@@ -101,6 +101,104 @@
         "title": "AdminOrganizationRead",
         "type": "object"
       },
+      "AdminVocabularyItem": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label_ar": {
+            "title": "Label Ar",
+            "type": "string"
+          },
+          "label_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label En"
+          },
+          "list": {
+            "title": "List",
+            "type": "string"
+          },
+          "parent_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Code"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "label_ar",
+          "label_en",
+          "parent_code",
+          "active",
+          "sort_order",
+          "id",
+          "list",
+          "aliases",
+          "version",
+          "updated_at"
+        ],
+        "title": "AdminVocabularyItem",
+        "type": "object"
+      },
+      "AdminVocabularyPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminVocabularyItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "AdminVocabularyPage",
+        "type": "object"
+      },
       "AuditEventRead": {
         "description": "An audit event for staff. ``request_id`` is not exposed (S7); the\nmetadata never holds emails, codes, tokens or addresses (enforced when\nthe event is written, O7).",
         "properties": {
@@ -1034,6 +1132,21 @@
           "invited_by"
         ],
         "title": "InvitationRead",
+        "type": "object"
+      },
+      "MapLegacy": {
+        "additionalProperties": false,
+        "properties": {
+          "value_id": {
+            "format": "uuid",
+            "title": "Value Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value_id"
+        ],
+        "title": "MapLegacy",
         "type": "object"
       },
       "MeMembership": {
@@ -1981,6 +2094,105 @@
         "title": "RegisterRequest",
         "type": "object"
       },
+      "UnitItem": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label_ar": {
+            "title": "Label Ar",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label_ar"
+        ],
+        "title": "UnitItem",
+        "type": "object"
+      },
+      "UnmappedItem": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "list": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "List"
+          },
+          "migrated_at": {
+            "format": "date-time",
+            "title": "Migrated At",
+            "type": "string"
+          },
+          "original_text": {
+            "title": "Original Text",
+            "type": "string"
+          },
+          "row_id": {
+            "format": "uuid",
+            "title": "Row Id",
+            "type": "string"
+          },
+          "source_column": {
+            "title": "Source Column",
+            "type": "string"
+          },
+          "source_table": {
+            "title": "Source Table",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source_table",
+          "source_column",
+          "row_id",
+          "original_text",
+          "list",
+          "migrated_at"
+        ],
+        "title": "UnmappedItem",
+        "type": "object"
+      },
+      "UnmappedPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UnmappedItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "UnmappedPage",
+        "type": "object"
+      },
       "UnreadCount": {
         "properties": {
           "unread_count": {
@@ -2063,6 +2275,234 @@
           "verified"
         ],
         "title": "VerificationUpdate",
+        "type": "object"
+      },
+      "VocabularyCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "aliases": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Aliases",
+            "type": "array"
+          },
+          "code": {
+            "pattern": "^[a-z0-9_]{1,40}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "label_ar": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Label Ar",
+            "type": "string"
+          },
+          "label_en": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label En"
+          },
+          "parent_code": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9_]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Code"
+          },
+          "sort_order": {
+            "default": 0,
+            "maximum": 32767.0,
+            "minimum": 0.0,
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "label_ar"
+        ],
+        "title": "VocabularyCreate",
+        "type": "object"
+      },
+      "VocabularyItem": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label_ar": {
+            "title": "Label Ar",
+            "type": "string"
+          },
+          "label_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label En"
+          },
+          "parent_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Code"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "label_ar",
+          "label_en",
+          "parent_code",
+          "active",
+          "sort_order"
+        ],
+        "title": "VocabularyItem",
+        "type": "object"
+      },
+      "VocabularyRead": {
+        "properties": {
+          "lists": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/VocabularyItem"
+              },
+              "type": "array"
+            },
+            "title": "Lists",
+            "type": "object"
+          },
+          "units": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/UnitItem"
+              },
+              "type": "array"
+            },
+            "title": "Units",
+            "type": "object"
+          }
+        },
+        "required": [
+          "lists",
+          "units"
+        ],
+        "title": "VocabularyRead",
+        "type": "object"
+      },
+      "VocabularyUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "aliases": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliases"
+          },
+          "label_ar": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Ar"
+          },
+          "label_en": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label En"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "maximum": 32767.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "VocabularyUpdate",
         "type": "object"
       }
     },
@@ -2925,6 +3365,319 @@
         "summary": "Set Verification",
         "tags": [
           "Admin - Organizations"
+        ]
+      }
+    },
+    "/v1/admin/vocabulary/unmapped": {
+      "get": {
+        "operationId": "list_unmapped_v1_admin_vocabulary_unmapped_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnmappedPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Unmapped",
+        "tags": [
+          "Admin - Vocabulary"
+        ]
+      }
+    },
+    "/v1/admin/vocabulary/unmapped/{archive_id}/map": {
+      "post": {
+        "operationId": "map_unmapped_v1_admin_vocabulary_unmapped__archive_id__map_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "archive_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Archive Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MapLegacy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Map Unmapped",
+        "tags": [
+          "Admin - Vocabulary"
+        ]
+      }
+    },
+    "/v1/admin/vocabulary/{list_name}": {
+      "get": {
+        "operationId": "admin_list_v1_admin_vocabulary__list_name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "governorate",
+                "packaging_type",
+                "product_type",
+                "material",
+                "printing_method",
+                "finish",
+                "service"
+              ],
+              "title": "List Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminVocabularyPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin List",
+        "tags": [
+          "Admin - Vocabulary"
+        ]
+      },
+      "post": {
+        "operationId": "admin_create_v1_admin_vocabulary__list_name__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "governorate",
+                "packaging_type",
+                "product_type",
+                "material",
+                "printing_method",
+                "finish",
+                "service"
+              ],
+              "title": "List Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VocabularyCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminVocabularyItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Create",
+        "tags": [
+          "Admin - Vocabulary"
+        ]
+      }
+    },
+    "/v1/admin/vocabulary/{list_name}/{value_id}": {
+      "patch": {
+        "operationId": "admin_update_v1_admin_vocabulary__list_name___value_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "governorate",
+                "packaging_type",
+                "product_type",
+                "material",
+                "printing_method",
+                "finish",
+                "service"
+              ],
+              "title": "List Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "value_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Value Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VocabularyUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminVocabularyItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Update",
+        "tags": [
+          "Admin - Vocabulary"
         ]
       }
     },
@@ -4890,6 +5643,32 @@
         "summary": "Transfer Ownership",
         "tags": [
           "Organizations"
+        ]
+      }
+    },
+    "/v1/vocabulary": {
+      "get": {
+        "operationId": "read_vocabulary_v1_vocabulary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VocabularyRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Vocabulary",
+        "tags": [
+          "Vocabulary"
         ]
       }
     }

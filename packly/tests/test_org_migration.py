@@ -68,16 +68,16 @@ async def _org(db_session, name="Org", address: str | None = "Cairo", type_="buy
     return org_id
 
 
+LATEST_AUDIT_MIGRATION = "migrations/versions/f1a7c3e9b2d4_vocabulary.py"
+
+
 def test_metadata_rules_match_the_application():
-    """The newest migration that defines the audit CHECKs (Phase 3, file
-    storage) matches the application exactly; this one is a subset of it."""
+    """The newest migration that defines the audit CHECKs matches the
+    application exactly; this one is a subset of it."""
     import importlib.util
     from pathlib import Path
 
-    path = (
-        Path(__file__).resolve().parents[1]
-        / "migrations/versions/e8a1b4c7d2f9_files.py"
-    )
+    path = Path(__file__).resolve().parents[1] / LATEST_AUDIT_MIGRATION
     spec = importlib.util.spec_from_file_location("_audit_jobs_migration", path)
     assert spec and spec.loader
     latest = importlib.util.module_from_spec(spec)

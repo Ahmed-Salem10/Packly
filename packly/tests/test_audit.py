@@ -39,6 +39,11 @@ SAMPLE: dict[str, dict[str, object]] = {
     "job.cancelled": {"kind": "email.send"},
     "file.uploaded": {"type": "pdf"},
     "file.deleted": {"type": "png"},
+    "vocabulary.created": {"list": "material", "code": "kraft"},
+    "vocabulary.updated": {"list": "material", "code": "kraft", "fields": ["label_ar"]},
+    "vocabulary.deactivated": {"list": "material", "code": "kraft"},
+    "vocabulary.reactivated": {"list": "material", "code": "kraft"},
+    "vocabulary.legacy_mapped": {"source_column": "governorate", "list": "governorate"},
 }
 
 
