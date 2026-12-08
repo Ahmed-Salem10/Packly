@@ -451,8 +451,9 @@ async def test_full_cycle_submit_changes_resubmit_approve_edit_revoke(
     )
     assert system.actor_type == "system"
     assert system.event_metadata == {"kind": "re_review", "source": "system"}
-    # Events: T5, T4, T10 → 3; withdrawals and T1/T7 are not events.
-    assert org.verification_seq == 3
+    # Events: T5, the T4 decision and its grant, T10 → 4; withdrawals and
+    # T1/T7 are not events.
+    assert org.verification_seq == 4
 
 
 # ───────────────────────── staff decisions ─────────────────────────

@@ -1694,7 +1694,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "invitations" | "security";
+            category: "invitations" | "security" | "verification";
             /** Editable */
             editable: boolean;
             /** Email Enabled */

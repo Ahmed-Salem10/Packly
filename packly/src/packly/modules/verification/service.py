@@ -878,12 +878,14 @@ async def approve(
     )
     await session.flush()
     if request.kind == "review":
+        # The grant is its own event: a request and a grant never share a
+        # value (technical design 3.6).
         new = VerificationGrant(
             organization_id=org_id,
             kind="review",
             request_id=request.id,
             granted_by=actor_id,
-            granted_seq=seq,
+            granted_seq=await _next_seq(session, org_id),
         )
         session.add(new)
         await session.flush()

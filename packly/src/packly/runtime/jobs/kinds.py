@@ -10,6 +10,7 @@ KIND_MODULES: tuple[str, ...] = (
     "packly.runtime.jobs.maintenance",
     "packly.runtime.email.service",
     "packly.modules.files.lifecycle",
+    "packly.modules.verification.reconcile",  # Phase 4, Step 4.5
 )
 
 

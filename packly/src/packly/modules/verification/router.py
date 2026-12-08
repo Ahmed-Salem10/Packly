@@ -330,3 +330,7 @@ def _register() -> None:
 
 
 _register()
+
+from packly.modules.verification import notify as _notify
+
+_notify.register()

@@ -260,6 +260,8 @@ async def test_preferences_default_update_and_security_is_fixed(
     assert prefs == [
         {"category": "invitations", "email_enabled": True, "editable": True},
         {"category": "security", "email_enabled": True, "editable": False},
+        # Phase 4, Step 4.5: decision emails are transactional (PD-11).
+        {"category": "verification", "email_enabled": True, "editable": False},
     ]
     updated = await client.put(
         PREFS, json={"category": "invitations", "email_enabled": False}, headers=headers

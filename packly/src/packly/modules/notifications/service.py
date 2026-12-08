@@ -31,11 +31,31 @@ KINDS: dict[str, Kind] = {
         "invitations", frozenset({"invitation_id"}), "invitation.received"
     ),
     "ownership.received": Kind("security", frozenset(), "ownership.received"),
+    # Phase 4, Step 4.5: verification (requirements 8.3). Staff get the
+    # submission in-app; the factory gets each decision in-app and by email.
+    "verification.submitted": Kind("verification", frozenset({"request_id"}), None),
+    "verification.re_review_opened": Kind(
+        "verification", frozenset({"request_id"}), None
+    ),
+    "verification.approved": Kind("verification", frozenset(), "verification.updated"),
+    "verification.changes_requested": Kind(
+        "verification", frozenset(), "verification.updated"
+    ),
+    "verification.rejected": Kind("verification", frozenset(), "verification.updated"),
+    "verification.revoked": Kind("verification", frozenset(), "verification.updated"),
+    "verification.override_granted": Kind(
+        "verification", frozenset(), "verification.updated"
+    ),
 }
 
 # Category -> whether the user may turn its email off. Security mail cannot
 # be disabled (design 9.2: transactional mail ignores preferences).
-CATEGORIES: dict[str, bool] = {"invitations": True, "security": False}
+# Verification decisions are transactional too (PD-11).
+CATEGORIES: dict[str, bool] = {
+    "invitations": True,
+    "security": False,
+    "verification": False,
+}
 UNREAD_CAP = 100
 
 

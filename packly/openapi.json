@@ -1584,7 +1584,8 @@
           "category": {
             "enum": [
               "invitations",
-              "security"
+              "security",
+              "verification"
             ],
             "title": "Category",
             "type": "string"

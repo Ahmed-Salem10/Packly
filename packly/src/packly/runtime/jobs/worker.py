@@ -55,6 +55,8 @@ from packly.core.metrics import (
     JOBS_FINISHED,
     JOBS_OLDEST_QUEUED,
     JOBS_REAPED,
+    VERIFICATION_OLDEST,
+    VERIFICATION_OPEN,
     WORKER_HEARTBEAT_AGE,
     WORKERS_LIVE,
 )
@@ -247,6 +249,12 @@ _SAMPLE_WORKERS = text(
     "AND seen_at > now() - interval '10 minutes'"
 )
 
+_SAMPLE_VERIFICATION = text(
+    "SELECT kind, count(*) AS n, COALESCE(EXTRACT(EPOCH FROM now()"
+    " - min(submitted_at)), 0) AS age FROM verification_requests"
+    " WHERE status = 'submitted' GROUP BY kind"
+)
+
 
 async def sample_queue_metrics(sessions: async_sessionmaker[AsyncSession]) -> None:
     """Refresh the queue gauges (design 10.3); counts only, no job data."""
@@ -254,12 +262,18 @@ async def sample_queue_metrics(sessions: async_sessionmaker[AsyncSession]) -> No
         states = (await session.execute(_SAMPLE_STATES)).all()
         oldest = (await session.execute(_SAMPLE_OLDEST)).all()
         workers = (await session.execute(_SAMPLE_WORKERS)).one()
+        verification = (await session.execute(_SAMPLE_VERIFICATION)).all()
     JOBS_BY_STATE.replace(
         ({"queue": r.queue, "kind": r.kind, "status": r.status}, r.n) for r in states
     )
     JOBS_OLDEST_QUEUED.replace(({"queue": r.queue}, float(r.age)) for r in oldest)
     WORKERS_LIVE.set(workers.live)
     WORKER_HEARTBEAT_AGE.set(float(workers.oldest))
+    counts = {r.kind: r.n for r in verification}
+    VERIFICATION_OPEN.replace(
+        ({"kind": kind}, counts.get(kind, 0)) for kind in ("review", "re_review")
+    )
+    VERIFICATION_OLDEST.set(max((float(r.age) for r in verification), default=0.0))
 
 
 def default_worker_id() -> str:
