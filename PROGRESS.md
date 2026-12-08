@@ -1412,7 +1412,7 @@ permission tests run in Linux CI. Final CI results: recorded in the PR.
 Not production-ready: no hosting, backups, monitoring or secret rotation;
 see the risk table.
 
-## Phase 3 — Platform runtime (2026-12-07/08, branch `feat/phase-3-platform-runtime`, PR open, not merged, not deployed)
+## Phase 3 — Platform runtime (2026-12-07/08; merged through PR #15, merge commit `d49637a`; not deployed)
 
 Design: `docs/phase-3/`. Every step has tests; the full gate is recorded
 below.
@@ -1460,4 +1460,13 @@ claimed; handlers are written to be repeated safely.
 (escaped or not) but not compressed object streams, so it is not a malware scanner; the existing slowapi limits keep their
 synchronous Redis path (TD1, bounded by 1 s timeouts); nothing was deployed
 and no real provider credentials were used.
+
+## Phase 4 — Factory self-service (Stage 4B in progress, branch `feat/phase-4-factory-self-service`)
+
+Base: `main` at `4569ae2` (Phase 3 merge `d49637a` plus the setup-uv bump,
+PR #14). Design documents: `docs/phase-4/` (requirements, technical design,
+threat model with T-1–T-17, implementation plan with steps 4.0–4.8 and the
+4.B scanner benchmark). Product decisions PD-1–PD-25 were approved by the
+owner on 2026-12-08 (implementation plan, section 9). Not merged, not
+deployed; release is blocked until P1–P8 and the 4.B benchmark pass.
 
