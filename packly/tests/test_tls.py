@@ -199,6 +199,8 @@ EXPECTED_SETTINGS = [
     "app_env",
     "auth_allowed_origins",
     "auth_cookie_secure",
+    "clamd_host",  # Step 4.3: the scanner (production requires clamd)
+    "clamd_port",
     "database_ssl_root_cert",
     "database_url",
     "db_lock_timeout_ms",
@@ -206,7 +208,8 @@ EXPECTED_SETTINGS = [
     "email_from",
     "email_outbox_dir",
     "email_provider",
-    "factory_max_capabilities",  # Phase 4 (PD-15): capabilities per factory
+    "factory_max_capabilities",
+    "factory_max_gallery_images",  # Phase 4 (PD-15)  # Phase 4 (PD-15): capabilities per factory
     "forwarded_allow_ips",
     "jwt_algorithm",
     "jwt_secret_key",
@@ -222,6 +225,8 @@ EXPECTED_SETTINGS = [
     "redis_url",
     "resend_api_key",
     "resend_webhook_secret",  # Step 3.4: webhook off (404) unless set
+    "scanner_backend",  # Step 4.3: "none" outside production
+    "scanner_timeout_seconds",  # Step 4.3: a default, revisited by 4.B
     "session_absolute_days",
     "session_idle_days",
     "session_refresh_recovery_seconds",

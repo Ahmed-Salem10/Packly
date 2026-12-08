@@ -157,6 +157,56 @@ jobs:
           PACKLY_RUN_E2E_DB_TESTS: "1"
         run: uv run pytest -q tests/phase4/test_capability_concurrency.py
 
+  # Phase 4, Step 4.3: the clamd client against a real ClamAV (T-7, T-16).
+  # The pinned official image; the service is healthy only once its
+  # signatures are loaded. PACKLY_REQUIRE_CLAMD makes a missing host a
+  # failure, so this job can never pass vacuously. No credentials.
+  scanner:
+    name: Scanner (ClamAV)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ./packly
+    services:
+      clamav:
+        image: clamav/clamav:1.4@sha256:918b668d446b43590ab99ed418b987b38dd8785a938a8d6e15f6836961458a83
+        ports:
+          - 3310:3310
+        options: >-
+          --health-cmd "clamdcheck.sh"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 60
+          --health-start-period 60s
+    env:
+      APP_ENV: test
+      TEST_DATABASE_URL: postgresql+asyncpg://packly_test:packly_test_only@localhost:5434/packly_test
+      TEST_REDIS_URL: redis://localhost:6380/0
+      JWT_SECRET_KEY: ci-jwt-secret
+      OTP_SECRET_KEY: ci-otp-secret
+      PACKLY_CLAMD_HOST: localhost
+      PACKLY_CLAMD_PORT: "3310"
+      PACKLY_REQUIRE_CLAMD: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.6"
+          enable-cache: true
+
+      - name: Setup Python
+        run: uv python install 3.13
+
+      - name: Install dependencies
+        run: uv sync --locked --all-groups
+
+      - name: Scanner tests against ClamAV
+        run: uv run pytest -q -p no:cacheprovider tests/test_scanner.py
+
   frontend:
     name: Frontend (types, lint, unit tests, build)
     runs-on: ubuntu-latest

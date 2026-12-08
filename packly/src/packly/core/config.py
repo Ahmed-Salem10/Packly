@@ -314,6 +314,14 @@ class Settings(BaseSettings):
     org_storage_quota_bytes: int = Field(default=1024 * 1_048_576, ge=1_048_576)
     # Phase 4 (PD-15): bounds against runaway use, not product limits.
     factory_max_capabilities: int = Field(default=200, ge=1, le=10_000)
+    factory_max_gallery_images: int = Field(default=20, ge=1, le=200)
+    # Phase 4, Step 4.3 (TD-11, TD-15): upload malware scanning. "none" scans
+    # nothing (development and test only); production requires "clamd". The
+    # timeout is a technical default, not a measurement (revisited by 4.B).
+    scanner_backend: Literal["none", "clamd"] = "none"
+    clamd_host: str | None = None
+    clamd_port: int = Field(default=3310, ge=1, le=65535)
+    scanner_timeout_seconds: float = Field(default=30.0, ge=1.0, le=300.0)
     # Step 3.3: the API's internal metrics port (unset = no metrics server).
     # Served by a separate listener, never by the public application, and
     # bound to loopback unless the deployment sets an internal interface.
@@ -508,6 +516,16 @@ class Settings(BaseSettings):
         self._validate_database_tls()
         self._validate_redis_tls()
         self._validate_storage_root()
+        self._validate_scanner()
+
+    def _validate_scanner(self) -> None:
+        if self.scanner_backend != "clamd":
+            raise ConfigError(
+                "SCANNER_BACKEND must be 'clamd' in production: uploads are "
+                "malware-scanned and fail closed."
+            )
+        if not self.clamd_host:
+            raise ConfigError("CLAMD_HOST is required when SCANNER_BACKEND=clamd.")
 
     def _validate_storage_root(self) -> None:
         root = PurePosixPath(self.storage_root)
