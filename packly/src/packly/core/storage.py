@@ -69,6 +69,10 @@ class FileStorage(Protocol):
 
     async def exists(self, key: str) -> bool: ...
 
+    async def rename(self, source: str, target: str) -> None:
+        """Atomically move an object to another key (replacing nothing)."""
+        ...
+
     def keys(self) -> AsyncIterator[tuple[str, float]]:
         """Every stored key with its modification time (orphan sweep)."""
         ...
@@ -143,6 +147,15 @@ class LocalFileStorage:
     async def exists(self, key: str) -> bool:
         path = self._path(key)
         return await anyio.to_thread.run_sync(path.is_file)
+
+    async def rename(self, source: str, target: str) -> None:
+        src, dst = self._path(source), self._path(target)
+        await anyio.to_thread.run_sync(
+            lambda: dst.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        )
+        if await anyio.to_thread.run_sync(dst.exists):
+            raise StorageError("target exists")
+        await anyio.to_thread.run_sync(os.replace, src, dst)
 
     async def keys(self) -> AsyncIterator[tuple[str, float]]:  # type: ignore[override]
         def scan() -> list[tuple[str, float]]:

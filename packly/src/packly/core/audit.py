@@ -43,6 +43,7 @@ AuditAction = Literal[
     "job.cancelled",
     "file.uploaded",
     "file.deleted",
+    "file.scan_rejected",
     "vocabulary.created",
     "vocabulary.updated",
     "vocabulary.deactivated",
@@ -78,6 +79,7 @@ ALLOWED_METADATA: dict[str, frozenset[str]] = {
     # File storage step: target is the file; "type" is its extension.
     "file.uploaded": frozenset({"type"}),
     "file.deleted": frozenset({"type"}),
+    "file.scan_rejected": frozenset({"type"}),
     # Phase 4, Step 4.0: staff vocabulary management (PD-14); target is the
     # value (or the archive row for a manual legacy mapping).
     "vocabulary.created": frozenset({"list", "code"}),

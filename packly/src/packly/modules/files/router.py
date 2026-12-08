@@ -14,9 +14,9 @@ unknown one.
 """
 
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import quote, unquote
 
 import structlog
@@ -33,8 +33,9 @@ from packly.core.errors import AppError
 from packly.core.pagination import decode_cursor, encode_cursor
 from packly.core.protection import require_quota
 from packly.core.storage import ObjectTooLarge, StorageError, get_storage, object_key
-from packly.modules.files import validation
+from packly.modules.files import scanning, validation
 from packly.modules.files.models import Files
+from packly.modules.files.scanning import get_scanner
 from packly.modules.identity.deps import OrgAccess, OrgContext
 from packly.modules.identity.models import MembershipType
 
@@ -61,6 +62,8 @@ class FileRead(BaseModel):
     size_bytes: int
     uploaded_by: uuid.UUID | None
     created_at: datetime
+    purpose: str
+    scanned: bool
 
 
 class FilePage(BaseModel):
@@ -76,11 +79,29 @@ def _read(f: Files) -> FileRead:
         size_bytes=f.size_bytes,
         uploaded_by=f.uploaded_by,
         created_at=f.created_at,
+        purpose=f.purpose,
+        scanned=f.scanned_at is not None,
     )
 
 
 def _not_found() -> AppError:
     return AppError("file_not_found", "File not found.", status=404)
+
+
+not_found = _not_found
+
+
+def not_scanned() -> AppError:
+    return AppError(
+        "file_not_scanned", "This file was not scanned; upload it again.", 409
+    )
+
+
+Purpose = Literal["general", "gallery", "verification"]
+IMAGE_TYPES = frozenset({"image/png", "image/jpeg"})
+# Other modules drop their references to a file in the delete's transaction
+# (the gallery, Step 4.3): (session, file_id).
+DELETE_HOOKS: list[Callable[[AsyncSession, uuid.UUID], Awaitable[None]]] = []
 
 
 async def _active(
@@ -142,8 +163,9 @@ class _PdfScanner:
         409: {"description": "storage_quota_exceeded"},
         413: {"description": "payload_too_large"},
         422: {
-            "description": "file_name_invalid / file_type_not_allowed / file_type_mismatch / file_content_rejected / file_empty"
+            "description": "file_name_invalid / file_type_not_allowed / file_type_mismatch / file_content_rejected / file_empty / file_purpose_mismatch / file_rejected_malware"
         },
+        503: {"description": "scanner_unavailable"},
         429: {"description": "quota_exceeded"},
     },
     openapi_extra={
@@ -169,6 +191,13 @@ async def upload_file(
             "query parameter, so proxy access logs do not record it.",
         ),
     ],
+    x_file_purpose: Annotated[
+        Purpose,
+        Header(
+            description="What the file is for (Phase 4): general (default), "
+            "gallery (PNG or JPEG only) or verification."
+        ),
+    ] = "general",
 ) -> FileRead:
     settings = get_settings()
     try:
@@ -193,6 +222,11 @@ async def upload_file(
 
     file_id = uuid.uuid4()
     key = object_key(ctx.org_id, file_id)
+    # Bytes land under a quarantine key first: a fresh id that never gets a
+    # row, so they can never be downloaded. Only a clean scan moves them to
+    # the final key (technical design 8). A crash in between leaves an
+    # orphan, which the hourly purge removes.
+    quarantine = object_key(ctx.org_id, uuid.uuid4())
     storage = get_storage()
     scanner = _PdfScanner()
 
@@ -203,11 +237,12 @@ async def upload_file(
                 yield chunk
 
     try:
-        stored = await storage.put(key, body(), settings.max_upload_bytes)
+        stored = await storage.put(quarantine, body(), settings.max_upload_bytes)
     except ObjectTooLarge:
         raise AppError(
             "payload_too_large", "Request body too large", status=413
         ) from None
+    promoted = False
     try:
         if stored.size == 0:
             raise validation.invalid("file_empty", "The file is empty.")
@@ -216,6 +251,39 @@ async def upload_file(
             raise validation.invalid(
                 "file_content_rejected", "This PDF contains active content."
             )
+        if x_file_purpose == "gallery" and content_type not in IMAGE_TYPES:
+            raise AppError(
+                "file_purpose_mismatch",
+                "Only PNG or JPEG images can be uploaded for the gallery.",
+                422,
+            )
+        malware = get_scanner()
+        result = await malware.scan(storage.open(quarantine))
+        if isinstance(result, scanning.Infected):
+            log.warning("file_scan_rejected", signature=result.signature)
+            audit.record(
+                db,
+                action="file.scan_rejected",
+                target_type="file",
+                target_id=file_id,
+                actor_user_id=ctx.user_id,
+                organization_id=ctx.org_id,
+                metadata={"type": validation.extension(name)},
+            )
+            await db.commit()
+            raise AppError(
+                "file_rejected_malware",
+                "This file was rejected by the virus scan.",
+                422,
+            )
+        if isinstance(result, scanning.Unavailable):
+            raise AppError(
+                "scanner_unavailable",
+                "Uploads are temporarily unavailable; try again shortly.",
+                503,
+            )
+        await storage.rename(quarantine, key)
+        promoted = True
         # Serialize uploads per organization so the quota check is exact.
         await db.execute(_UPLOAD_LOCK, {"k": f"files:{ctx.org_id}"})
         if (
@@ -231,6 +299,9 @@ async def upload_file(
             content_type=content_type,
             size_bytes=stored.size,
             sha256=stored.sha256,
+            purpose=x_file_purpose,
+            scanned_at=func.now() if malware.marks_scanned else None,
+            scan_engine=result.engine if malware.marks_scanned else None,
         )
         db.add(record)
         audit.record(
@@ -245,7 +316,8 @@ async def upload_file(
         await db.commit()
     except BaseException:
         await db.rollback()
-        await storage.delete(key)  # nothing is left behind for a refused upload
+        # nothing is left behind for a refused upload
+        await storage.delete(key if promoted else quarantine)
         raise
     await db.refresh(record)
     log.info("file_uploaded", file_id=str(file_id), size_bytes=stored.size)
@@ -303,6 +375,8 @@ def _disposition(name: str) -> str:
 )
 async def download_file(file_id: uuid.UUID, ctx: Viewer, db: Db) -> StreamingResponse:
     record = await _active(db, ctx, file_id)
+    if scanning.scanner_required() and record.scanned_at is None:
+        raise not_scanned()
     storage = get_storage()
     key = object_key(record.organization_id, record.id)
     if not await storage.exists(key):
@@ -350,6 +424,8 @@ async def delete_file(file_id: uuid.UUID, ctx: Viewer, db: Db) -> Response:
             .values(status="deleted", deleted_at=func.now())
             .execution_options(synchronize_session=False)
         )
+        for hook in DELETE_HOOKS:
+            await hook(db, record.id)
         audit.record(
             db,
             action="file.deleted",

@@ -1967,6 +1967,14 @@
             "title": "Id",
             "type": "string"
           },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "scanned": {
+            "title": "Scanned",
+            "type": "boolean"
+          },
           "size_bytes": {
             "title": "Size Bytes",
             "type": "integer"
@@ -1990,9 +1998,92 @@
           "content_type",
           "size_bytes",
           "uploaded_by",
-          "created_at"
+          "created_at",
+          "purpose",
+          "scanned"
         ],
         "title": "FileRead",
+        "type": "object"
+      },
+      "GalleryItem": {
+        "properties": {
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_id",
+          "filename",
+          "content_type",
+          "position",
+          "created_at"
+        ],
+        "title": "GalleryItem",
+        "type": "object"
+      },
+      "GalleryRead": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GalleryItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "version"
+        ],
+        "title": "GalleryRead",
+        "type": "object"
+      },
+      "GalleryWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "file_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "File Ids",
+            "type": "array"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "file_ids"
+        ],
+        "title": "GalleryWrite",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -6533,6 +6624,109 @@
         ]
       }
     },
+    "/v1/organizations/{org_id}/factory/gallery": {
+      "get": {
+        "operationId": "get_gallery_v1_organizations__org_id__factory_gallery_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GalleryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Gallery",
+        "tags": [
+          "Factory"
+        ]
+      },
+      "put": {
+        "operationId": "put_gallery_v1_organizations__org_id__factory_gallery_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GalleryWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GalleryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "factory_profile_missing / file_not_found"
+          },
+          "409": {
+            "description": "version_mismatch / gallery_limit_reached / file_not_scanned"
+          },
+          "422": {
+            "description": "validation / file_purpose_mismatch"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Gallery",
+        "tags": [
+          "Factory"
+        ]
+      }
+    },
     "/v1/organizations/{org_id}/factory/overview": {
       "get": {
         "operationId": "get_overview_v1_organizations__org_id__factory_overview_get",
@@ -6689,6 +6883,23 @@
               "title": "X-File-Name",
               "type": "string"
             }
+          },
+          {
+            "description": "What the file is for (Phase 4): general (default), gallery (PNG or JPEG only) or verification.",
+            "in": "header",
+            "name": "x-file-purpose",
+            "required": false,
+            "schema": {
+              "default": "general",
+              "description": "What the file is for (Phase 4): general (default), gallery (PNG or JPEG only) or verification.",
+              "enum": [
+                "general",
+                "gallery",
+                "verification"
+              ],
+              "title": "X-File-Purpose",
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -6741,10 +6952,13 @@
             "description": "payload_too_large"
           },
           "422": {
-            "description": "file_name_invalid / file_type_not_allowed / file_type_mismatch / file_content_rejected / file_empty"
+            "description": "file_name_invalid / file_type_not_allowed / file_type_mismatch / file_content_rejected / file_empty / file_purpose_mismatch / file_rejected_malware"
           },
           "429": {
             "description": "quota_exceeded"
+          },
+          "503": {
+            "description": "scanner_unavailable"
           }
         },
         "security": [

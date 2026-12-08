@@ -715,6 +715,24 @@ export interface paths {
         patch: operations["update_capability_v1_organizations__org_id__factory_capabilities__capability_id__patch"];
         trace?: never;
     };
+    "/v1/organizations/{org_id}/factory/gallery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Gallery */
+        get: operations["get_gallery_v1_organizations__org_id__factory_gallery_get"];
+        /** Put Gallery */
+        put: operations["put_gallery_v1_organizations__org_id__factory_gallery_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{org_id}/factory/overview": {
         parameters: {
             query?: never;
@@ -1504,10 +1522,47 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Purpose */
+            purpose: string;
+            /** Scanned */
+            scanned: boolean;
             /** Size Bytes */
             size_bytes: number;
             /** Uploaded By */
             uploaded_by: string | null;
+        };
+        /** GalleryItem */
+        GalleryItem: {
+            /** Content Type */
+            content_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Filename */
+            filename: string;
+            /** Position */
+            position: number;
+        };
+        /** GalleryRead */
+        GalleryRead: {
+            /** Items */
+            items: components["schemas"]["GalleryItem"][];
+            /** Version */
+            version: number;
+        };
+        /** GalleryWrite */
+        GalleryWrite: {
+            /** File Ids */
+            file_ids: string[];
+            /** Version */
+            version: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -4187,6 +4242,84 @@ export interface operations {
             };
         };
     };
+    get_gallery_v1_organizations__org_id__factory_gallery_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GalleryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_gallery_v1_organizations__org_id__factory_gallery_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GalleryWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GalleryRead"];
+                };
+            };
+            /** @description factory_profile_missing / file_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / gallery_limit_reached / file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation / file_purpose_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_overview_v1_organizations__org_id__factory_overview_get: {
         parameters: {
             query?: never;
@@ -4291,6 +4424,8 @@ export interface operations {
             header: {
                 /** @description The file's name, percent-encoded UTF-8. A header, not a query parameter, so proxy access logs do not record it. */
                 "x-file-name": string;
+                /** @description What the file is for (Phase 4): general (default), gallery (PNG or JPEG only) or verification. */
+                "x-file-purpose"?: "general" | "gallery" | "verification";
             };
             path: {
                 org_id: string;
@@ -4349,7 +4484,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description file_name_invalid / file_type_not_allowed / file_type_mismatch / file_content_rejected / file_empty */
+            /** @description file_name_invalid / file_type_not_allowed / file_type_mismatch / file_content_rejected / file_empty / file_purpose_mismatch / file_rejected_malware */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4358,6 +4493,13 @@ export interface operations {
             };
             /** @description quota_exceeded */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description scanner_unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

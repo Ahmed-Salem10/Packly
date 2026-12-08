@@ -39,6 +39,7 @@ SAMPLE: dict[str, dict[str, object]] = {
     "job.cancelled": {"kind": "email.send"},
     "file.uploaded": {"type": "pdf"},
     "file.deleted": {"type": "png"},
+    "file.scan_rejected": {"type": "pdf"},
     "vocabulary.created": {"list": "material", "code": "kraft"},
     "vocabulary.updated": {"list": "material", "code": "kraft", "fields": ["label_ar"]},
     "vocabulary.deactivated": {"list": "material", "code": "kraft"},

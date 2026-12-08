@@ -140,6 +140,9 @@ ROUTES: dict[tuple[str, str], str] = {
     ("PUT", "/v1/organizations/{org_id}/factory"): "factory_org_member",
     # Phase 4, Step 4.2: capabilities and the dashboard overview.
     ("GET", "/v1/organizations/{org_id}/factory/overview"): "factory_org_viewer",
+    # Step 4.3: the gallery.
+    ("GET", "/v1/organizations/{org_id}/factory/gallery"): "factory_org_viewer",
+    ("PUT", "/v1/organizations/{org_id}/factory/gallery"): "factory_org_member",
     ("GET", "/v1/organizations/{org_id}/factory/capabilities"): "factory_org_viewer",
     ("POST", "/v1/organizations/{org_id}/factory/capabilities"): "factory_org_member",
     (

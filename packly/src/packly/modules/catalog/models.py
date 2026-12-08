@@ -16,6 +16,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     func,
     text,
@@ -63,6 +64,8 @@ class Factory(Base, IdMixin, TimestampMixin):
             ondelete="RESTRICT",
         ),
         Index("ix_factories_governorate_id", "governorate_id"),
+        # Target of the gallery's org-bound reference (M3).
+        UniqueConstraint("id", "org_id", name="uq_factories_id_org_id"),
     )
 
     org_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -406,3 +409,38 @@ class CapabilityValue(Base):
         viewonly=True,
         lazy="joined",
     )
+
+
+class FactoryGallery(Base):
+    """Ordered gallery images of a factory (Phase 4, Step 4.3; R-GAL).
+
+    Composite FKs bind each row to the factory's own organization and to a
+    file of that same organization (M3), so a gallery can never show another
+    organization's file.
+    """
+
+    __tablename__ = "factory_gallery"
+    __table_args__ = (
+        CheckConstraint("position >= 0", name="position_non_negative"),
+        ForeignKeyConstraint(
+            ["factory_id", "organization_id"],
+            ["factories.id", "factories.org_id"],
+            name="fk_factory_gallery_factory",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["file_id", "organization_id"],
+            ["files.id", "files.organization_id"],
+            name="fk_factory_gallery_file",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint(
+            "factory_id", "position", name="uq_factory_gallery_factory_id_position"
+        ),
+        Index("ix_factory_gallery_file_id", "file_id"),
+    )
+
+    factory_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    file_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    position: Mapped[int] = mapped_column(SmallInteger, nullable=False)
