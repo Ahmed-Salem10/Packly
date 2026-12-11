@@ -202,8 +202,12 @@ export interface paths {
         get?: never;
         /**
          * Set Verification
+         * @deprecated
          * @description Staff member and above. Recorded as
          *     ``organization.verification_changed``; the same value changes nothing.
+         *
+         *     Deprecated (Phase 4): buyer organizations only. A factory organization
+         *     answers 409 ``verification_workflow_required``.
          */
         put: operations["set_verification_v1_admin_organizations__org_id__verification_put"];
         post?: never;
@@ -211,6 +215,269 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/verification/organizations/{org_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Organization */
+        get: operations["get_organization_v1_admin_verification_organizations__org_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/verification/organizations/{org_id}/override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Override
+         * @description T11: staff owner only; reason ``staff_override`` and a required note.
+         */
+        post: operations["override_v1_admin_verification_organizations__org_id__override_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/verification/organizations/{org_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke
+         * @description T10.
+         */
+        post: operations["revoke_v1_admin_verification_organizations__org_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/verification/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Queue
+         * @description Open requests, oldest first.
+         */
+        get: operations["queue_v1_admin_verification_requests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/verification/requests/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Request */
+        get: operations["get_request_v1_admin_verification_requests__request_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/verification/requests/{request_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve
+         * @description T4 (review) or T8 (re-review).
+         */
+        post: operations["approve_v1_admin_verification_requests__request_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/verification/requests/{request_id}/documents/{file_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Document
+         * @description A document of a request, for review. Audited before the bytes go out.
+         */
+        get: operations["download_document_v1_admin_verification_requests__request_id__documents__file_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/verification/requests/{request_id}/documents/{file_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Document
+         * @description T3.
+         */
+        post: operations["review_document_v1_admin_verification_requests__request_id__documents__file_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/verification/requests/{request_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject
+         * @description T6 (review) or T9 (re-review; revokes the grant in the same event).
+         */
+        post: operations["reject_v1_admin_verification_requests__request_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/verification/requests/{request_id}/request-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Changes
+         * @description T5 (a review only).
+         */
+        post: operations["request_changes_v1_admin_verification_requests__request_id__request_changes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/vocabulary/unmapped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Unmapped */
+        get: operations["list_unmapped_v1_admin_vocabulary_unmapped_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/vocabulary/unmapped/{archive_id}/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Map Unmapped */
+        post: operations["map_unmapped_v1_admin_vocabulary_unmapped__archive_id__map_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/vocabulary/{list_name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin List */
+        get: operations["admin_list_v1_admin_vocabulary__list_name__get"];
+        put?: never;
+        /** Admin Create */
+        post: operations["admin_create_v1_admin_vocabulary__list_name__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/vocabulary/{list_name}/{value_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Admin Update */
+        patch: operations["admin_update_v1_admin_vocabulary__list_name___value_id__patch"];
         trace?: never;
     };
     "/v1/auth/email/otp/request": {
@@ -589,6 +856,175 @@ export interface paths {
         patch: operations["update_organization_v1_organizations__org_id__patch"];
         trace?: never;
     };
+    "/v1/organizations/{org_id}/factory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Profile */
+        get: operations["get_profile_v1_organizations__org_id__factory_get"];
+        /** Put Profile */
+        put: operations["put_profile_v1_organizations__org_id__factory_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/factory/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Capabilities */
+        get: operations["list_capabilities_v1_organizations__org_id__factory_capabilities_get"];
+        put?: never;
+        /** Create Capability */
+        post: operations["create_capability_v1_organizations__org_id__factory_capabilities_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/factory/capabilities/{capability_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Capability
+         * @description ``version`` is a query parameter here: a DELETE carries no body.
+         */
+        delete: operations["delete_capability_v1_organizations__org_id__factory_capabilities__capability_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Capability */
+        patch: operations["update_capability_v1_organizations__org_id__factory_capabilities__capability_id__patch"];
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/factory/gallery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Gallery */
+        get: operations["get_gallery_v1_organizations__org_id__factory_gallery_get"];
+        /** Put Gallery */
+        put: operations["put_gallery_v1_organizations__org_id__factory_gallery_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/factory/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Overview */
+        get: operations["get_overview_v1_organizations__org_id__factory_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/factory/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Verification */
+        get: operations["get_verification_v1_organizations__org_id__factory_verification_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/factory/verification/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Request
+         * @description T1: submit for review (or re-review, when already verified). Owner only.
+         */
+        post: operations["submit_request_v1_organizations__org_id__factory_verification_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/factory/verification/requests/{request_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Documents
+         * @description Attach evidence to the open re-review (PD-22). Owner only.
+         */
+        post: operations["add_documents_v1_organizations__org_id__factory_verification_requests__request_id__documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/factory/verification/requests/{request_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw Request
+         * @description T2: withdraw an open review. Owner only; a re-review cannot be withdrawn.
+         */
+        post: operations["withdraw_request_v1_organizations__org_id__factory_verification_requests__request_id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{org_id}/files": {
         parameters: {
             query?: never;
@@ -755,6 +1191,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/vocabulary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Vocabulary */
+        get: operations["read_vocabulary_v1_vocabulary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -774,6 +1227,13 @@ export interface components {
              * @constant
              */
             token_type: "bearer";
+        };
+        /** AddDocumentsWrite */
+        AddDocumentsWrite: {
+            /** Documents */
+            documents: components["schemas"]["DocumentWrite"][];
+            /** Version */
+            version: number;
         };
         /**
          * AdminOrganizationDetail
@@ -810,6 +1270,56 @@ export interface components {
             type: components["schemas"]["OrgType"];
             /** Verified */
             verified: boolean;
+        };
+        /** AdminVocabularyItem */
+        AdminVocabularyItem: {
+            /** Active */
+            active: boolean;
+            /** Aliases */
+            aliases: string[];
+            /** Code */
+            code: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label Ar */
+            label_ar: string;
+            /** Label En */
+            label_en: string | null;
+            /** List */
+            list: string;
+            /** Parent Code */
+            parent_code: string | null;
+            /** Sort Order */
+            sort_order: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** AdminVocabularyPage */
+        AdminVocabularyPage: {
+            /** Items */
+            items: components["schemas"]["AdminVocabularyItem"][];
+        };
+        /** Approve */
+        Approve: {
+            /**
+             * Evidence Exception
+             * @default false
+             */
+            evidence_exception: boolean;
+            /** Internal Note */
+            internal_note?: string | null;
+            /** Staff Note */
+            staff_note?: string | null;
+            /** Version */
+            version: number;
         };
         /**
          * AuditEventRead
@@ -855,18 +1365,113 @@ export interface components {
         };
         /** CapabilityCreate */
         CapabilityCreate: {
+            /** Finishes */
+            finishes?: string[];
             /** Lead Days */
             lead_days: number;
             /** Materials */
             materials?: string[];
             /** Moq */
             moq: number;
+            /** @default piece */
+            moq_unit: components["schemas"]["MoqUnit"];
+            /**
+             * Offering
+             * @default product
+             * @enum {string}
+             */
+            offering: "product" | "service";
             /** Printing */
             printing?: string[];
             /** Product Type */
             product_type: string;
+            /** Size Max Mm */
+            size_max_mm?: number | null;
+            /** Size Min Mm */
+            size_min_mm?: number | null;
             /** Summary */
             summary: string;
+        };
+        /** CapabilityPatch */
+        CapabilityPatch: {
+            /** Finishes */
+            finishes?: string[] | null;
+            /** Lead Time */
+            lead_time?: number | null;
+            lead_time_unit?: components["schemas"]["LeadTimeUnit"] | null;
+            /** Materials */
+            materials?: string[] | null;
+            /** Moq */
+            moq?: number | null;
+            moq_unit?: components["schemas"]["MoqUnit"] | null;
+            /** Offering */
+            offering?: ("product" | "service") | null;
+            /** Packaging Type */
+            packaging_type?: string | null;
+            /** Printing Methods */
+            printing_methods?: string[] | null;
+            /** Product Type */
+            product_type?: string | null;
+            /** Size Max Mm */
+            size_max_mm?: number | null;
+            /** Size Min Mm */
+            size_min_mm?: number | null;
+            /** Sort Order */
+            sort_order?: number | null;
+            /** Summary */
+            summary?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** CapabilityRead */
+        CapabilityRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finishes */
+            finishes: components["schemas"]["ValueRef"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lead Days */
+            lead_days: number;
+            /** Lead Time */
+            lead_time: number;
+            /** Lead Time Unit */
+            lead_time_unit: string;
+            /** Materials */
+            materials: components["schemas"]["ValueRef"][];
+            /** Moq */
+            moq: number;
+            /** Moq Unit */
+            moq_unit: string;
+            /** Needs Mapping */
+            needs_mapping: boolean;
+            /** Offering */
+            offering: string;
+            packaging_type: components["schemas"]["ValueRef"] | null;
+            /** Printing Methods */
+            printing_methods: components["schemas"]["ValueRef"][];
+            product_type: components["schemas"]["ValueRef"] | null;
+            /** Size Max Mm */
+            size_max_mm: number | null;
+            /** Size Min Mm */
+            size_min_mm: number | null;
+            /** Sort Order */
+            sort_order: number;
+            /** Summary */
+            summary: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
         };
         /** CapabilityResponse */
         CapabilityResponse: {
@@ -880,6 +1485,8 @@ export interface components {
              * Format: uuid
              */
             factory_id: string;
+            /** Finishes */
+            finishes: string[];
             /**
              * Id
              * Format: uuid
@@ -887,14 +1494,34 @@ export interface components {
             id: string;
             /** Lead Days */
             lead_days: number;
+            /** Lead Time Unit */
+            lead_time_unit: string;
             /** Materials */
             materials: string[];
+            /** Materials Label Ar */
+            materials_label_ar: string[];
             /** Moq */
             moq: number;
+            /** Moq Unit */
+            moq_unit: string;
+            /** Needs Mapping */
+            needs_mapping: boolean;
+            /** Offering */
+            offering: string;
+            /** Packaging Type */
+            packaging_type: string | null;
             /** Printing */
             printing: string[];
+            /** Printing Label Ar */
+            printing_label_ar: string[];
             /** Product Type */
-            product_type: string;
+            product_type: string | null;
+            /** Product Type Label Ar */
+            product_type_label_ar: string | null;
+            /** Size Max Mm */
+            size_max_mm: number | null;
+            /** Size Min Mm */
+            size_min_mm: number | null;
             /** Summary */
             summary: string;
             /**
@@ -902,21 +1529,146 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** CapabilitySummary */
+        CapabilitySummary: {
+            /** Count */
+            count: number;
+            /** Inactive Value Entries */
+            inactive_value_entries: string[];
+            /** Lead Days Max */
+            lead_days_max: number | null;
+            /** Lead Days Min */
+            lead_days_min: number | null;
+            /** Moq Ranges */
+            moq_ranges: components["schemas"]["MoqRange"][];
+            /** Needs Mapping Entries */
+            needs_mapping_entries: string[];
+            /** Packaging Types */
+            packaging_types: components["schemas"]["ValueRef"][];
         };
         /** CapabilityUpdate */
         CapabilityUpdate: {
+            /** Finishes */
+            finishes?: string[] | null;
             /** Lead Days */
             lead_days?: number | null;
             /** Materials */
             materials?: string[] | null;
             /** Moq */
             moq?: number | null;
+            moq_unit?: components["schemas"]["MoqUnit"] | null;
+            /** Offering */
+            offering?: ("product" | "service") | null;
             /** Printing */
             printing?: string[] | null;
             /** Product Type */
             product_type?: string | null;
+            /** Size Max Mm */
+            size_max_mm?: number | null;
+            /** Size Min Mm */
+            size_min_mm?: number | null;
             /** Summary */
             summary?: string | null;
+        };
+        /** CapabilityWrite */
+        CapabilityWrite: {
+            /** Finishes */
+            finishes?: string[];
+            /** Lead Time */
+            lead_time: number;
+            /** @default day */
+            lead_time_unit: components["schemas"]["LeadTimeUnit"];
+            /** Materials */
+            materials?: string[];
+            /** Moq */
+            moq: number;
+            /** @default piece */
+            moq_unit: components["schemas"]["MoqUnit"];
+            /**
+             * Offering
+             * @default product
+             * @enum {string}
+             */
+            offering: "product" | "service";
+            /** Packaging Type */
+            packaging_type: string;
+            /** Printing Methods */
+            printing_methods?: string[];
+            /** Product Type */
+            product_type?: string | null;
+            /** Size Max Mm */
+            size_max_mm?: number | null;
+            /** Size Min Mm */
+            size_min_mm?: number | null;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /** Summary */
+            summary: string;
+        };
+        /** CompletenessItem */
+        CompletenessItem: {
+            /** Done */
+            done: boolean;
+            /** Item */
+            item: string;
+            /** Required */
+            required: boolean;
+        };
+        /** Decision */
+        Decision: {
+            /** Internal Note */
+            internal_note?: string | null;
+            /** Reasons */
+            reasons: string[];
+            /** Staff Note */
+            staff_note?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** DocumentRead */
+        DocumentRead: {
+            /** Document Type */
+            document_type: string;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Review Reason */
+            review_reason: string | null;
+            /** Review Status */
+            review_status: string;
+        };
+        /** DocumentReview */
+        DocumentReview: {
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "accepted" | "needs_changes";
+            /** Version */
+            version: number;
+        };
+        /** DocumentWrite */
+        DocumentWrite: {
+            /**
+             * Document Type
+             * @enum {string}
+             */
+            document_type: "commercial_register" | "tax_card" | "industrial_license" | "iso_certificate" | "food_safety_certificate" | "other";
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
         };
         /** EmailOTPRequest */
         EmailOTPRequest: {
@@ -942,7 +1694,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "invitations" | "security";
+            category: "invitations" | "security" | "verification";
             /** Editable */
             editable: boolean;
             /** Email Enabled */
@@ -974,17 +1726,29 @@ export interface components {
         FactoryDetailResponse: {
             /** Active */
             active: boolean;
+            /** Address */
+            address: string | null;
             /** Avg Reply Min */
             avg_reply_min: number | null;
             /** Capabilities */
             capabilities: components["schemas"]["CapabilityResponse"][];
+            /** City */
+            city: string | null;
+            /** Coverage All */
+            coverage_all: boolean;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Description */
+            description: string | null;
+            /** Established Year */
+            established_year: number | null;
             /** Governorate */
-            governorate: string;
+            governorate: string | null;
+            /** Governorate Label Ar */
+            governorate_label_ar: string | null;
             /**
              * Id
              * Format: uuid
@@ -1002,8 +1766,12 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Version */
+            version: number;
             /** Wa Phone */
             wa_phone: string;
+            /** Workforce Band */
+            workforce_band: string | null;
         };
         /**
          * FactoryKind
@@ -1014,15 +1782,27 @@ export interface components {
         FactoryResponse: {
             /** Active */
             active: boolean;
+            /** Address */
+            address: string | null;
             /** Avg Reply Min */
             avg_reply_min: number | null;
+            /** City */
+            city: string | null;
+            /** Coverage All */
+            coverage_all: boolean;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Description */
+            description: string | null;
+            /** Established Year */
+            established_year: number | null;
             /** Governorate */
-            governorate: string;
+            governorate: string | null;
+            /** Governorate Label Ar */
+            governorate_label_ar: string | null;
             /**
              * Id
              * Format: uuid
@@ -1040,8 +1820,12 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Version */
+            version: number;
             /** Wa Phone */
             wa_phone: string;
+            /** Workforce Band */
+            workforce_band: string | null;
         };
         /** FactoryUpdate */
         FactoryUpdate: {
@@ -1084,10 +1868,57 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Purpose */
+            purpose: string;
+            /** Scanned */
+            scanned: boolean;
             /** Size Bytes */
             size_bytes: number;
             /** Uploaded By */
             uploaded_by: string | null;
+        };
+        /** GalleryItem */
+        GalleryItem: {
+            /** Content Type */
+            content_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Filename */
+            filename: string;
+            /** Position */
+            position: number;
+        };
+        /** GalleryRead */
+        GalleryRead: {
+            /** Items */
+            items: components["schemas"]["GalleryItem"][];
+            /** Version */
+            version: number;
+        };
+        /** GalleryWrite */
+        GalleryWrite: {
+            /** File Ids */
+            file_ids: string[];
+            /** Version */
+            version: number;
+        };
+        /** GrantRead */
+        GrantRead: {
+            /**
+             * Granted At
+             * Format: date-time
+             */
+            granted_at: string;
+            /** Kind */
+            kind: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1149,6 +1980,19 @@ export interface components {
              * @enum {string}
              */
             status: "pending" | "expired";
+        };
+        /**
+         * LeadTimeUnit
+         * @enum {string}
+         */
+        LeadTimeUnit: "day" | "week";
+        /** MapLegacy */
+        MapLegacy: {
+            /**
+             * Value Id
+             * Format: uuid
+             */
+            value_id: string;
         };
         /** MeMembership */
         MeMembership: {
@@ -1238,6 +2082,20 @@ export interface components {
          * @enum {string}
          */
         MembershipType: "owner" | "member" | "viewer";
+        /** MoqRange */
+        MoqRange: {
+            /** Max */
+            max: number;
+            /** Min */
+            min: number;
+            /** Unit */
+            unit: string;
+        };
+        /**
+         * MoqUnit
+         * @enum {string}
+         */
+        MoqUnit: "piece" | "sheet" | "kg" | "carton";
         /** MyInvitationAccepted */
         MyInvitationAccepted: {
             /**
@@ -1437,6 +2295,27 @@ export interface components {
             /** Name */
             name?: string | null;
         };
+        /** Override */
+        Override: {
+            /** Note */
+            note: string;
+        };
+        /** Overview */
+        Overview: {
+            /** Actions */
+            actions: string[];
+            capabilities: components["schemas"]["CapabilitySummary"];
+            /** Completeness */
+            completeness: components["schemas"]["CompletenessItem"][];
+            /** Profile Exists */
+            profile_exists: boolean;
+            /** Ready To Submit */
+            ready_to_submit: boolean;
+            /** Required Done */
+            required_done: number;
+            /** Required Total */
+            required_total: number;
+        };
         /**
          * OwnershipTransferCreate
          * @description ``POST …/ownership-transfers``: both fields required (Q4, design 8.4).
@@ -1475,6 +2354,13 @@ export interface components {
             /** Next Cursor */
             next_cursor?: string | null;
         };
+        /** Page[CapabilityRead] */
+        Page_CapabilityRead_: {
+            /** Items */
+            items: components["schemas"]["CapabilityRead"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
         /** Page[FactoryResponse] */
         Page_FactoryResponse_: {
             /** Items */
@@ -1503,6 +2389,111 @@ export interface components {
             /** Next Cursor */
             next_cursor?: string | null;
         };
+        /** ProfileRead */
+        ProfileRead: {
+            /** Address */
+            address: string | null;
+            /** City */
+            city: string | null;
+            /** Coverage */
+            coverage: components["schemas"]["ValueRef"][];
+            /** Coverage All */
+            coverage_all: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string | null;
+            /** Established Year */
+            established_year: number | null;
+            governorate: components["schemas"]["ValueRef"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["FactoryKind"];
+            /** Name */
+            name: string;
+            /** Services */
+            services: components["schemas"]["ValueRef"][];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+            /** Wa Phone */
+            wa_phone: string;
+            /** Workforce Band */
+            workforce_band: string | null;
+        };
+        /**
+         * ProfileWrite
+         * @description The whole profile (PUT). ``version`` is required except on creation.
+         */
+        ProfileWrite: {
+            /** Address */
+            address?: string | null;
+            /** City */
+            city?: string | null;
+            /** Coverage */
+            coverage?: string[];
+            /**
+             * Coverage All
+             * @default false
+             */
+            coverage_all: boolean;
+            /** Description */
+            description?: string | null;
+            /** Established Year */
+            established_year?: number | null;
+            /** Governorate */
+            governorate: string;
+            kind: components["schemas"]["FactoryKind"];
+            /** Name */
+            name: string;
+            /** Services */
+            services?: string[];
+            /** Version */
+            version?: number | null;
+            /** Wa Phone */
+            wa_phone: string;
+            /** Workforce Band */
+            workforce_band?: ("1_10" | "11_50" | "51_200" | "201_500" | "500_plus") | null;
+        };
+        /** Queue */
+        Queue: {
+            /** Items */
+            items: components["schemas"]["QueueItem"][];
+        };
+        /** QueueItem */
+        QueueItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            /** Organization Name */
+            organization_name: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Version */
+            version: number;
+        };
         /**
          * RegisterRequest
          * @description Creates an account after the email OTP proves control of the address.
@@ -1519,6 +2510,250 @@ export interface components {
             name: string;
             /** Phone */
             phone?: string | null;
+        };
+        /**
+         * RequestRead
+         * @description A request as the factory sees it: no internal note, no staff ids.
+         */
+        RequestRead: {
+            /** Decided At */
+            decided_at: string | null;
+            /** Documents */
+            documents: components["schemas"]["DocumentRead"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Reasons */
+            reasons: string[];
+            /** Staff Note */
+            staff_note: string | null;
+            /** Status */
+            status: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Version */
+            version: number;
+        };
+        /** RevocationRead */
+        RevocationRead: {
+            /** Note */
+            note: string | null;
+            /** Reason */
+            reason: string;
+            /**
+             * Revoked At
+             * Format: date-time
+             */
+            revoked_at: string;
+        };
+        /** Revoke */
+        Revoke: {
+            /** Note */
+            note?: string | null;
+            /** Reason */
+            reason: string;
+        };
+        /** StaffDocument */
+        StaffDocument: {
+            /** Content Type */
+            content_type: string | null;
+            /** Document Type */
+            document_type: string;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Filename */
+            filename: string | null;
+            /** Review Reason */
+            review_reason: string | null;
+            /** Review Status */
+            review_status: string;
+            /** Scanned */
+            scanned: boolean;
+            /** Size Bytes */
+            size_bytes: number | null;
+        };
+        /** StaffGrant */
+        StaffGrant: {
+            /** Active */
+            active: boolean;
+            /**
+             * Granted At
+             * Format: date-time
+             */
+            granted_at: string;
+            /** Granted By */
+            granted_by: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Note */
+            note: string | null;
+            /** Request Id */
+            request_id: string | null;
+            /** Revoke Note */
+            revoke_note: string | null;
+            /** Revoke Reason */
+            revoke_reason: string | null;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Revoked By */
+            revoked_by: string | null;
+        };
+        /** StaffHistoryItem */
+        StaffHistoryItem: {
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Reasons */
+            reasons: string[];
+            /** Status */
+            status: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+        };
+        /** StaffOrganizationVerification */
+        StaffOrganizationVerification: {
+            /** Conflict Of Interest */
+            conflict_of_interest: boolean;
+            /** Grants */
+            grants: components["schemas"]["StaffGrant"][];
+            /** Open Request Id */
+            open_request_id: string | null;
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            /** Organization Name */
+            organization_name: string;
+            /** Requests */
+            requests: components["schemas"]["StaffHistoryItem"][];
+            /** State */
+            state: string;
+            /** Verified */
+            verified: boolean;
+        };
+        /** StaffRequest */
+        StaffRequest: {
+            /** Conflict Of Interest */
+            conflict_of_interest: boolean;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Documents */
+            documents: components["schemas"]["StaffDocument"][];
+            /** Grant Kind */
+            grant_kind: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Internal Note */
+            internal_note: string | null;
+            /** Kind */
+            kind: string;
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            /** Organization Name */
+            organization_name: string;
+            /** Profile Snapshot */
+            profile_snapshot: {
+                [key: string]: unknown;
+            };
+            /** Reasons */
+            reasons: string[];
+            /** Required Documents */
+            required_documents: string[];
+            /** Staff Note */
+            staff_note: string | null;
+            /** State */
+            state: string;
+            /** Status */
+            status: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Submitted By */
+            submitted_by: string | null;
+            /** Version */
+            version: number;
+        };
+        /** SubmitWrite */
+        SubmitWrite: {
+            /** Documents */
+            documents: components["schemas"]["DocumentWrite"][];
+        };
+        /** UnitItem */
+        UnitItem: {
+            /** Code */
+            code: string;
+            /** Label Ar */
+            label_ar: string;
+        };
+        /** UnmappedItem */
+        UnmappedItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** List */
+            list: string | null;
+            /**
+             * Migrated At
+             * Format: date-time
+             */
+            migrated_at: string;
+            /** Original Text */
+            original_text: string;
+            /**
+             * Row Id
+             * Format: uuid
+             */
+            row_id: string;
+            /** Source Column */
+            source_column: string;
+            /** Source Table */
+            source_table: string;
+        };
+        /** UnmappedPage */
+        UnmappedPage: {
+            /** Items */
+            items: components["schemas"]["UnmappedItem"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /** UnreadCount */
         UnreadCount: {
@@ -1546,10 +2781,98 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** ValueRef */
+        ValueRef: {
+            /** Active */
+            active: boolean;
+            /** Code */
+            code: string;
+            /** Label Ar */
+            label_ar: string;
+        };
+        /** VerificationRead */
+        VerificationRead: {
+            grant: components["schemas"]["GrantRead"] | null;
+            /** History */
+            history: components["schemas"]["RequestRead"][];
+            open_request: components["schemas"]["RequestRead"] | null;
+            /** Optional Documents */
+            optional_documents: string[];
+            /** Required Documents */
+            required_documents: string[];
+            /** Revocations */
+            revocations: components["schemas"]["RevocationRead"][];
+            /** State */
+            state: string;
+        };
         /** VerificationUpdate */
         VerificationUpdate: {
             /** Verified */
             verified: boolean;
+        };
+        /** VocabularyCreate */
+        VocabularyCreate: {
+            /** Aliases */
+            aliases?: string[];
+            /** Code */
+            code: string;
+            /** Label Ar */
+            label_ar: string;
+            /** Label En */
+            label_en?: string | null;
+            /** Parent Code */
+            parent_code?: string | null;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+        };
+        /** VocabularyItem */
+        VocabularyItem: {
+            /** Active */
+            active: boolean;
+            /** Code */
+            code: string;
+            /** Label Ar */
+            label_ar: string;
+            /** Label En */
+            label_en: string | null;
+            /** Parent Code */
+            parent_code: string | null;
+            /** Sort Order */
+            sort_order: number;
+        };
+        /** VocabularyRead */
+        VocabularyRead: {
+            /** Lists */
+            lists: {
+                [key: string]: components["schemas"]["VocabularyItem"][];
+            };
+            /** Units */
+            units: {
+                [key: string]: components["schemas"]["UnitItem"][];
+            };
+        };
+        /** VocabularyUpdate */
+        VocabularyUpdate: {
+            /** Active */
+            active?: boolean | null;
+            /** Aliases */
+            aliases?: string[] | null;
+            /** Label Ar */
+            label_ar?: string | null;
+            /** Label En */
+            label_en?: string | null;
+            /** Sort Order */
+            sort_order?: number | null;
+            /** Version */
+            version: number;
+        };
+        /** WithdrawWrite */
+        WithdrawWrite: {
+            /** Version */
+            version: number;
         };
     };
     responses: never;
@@ -2120,6 +3443,743 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_organization_v1_admin_verification_organizations__org_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffOrganizationVerification"];
+                };
+            };
+            /** @description forbidden / conflict_of_interest */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_request / document / organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_state_changed / version_mismatch / verification_documents_not_accepted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    override_v1_admin_verification_organizations__org_id__override_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Override"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffOrganizationVerification"];
+                };
+            };
+            /** @description forbidden / conflict_of_interest */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_request / document / organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_state_changed / version_mismatch / verification_documents_not_accepted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revoke_v1_admin_verification_organizations__org_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Revoke"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffOrganizationVerification"];
+                };
+            };
+            /** @description forbidden / conflict_of_interest */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_request / document / organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_state_changed / version_mismatch / verification_documents_not_accepted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    queue_v1_admin_verification_requests_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Queue"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_request_v1_admin_verification_requests__request_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRequest"];
+                };
+            };
+            /** @description forbidden / conflict_of_interest */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_request / document / organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_state_changed / version_mismatch / verification_documents_not_accepted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    approve_v1_admin_verification_requests__request_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Approve"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRequest"];
+                };
+            };
+            /** @description forbidden / conflict_of_interest */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_request / document / organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_state_changed / version_mismatch / verification_documents_not_accepted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    download_document_v1_admin_verification_requests__request_id__documents__file_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description forbidden / conflict_of_interest */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_request / document / organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_state_changed / version_mismatch / verification_documents_not_accepted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    review_document_v1_admin_verification_requests__request_id__documents__file_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRequest"];
+                };
+            };
+            /** @description forbidden / conflict_of_interest */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_request / document / organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_state_changed / version_mismatch / verification_documents_not_accepted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reject_v1_admin_verification_requests__request_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRequest"];
+                };
+            };
+            /** @description forbidden / conflict_of_interest */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_request / document / organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_state_changed / version_mismatch / verification_documents_not_accepted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    request_changes_v1_admin_verification_requests__request_id__request_changes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRequest"];
+                };
+            };
+            /** @description forbidden / conflict_of_interest */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_request / document / organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_state_changed / version_mismatch / verification_documents_not_accepted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_unmapped_v1_admin_vocabulary_unmapped_get: {
+        parameters: {
+            query?: {
+                after?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnmappedPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    map_unmapped_v1_admin_vocabulary_unmapped__archive_id__map_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                archive_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MapLegacy"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_list_v1_admin_vocabulary__list_name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_name: "governorate" | "packaging_type" | "product_type" | "material" | "printing_method" | "finish" | "service";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVocabularyPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_create_v1_admin_vocabulary__list_name__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_name: "governorate" | "packaging_type" | "product_type" | "material" | "printing_method" | "finish" | "service";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VocabularyCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVocabularyItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_update_v1_admin_vocabulary__list_name___value_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_name: "governorate" | "packaging_type" | "product_type" | "material" | "printing_method" | "finish" | "service";
+                value_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VocabularyUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVocabularyItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -3049,6 +5109,667 @@ export interface operations {
             };
         };
     };
+    get_profile_v1_organizations__org_id__factory_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileRead"];
+                };
+            };
+            /** @description forbidden / verification_owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / factory_profile_missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / phone_in_use / verification_field_locked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation / vocabulary_unknown / vocabulary_inactive */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    put_profile_v1_organizations__org_id__factory_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileRead"];
+                };
+            };
+            /** @description forbidden / verification_owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / factory_profile_missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / phone_in_use / verification_field_locked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation / vocabulary_unknown / vocabulary_inactive */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_capabilities_v1_organizations__org_id__factory_capabilities_get: {
+        parameters: {
+            query?: {
+                after?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_CapabilityRead_"];
+                };
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / factory_profile_missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / capability_limit_reached */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch / invalid_size_range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_capability_v1_organizations__org_id__factory_capabilities_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapabilityWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilityRead"];
+                };
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / factory_profile_missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / capability_limit_reached */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch / invalid_size_range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_capability_v1_organizations__org_id__factory_capabilities__capability_id__delete: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                capability_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / factory_profile_missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / capability_limit_reached */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch / invalid_size_range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_capability_v1_organizations__org_id__factory_capabilities__capability_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                capability_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapabilityPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilityRead"];
+                };
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / factory_profile_missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / capability_limit_reached */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch / invalid_size_range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_gallery_v1_organizations__org_id__factory_gallery_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GalleryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_gallery_v1_organizations__org_id__factory_gallery_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GalleryWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GalleryRead"];
+                };
+            };
+            /** @description factory_profile_missing / file_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / gallery_limit_reached / file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation / file_purpose_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_overview_v1_organizations__org_id__factory_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / factory_profile_missing */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / capability_limit_reached */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch / invalid_size_range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_verification_v1_organizations__org_id__factory_verification_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_request_v1_organizations__org_id__factory_verification_requests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationRead"];
+                };
+            };
+            /** @description forbidden / verification_owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / file not found / verification_request */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_already_open / verification_state_changed / version_mismatch / verification_profile_incomplete / verification_cooldown / file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / verification_documents_missing / verification_document_needs_replacement / file_purpose_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_documents_v1_organizations__org_id__factory_verification_requests__request_id__documents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddDocumentsWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationRead"];
+                };
+            };
+            /** @description forbidden / verification_owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / file not found / verification_request */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_already_open / verification_state_changed / version_mismatch / verification_profile_incomplete / verification_cooldown / file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / verification_documents_missing / verification_document_needs_replacement / file_purpose_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    withdraw_request_v1_organizations__org_id__factory_verification_requests__request_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationRead"];
+                };
+            };
+            /** @description forbidden / verification_owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / file not found / verification_request */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description verification_already_open / verification_state_changed / version_mismatch / verification_profile_incomplete / verification_cooldown / file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / verification_documents_missing / verification_document_needs_replacement / file_purpose_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_files_v1_organizations__org_id__files_get: {
         parameters: {
             query?: {
@@ -3103,6 +5824,8 @@ export interface operations {
             header: {
                 /** @description The file's name, percent-encoded UTF-8. A header, not a query parameter, so proxy access logs do not record it. */
                 "x-file-name": string;
+                /** @description What the file is for (Phase 4): general (default), gallery (PNG or JPEG only) or verification. */
+                "x-file-purpose"?: "general" | "gallery" | "verification";
             };
             path: {
                 org_id: string;
@@ -3161,7 +5884,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description file_name_invalid / file_type_not_allowed / file_type_mismatch / file_content_rejected / file_empty */
+            /** @description file_name_invalid / file_type_not_allowed / file_type_mismatch / file_content_rejected / file_empty / file_purpose_mismatch / file_rejected_malware */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3170,6 +5893,13 @@ export interface operations {
             };
             /** @description quota_exceeded */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description scanner_unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3809,6 +6539,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    read_vocabulary_v1_vocabulary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VocabularyRead"];
+                };
             };
         };
     };

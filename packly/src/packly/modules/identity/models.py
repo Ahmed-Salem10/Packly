@@ -8,7 +8,9 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
+    Integer,
     LargeBinary,
     SmallInteger,
     String,
@@ -74,6 +76,25 @@ class Organizations(Base, IdMixin, TimestampMixin):
             unique=True,
             postgresql_where=text("type = 'staff'"),
         ),
+        CheckConstraint("verification_seq >= 0", name="verification_seq_non_negative"),
+        CheckConstraint(
+            "type <> 'factory' OR verified = (verification_grant_id IS NOT NULL)",
+            name="factory_verified_iff_grant",
+        ),
+        CheckConstraint(
+            "type = 'factory' OR verification_grant_id IS NULL",
+            name="grant_only_for_factories",
+        ),
+        ForeignKeyConstraint(
+            ["verification_grant_id", "id", "verified"],
+            [
+                "verification_grants.id",
+                "verification_grants.organization_id",
+                "verification_grants.active",
+            ],
+            name="fk_organizations_verification_grant",
+            use_alter=True,
+        ),
     )
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     type: Mapped[OrgType] = mapped_column(
@@ -83,6 +104,12 @@ class Organizations(Base, IdMixin, TimestampMixin):
         Boolean, default=False, server_default=false(), nullable=False
     )
     address: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # Phase 4 (M4): for factory organizations ``verified`` equals "points at
+    # an active grant of its own" (CHECKs and the composite FK below).
+    verification_grant_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    verification_seq: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
 
 
 class Memberships(Base, IdMixin, TimestampMixin):
@@ -288,3 +315,8 @@ class OrganizationInvitations(Base, IdMixin, TimestampMixin):
     responded_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+
+# The grant pointer's target table must be in the same metadata wherever the
+# organization model is used (scripts included).
+from packly.modules.verification import models as _verification_models  # noqa: F401

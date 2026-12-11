@@ -2,6 +2,7 @@ import { Link, useLocation } from "react-router";
 import { BadgeCheckIcon, SettingsIcon } from "../../components/icons";
 import { Badge, Card, Notice, buttonClass } from "../../components/ui";
 import { ROLE_LABEL, TYPE_LABEL } from "../../features/organizations/labels";
+import { FactoryDashboard } from "../factory/FactoryDashboard";
 import { useOrgDetail } from "./OrgLayout";
 
 export function VerifiedBadge({ verified }: { verified: boolean }) {
@@ -20,6 +21,8 @@ export function OrgHomePage() {
   const { organization: org, role, member_count } = useOrgDetail();
   const location = useLocation();
   const created = (location.state as { created?: boolean } | null)?.created === true;
+  // Phase 4: factory organizations get the factory dashboard (requirements 6).
+  if (org.type === "factory") return <FactoryDashboard created={created} />;
   return (
     <div className="flex max-w-4xl flex-col gap-6">
       {created && <Notice tone="success">تم إنشاء المنشأة، وأنت مالكها.</Notice>}

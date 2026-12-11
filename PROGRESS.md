@@ -1412,7 +1412,7 @@ permission tests run in Linux CI. Final CI results: recorded in the PR.
 Not production-ready: no hosting, backups, monitoring or secret rotation;
 see the risk table.
 
-## Phase 3 — Platform runtime (2026-12-07/08, branch `feat/phase-3-platform-runtime`, PR open, not merged, not deployed)
+## Phase 3 — Platform runtime (2026-12-07/08; merged through PR #15, merge commit `d49637a`; not deployed)
 
 Design: `docs/phase-3/`. Every step has tests; the full gate is recorded
 below.
@@ -1460,4 +1460,158 @@ claimed; handlers are written to be repeated safely.
 (escaped or not) but not compressed object streams, so it is not a malware scanner; the existing slowapi limits keep their
 synchronous Redis path (TD1, bounded by 1 s timeouts); nothing was deployed
 and no real provider credentials were used.
+
+## Phase 4 — Factory self-service (Steps 4.0–4.8 done, not merged, branch `feat/phase-4-factory-self-service`)
+
+Base: `main` at `4569ae2` (Phase 3 merge `d49637a` plus the setup-uv bump,
+PR #14). Design documents: `docs/phase-4/` (requirements, technical design,
+threat model with T-1–T-17, implementation plan with steps 4.0–4.8 and the
+4.B scanner benchmark). Product decisions PD-1–PD-25 were approved by the
+owner on 2026-12-08 (implementation plan, section 9). Not merged, not
+deployed; release is blocked until P1–P8 and the 4.B benchmark pass.
+Review: PR #16.
+
+| Step | What | Commit |
+|---|---|---|
+| 4.0 | Design documents and decision register; controlled vocabulary, legacy archive, staff vocabulary management | `1bab3bd`, `676ec7d` |
+| 4.1 | Factory self-service profile; staff catalog security (audit, row locks, link checks, conflict of interest) | `c535f72`, `7286a07` |
+| 4.2 | Coded capability columns and legacy mapping (M2); factory capabilities, overview, coded staff fields | `c8a3ae0`, `d32a74d` |
+| 4.3 | clamd scanner client, fail-closed production config; upload purpose, scan pipeline, gallery (M3) | `b5abf3c`, `6fcbc16` |
+| 4.4 | Verification requests, documents, grants and the grant invariant (M4); transitions T1–T11, locking, legacy switch for buyers only; real-concurrency tests | `4edef44`, `3b859a1`, `1736a79` |
+| 4.5 | Notifications, decision email, metrics, reconciliation, runbook (`docs/operations/verification.md`) | `e8f0eaa` |
+| 4.6 | Frontend foundations: files, factory, verification and vocabulary features; `react/no-danger` equivalent lint rule | `e940725` |
+| ci | `verify-image.ps1` gives its valid production environment the Step 4.3 scanner settings | `c16a3dc` |
+| 4.7 | Pages (requirements 12), browser tests J1–J6, isolation, axe, 360 px; `seed-unmapped` (test-only) | `4182f1e` |
+| 4.8 | Final gate, adversarial review of T-1–T-17, documentation; browser test of staff-owner mapping with the test-only `seed-staff-owner`; `seed-unmapped` repeatable (unique factory phone); follow-up: guard tests for every seed command, mutation regression tests, staff-decision cache refresh | `018c2f3`, `a178c83` |
+| fix | Firefox "Page crashed" in the axe scan of the factory home: the six dashboard sections are named with `aria-label` instead of `aria-labelledby`; unit test of their region names | `f2d73d6` |
+
+**CI failure at Step 4.6 (`e940725`), diagnosed from the job logs:**
+- *Production image and TLS integration:* the pytest part passed (14);
+  `verify-image.ps1` failed because its "valid" production environment lacked
+  `SCANNER_BACKEND`/`CLAMD_HOST`, which production requires since Step 4.3, so
+  each container exited on configuration (offline Alembic, `/healthz`, then
+  the container inspect). Fixed in `c16a3dc`; `verify-image.ps1` passed
+  locally against a fresh image and the CI job passed after the push.
+- *Browsers:* E8 and two organization tests created factory organizations
+  and expected the legacy switch and the old menu labels, which are
+  buyer-only since Phase 4. They now use a buyer.
+
+**Bugs found by the Step 4.7 browser tests (fixed in `4182f1e`):** success
+messages for submit, withdraw and staff decisions lived in the panel the action
+replaced, so they never showed; the staff download was disabled whenever
+`scanned` was false, which is always the case without a scanner (the server
+decides: 409 `file_not_scanned` when a scanner is required); resubmission after
+"changes requested" did not reuse the accepted documents (requirements 7, J4).
+
+**Adversarial review (T-1–T-17 against the code and tests):** each row's
+controls and tests were traced (`tests/phase4/`, `tests/test_e2e_seed.py`,
+`frontend/e2e/factory.spec.ts`). No blocking finding. Notes:
+- the threat model names `test_factory_isolation.py`,
+  `test_verification_sequence.py` and `test_verification_display_state.py`;
+  their cases live in `test_factory_profile.py`, `test_factory_capabilities.py`,
+  `test_verification.py`, `test_verification_constraints.py` and
+  `test_verification_concurrency.py` instead;
+- T-9: no product quota by decision (PD-4, PD-23); verification writes use the
+  existing per-user `require_quota`;
+- staff mapping of an unmapped value: the API test
+  `test_staff_mapping_resolves_legacy_values_and_clears_the_flag` checks the
+  factory row, the mapping and the audit; the browser test maps a seeded value
+  as a staff owner. That owner comes from a separate test-only command,
+  `e2e_server.py seed-staff-owner` (packly_e2e only, a verified user who is
+  not staff yet); `seed-staff` still never grants owner (Step 2.7 design, its
+  refusal test unchanged);
+- `seed-staff-owner` and `seed-unmapped` sit behind the same guards as the
+  other seed commands: the test guard refuses before any I/O (a test now
+  checks all four commands against each unsafe target), and the connection
+  must be `packly_e2e` at the migration head. `seed-staff-owner` writes one
+  staff membership and no audit event; the refusal cases (unknown, unverified,
+  already staff, bad email) change nothing;
+- mutations: submit, add documents, withdraw, document review and staff
+  decisions each send one request (the button is disabled while pending;
+  `verification-mutations.test.tsx` double-clicks submit, withdraw and
+  approve). A staff decision now also refreshes the organization's staff page
+  and the directory, which showed a stale `verified` until their next fetch;
+- `ProtectedImage` object URLs are not revoked when the query cache is
+  cleared at sign-out (at most the 20 gallery images of the session).
+
+### Final gate (2026-12-08/09, local, Windows; real PostgreSQL, Redis and ClamAV test containers)
+
+Environment as in CI: `APP_ENV=test`, `JWT_SECRET_KEY=ci-jwt-secret`,
+`OTP_SECRET_KEY=ci-otp-secret`, `TEST_DATABASE_URL`/`TEST_REDIS_URL` on
+`127.0.0.1` (ports 5434 and 6380), `PACKLY_RUN_E2E_DB_TESTS=1`. Backend
+commands run in `packly/`, frontend in `frontend/`.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint / format / types | `uv run ruff check src/ tests/`, `uv run ruff format --check src/ tests/`, `uv run mypy src/packly/ tests/` | exit 0 / 0 / 0 (198 files formatted; mypy: 197 files, no issues) |
+| Scripts (not in CI's lint scope) | `uv run ruff check scripts/`, `uv run ruff format --check scripts/`, `uv run mypy scripts/e2e_server.py` | ruff exit 0, format exit 0; mypy exit 1 with 3 errors, all present on `main` (the `sa.insert(Model.__table__)` arg-type of the Step 2.5–2.7 seeds, lines 313, 372, 386); the two Phase 4 inserts use the mapped class and add none |
+| Migrations | `uv run python scripts/migrate_test_db.py upgrade head`, `downgrade base`, `upgrade head`, `check` | exit 0 each; check: "No new upgrade operations detected" |
+| Offline SQL | `alembic upgrade head --sql` inside the production image (no network, `verify-image.ps1`) | exit 0, 29 `CREATE TABLE`, no secrets or traceback |
+| Backend tests | `uv run pytest -q` | exit 0: 2155 passed, 7 skipped, 14 deselected (9 min 28 s) |
+| packly_e2e suites | `uv run pytest -q tests/test_e2e_lifecycle.py tests/test_e2e_seed.py`; `tests/test_members_concurrency.py`; `tests/test_invitations_concurrency.py`; `tests/phase4/test_capability_concurrency.py`; `tests/phase4/test_verification_concurrency.py` | exit 0 each: 63 (after the Step 4.8 seed tests), 12, 4, 2, 5 passed |
+| Frontend | `npm run api:check`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` | exit 0 each; generated types match `openapi.json`; vitest 218 passed (14 files, including the mutation regression tests) |
+| Browser, targeted | `npx playwright test e2e/factory.spec.ts e2e/staff.spec.ts e2e/organizations.spec.ts --project=chromium` | exit 0: 11 passed — 5 factory tests (J1–J6, isolation, buyers and vocabulary, staff-owner mapping), E8 and the organization tests |
+| Image verification | `scripts/verify-image.ps1 -Image <fresh build>` (Windows PowerShell 5.1) | `RESULT: PASS`, including both scanner refusals, offline SQL and `/healthz` |
+
+- The 7 skips are the POSIX file-ownership tests of `tests/test_tls_config.py`
+  (Windows cannot run them; CI on Linux does). The 14 deselected tests are
+  the Docker image and TLS tests, which run in the CI image job. The Phase 4
+  migration tests that skip on a database holding committed rows did not
+  skip.
+- The warnings are PyJWT's notice about the 13-byte CI test secret.
+- The three-browser run (Chromium, Firefox, WebKit) is the CI browser job,
+  not repeated locally. Earlier runs do not count: the one on `4182f1e` was
+  cancelled when `018c2f3` superseded it, and the one on `a178c83` failed
+  (below).
+
+### Firefox crash fix and final CI (2026-12-11)
+
+**CI on `a178c83`** (run `48176720934`): every job passed except the browser
+job, where two Firefox tests failed with "Page crashed" during the axe scan
+of the factory home: `e2e/organizations.spec.ts:85` (E2) and
+`e2e/factory.spec.ts:80` (J1).
+
+**Fix (`f2d73d6`, frontend only, two files):**
+`frontend/src/pages/factory/FactoryDashboard.tsx` names its six dashboard
+sections with `aria-label` (their visible heading text) instead of
+`aria-labelledby`, so their region names are unchanged. The new unit test
+`frontend/src/pages/factory/factoryDashboardRegions.test.tsx` checks each
+section's name and that no `aria-labelledby` remains. Recorded in the commit
+message: a controlled experiment crashed 8 of 8 runs with `aria-labelledby`
+and 0 of 8 with `aria-label`, and local Firefox passed both specs 10 of 10
+(`--repeat-each=5`). The underlying cause (Firefox, Playwright's Firefox
+build or axe) is not determined; the same workaround was used for the
+pending-invitations region (above).
+
+**CI on `f2d73d6`** (2026-12-11, `pull_request` event; run `48692836421`, and
+run `48692836363` for the dependency audit): all six checks succeeded —
+Code Quality & Tests; Frontend (types, lint, unit tests, build); Scanner
+(ClamAV); Production image and TLS integration; Browser tests BT0–BT12
+(Chromium, Firefox, WebKit); Dependency audit (pip-audit, npm audit). The
+browser job: 123 passed, 0 failed, 0 retried (Chromium 41, Firefox 41,
+WebKit 41; 22.1 min). Firefox `factory.spec.ts:80` passed (19.3 s) and
+`organizations.spec.ts:85` passed (3.7 s). One passing CI run is a single
+sample, not proof that the crash cannot recur.
+
+`f2d73d6` is the last code commit. The local final gate above ran before it;
+that commit changed only the two frontend files, and CI ran the full gate on
+it. A later commit that changes only this file starts a new CI run on the
+new head; that run's results are then the ones of record, in PR #16.
+
+**Merge and release:** no deployment workflow is present in the
+repository's inspected GitHub Actions workflows (`ci.yml`,
+`dependency-audit.yml`); external deployment automation has not been
+verified. The merge is the owner's decision; no review is recorded on
+PR #16. The release blockers below remain.
+
+**Scanner benchmark (Step 4.B): NOT run.** It needs the target staging host,
+which does not exist. Phase 4 is not production-ready.
+
+**Release blockers (threat model P1–P8), all open except P4:** P1 hosting
+and staging with TLS to PostgreSQL and Redis; P2 a backed-up `STORAGE_ROOT`
+volume; P3 real Resend (domain, key, webhook) end to end; P4 met in CI
+(`verify-image.ps1` with PowerShell 7); P5 the Phase 3 TD1 limiter decision
+with staging data; P6 clamd deployed, the 4.B benchmark passed and the proxy
+timeout above the scanner timeout; P7 alert rules wired to a monitoring
+backend; P8 a backup-restore rehearsal of the Phase 4 migrations on staging.
 

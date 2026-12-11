@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     String,
+    UniqueConstraint,
     func,
     text,
 )
@@ -26,6 +27,13 @@ class Files(Base, IdMixin):
         CheckConstraint("status IN ('active', 'deleted')", name="status_known"),
         CheckConstraint("size_bytes > 0", name="size_positive"),
         CheckConstraint("char_length(sha256) = 64", name="sha256_hex"),
+        CheckConstraint(
+            "purpose IN ('general', 'gallery', 'verification')", name="purpose_known"
+        ),
+        CheckConstraint(
+            "(scanned_at IS NULL) = (scan_engine IS NULL)", name="scan_engine_with_scan"
+        ),
+        UniqueConstraint("id", "organization_id", name="uq_files_id_organization_id"),
         CheckConstraint(
             "(status = 'deleted') = (deleted_at IS NOT NULL)", name="deleted_at_matches"
         ),
@@ -62,3 +70,11 @@ class Files(Base, IdMixin):
     deleted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Phase 4 (M3): what the file is for, and the malware scan (TD-11).
+    purpose: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="general", server_default="general"
+    )
+    scanned_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    scan_engine: Mapped[str | None] = mapped_column(String(80), nullable=True)

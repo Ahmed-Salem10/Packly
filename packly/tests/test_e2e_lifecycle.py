@@ -235,6 +235,32 @@ async def _oid(name: str) -> int | None:
     )
 
 
+def _seed_size() -> int:
+    """Rows the vocabulary migration (M0, Phase 4) seeds: reference data."""
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "migrations"
+        / "versions"
+        / "f1a7c3e9b2d4_vocabulary.py"
+    )
+    spec = importlib.util.spec_from_file_location("m0_for_lifecycle", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return len(module.seed_rows())
+
+
+# Tables a fresh database holds rows in: only migration-seeded reference data.
+SEEDED = {"vocabulary_values": _seed_size()}
+
+
+def _is_clean(counts: dict[str, int]) -> bool:
+    """Every table empty, except seeded tables holding exactly their seed."""
+    return bool(counts) and all(
+        n == SEEDED.get(table, 0) for table, n in counts.items()
+    )
+
+
 async def _row_counts(url: str) -> dict[str, int]:
     """Exact row counts of every table in ``public`` except alembic_version."""
     engine = create_async_engine(url, poolclass=NullPool)
@@ -351,7 +377,7 @@ async def test_two_consecutive_preparations_each_leave_a_clean_database_at_head(
     first_oid = await _oid("packly_e2e")
     assert await _version(E2E_URL) == head
     counts = await _row_counts(E2E_URL)
-    assert counts and set(counts.values()) == {0}, counts
+    assert _is_clean(counts), counts
 
     await _write_one_of_everything()
     written = await _row_counts(E2E_URL)
@@ -362,7 +388,7 @@ async def test_two_consecutive_preparations_each_leave_a_clean_database_at_head(
     assert second.returncode == 0, second.stderr
     assert await _oid("packly_e2e") != first_oid  # a new database
     assert await _version(E2E_URL) == head
-    assert set((await _row_counts(E2E_URL)).values()) == {0}
+    assert _is_clean(await _row_counts(E2E_URL))
 
     # The append-only audit protection exists in the recreated database: with a
     # row present (row triggers do not fire on an empty table), UPDATE, DELETE
@@ -389,7 +415,7 @@ async def test_two_consecutive_preparations_each_leave_a_clean_database_at_head(
                 await db.rollback()
     finally:
         await engine.dispose()
-    assert set((await _row_counts(E2E_URL)).values()) == {0}
+    assert _is_clean(await _row_counts(E2E_URL))
 
     # packly_test: same database (oid), same revision, same rows.
     assert await _test_db_fingerprint() == before

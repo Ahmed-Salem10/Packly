@@ -14,6 +14,8 @@ from packly.modules.catalog.models import Factory,Capability
 import packly.core.idempotency  # noqa: F401
 import packly.core.audit  # noqa: F401
 import packly.runtime.models  # noqa: F401  (Phase 3 tables)
+import packly.modules.catalog.vocabulary.models  # noqa: F401  (Phase 4)
+import packly.modules.verification.models  # noqa: F401  (Phase 4, Step 4.4)
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config

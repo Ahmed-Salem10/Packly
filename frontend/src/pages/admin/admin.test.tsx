@@ -62,7 +62,13 @@ function mockDetail() {
 
 describe("staff navigation", () => {
   it("lists the directory and the team for staff", () => {
-    expect(staffNav(STAFF_ORG).map((i) => i.to)).toEqual(["/admin/organizations", `/o/${STAFF_ORG}/members`]);
+    expect(staffNav(STAFF_ORG).map((i) => i.to)).toEqual([
+      "/admin/organizations",
+      "/admin/verification",
+      "/admin/vocabulary",
+      "/admin/vocabulary/unmapped",
+      `/o/${STAFF_ORG}/members`,
+    ]);
   });
 
   it("shows only team pages inside the staff organization", () => {

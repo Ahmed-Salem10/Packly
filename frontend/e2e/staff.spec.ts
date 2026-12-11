@@ -1,7 +1,7 @@
 /**
  * Step 2.7 against the real API (design 8, E8): a staff viewer sees the
  * organization directory and the organization, but no verification control;
- * a staff member verifies the organization and the audit event appears.
+ * a staff member verifies the (buyer) organization and the audit event appears.
  * Non-staff get the not-found page. axe on every new screen.
  */
 import type { Browser, Page } from "@playwright/test";
@@ -23,9 +23,12 @@ async function openOrganization(page: Page, orgName: string) {
 
 test("E8: a staff viewer cannot verify; a staff member verifies and the event appears", async ({ browser }) => {
   test.setTimeout(150_000); // three sign-ups; Windows WebKit is slow (like app-flows)
-  const tenant = await actor(browser, "مالك المصنع");
-  const orgName = `مصنع التوثيق ${Date.now()}`;
-  await createOrganization(tenant.page, { type: "factory", name: orgName });
+  // A buyer: since Phase 4 the legacy switch is for buyers only; factories are
+  // verified through the review workflow (409 verification_workflow_required,
+  // covered by factory.spec.ts).
+  const tenant = await actor(browser, "مالك المتجر");
+  const orgName = `متجر التوثيق ${Date.now()}`;
+  await createOrganization(tenant.page, { type: "buyer", name: orgName });
 
   // Not staff: the staff pages are not found and the menu has no staff section.
   await tenant.page.goto("/admin/organizations");

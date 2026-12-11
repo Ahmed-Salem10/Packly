@@ -49,7 +49,7 @@ async def create_factory(
 ) -> JSONResponse:
     if (replay := await idem.begin(scope=str(user.user_id))) is not None:
         return replay
-    factory = await service.create_factory(data, commit=False)
+    factory = await service.create_factory(data, actor_id=user.user_id, commit=False)
     body = FactoryResponse.model_validate(factory)
     return await idem.complete(status.HTTP_201_CREATED, body)  # commit هنا فقط
 
@@ -79,10 +79,10 @@ async def get_factory(
 async def update_factory(
     factory_id: uuid.UUID,
     data: FactoryUpdate,
-    _: StaffWriter,
+    user: StaffWriter,
     service: CatalogServiceDep,
 ) -> FactoryResponse:
-    factory = await service.update_factory(factory_id, data)
+    factory = await service.update_factory(factory_id, data, actor_id=user.user_id)
     return FactoryResponse.model_validate(factory)
 
 
@@ -101,7 +101,9 @@ async def add_capability(
 ) -> JSONResponse:
     if (replay := await idem.begin(scope=str(user.user_id))) is not None:
         return replay
-    capability = await service.add_capability(factory_id, data, commit=False)
+    capability = await service.add_capability(
+        factory_id, data, actor_id=user.user_id, commit=False
+    )
     body = CapabilityResponse.model_validate(capability)
     return await idem.complete(status.HTTP_201_CREATED, body)
 
@@ -110,8 +112,10 @@ async def add_capability(
 async def update_capability(
     capability_id: uuid.UUID,
     data: CapabilityUpdate,
-    _: StaffWriter,
+    user: StaffWriter,
     service: CatalogServiceDep,
 ) -> CapabilityResponse:
-    capability = await service.update_capability(capability_id, data)
+    capability = await service.update_capability(
+        capability_id, data, actor_id=user.user_id
+    )
     return CapabilityResponse.model_validate(capability)

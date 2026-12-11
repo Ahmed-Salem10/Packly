@@ -149,10 +149,26 @@ services:
       timeout: 3s
       retries: 10
 
+  # Phase 4 (Step 4.3): the upload malware scanner for development. Opt-in:
+  #   docker compose --profile scanner up -d clamav
+  # then SCANNER_BACKEND=clamd, CLAMD_HOST=127.0.0.1, CLAMD_PORT=3310 for an
+  # API on the host. The official image, pinned by digest; freshclam needs
+  # outbound access and loading signatures takes a few minutes (and 3-4 GiB of
+  # RAM at peak, per the vendor). Not production-ready until the Step 4.B
+  # benchmark passes.
+  clamav:
+    profiles: ["scanner"]
+    image: clamav/clamav:1.4@sha256:918b668d446b43590ab99ed418b987b38dd8785a938a8d6e15f6836961458a83
+    ports:
+      - "127.0.0.1:3310:3310"
+    volumes:
+      - clamavdb:/var/lib/clamav
+
 volumes:
   pgdata:
   redisdata:
   filedata:
+  clamavdb:
 
 networks:
   packly-test:

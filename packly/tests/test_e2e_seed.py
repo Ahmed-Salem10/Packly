@@ -74,6 +74,7 @@ def test_nothing_in_the_application_imports_the_seed_command():
         text = path.read_text(encoding="utf-8")
         assert "seed_membership" not in text, path
         assert "seed_staff" not in text, path
+        assert "seed_unmapped" not in text, path
         assert "e2e_server" not in text, path
 
 
@@ -93,16 +94,9 @@ def test_nothing_in_the_application_imports_the_seed_command():
         {"APP_ENV": "production"},
     ],
 )
-def test_seed_refuses_when_the_test_guard_fails(tmp_path, overrides):
-    env = {k: v for k, v in _guard_env().items() if not k.startswith("TEST_")}
-    env.update(
-        TEST_DATABASE_URL=FAB_TEST_DB,
-        TEST_REDIS_URL="redis://127.0.0.1:6999/0",
-        JWT_SECRET_KEY="fake-jwt-not-a-secret-0123456789",
-        OTP_SECRET_KEY="fake-otp-not-a-secret-0123456789",
-    )
-    env.update(overrides)
-    result = _run(
+@pytest.mark.parametrize(
+    "command",
+    [
         [
             "seed-membership",
             "--org-id",
@@ -112,9 +106,22 @@ def test_seed_refuses_when_the_test_guard_fails(tmp_path, overrides):
             "--role",
             "member",
         ],
-        env,
-        tmp_path,
+        ["seed-staff", "--email", "a@example.com", "--role", "member"],
+        ["seed-staff-owner", "--email", "a@example.com"],
+        ["seed-unmapped", "--text", "x"],
+    ],
+    ids=["membership", "staff", "staff-owner", "unmapped"],
+)
+def test_seed_refuses_when_the_test_guard_fails(tmp_path, overrides, command):
+    env = {k: v for k, v in _guard_env().items() if not k.startswith("TEST_")}
+    env.update(
+        TEST_DATABASE_URL=FAB_TEST_DB,
+        TEST_REDIS_URL="redis://127.0.0.1:6999/0",
+        JWT_SECRET_KEY="fake-jwt-not-a-secret-0123456789",
+        OTP_SECRET_KEY="fake-otp-not-a-secret-0123456789",
     )
+    env.update(overrides)
+    result = _run(command, env, tmp_path)
     assert result.returncode == 3
     assert (
         result.stderr == "e2e_server: refused by the test guard (UnsafeTestConfig).\n"
@@ -375,7 +382,109 @@ async def test_seed_staff_refusals_change_nothing(prepared_e2e):
         assert await _snapshot() == before
 
 
+# ─────────── seed-staff-owner (Step 4.7: owner-only staff screens) ───────────
+def _seed_staff_owner(email: str):
+    if os.environ.get("PACKLY_RUN_E2E_DB_TESTS") != "1":
+        pytest.fail("packly_e2e would be written: set PACKLY_RUN_E2E_DB_TESTS=1")
+    return _run(["seed-staff-owner", "--email", email], _guard_env(), PROJECT_ROOT)
+
+
+@pytest.mark.e2e_db
+async def test_seed_staff_owner_adds_one_staff_owner(prepared_e2e):
+    user, email = await _user()
+    before_rows, before_events = await _snapshot()
+
+    result = _seed_staff_owner(email)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == (
+        f"e2e_server: seed-staff-owner on {_where()}\ne2e_server: 1 staff owner seeded\n"
+    )
+    assert email not in result.stderr
+    assert await _staff_rows(user) == [("staff", "owner")]
+    after_rows, after_events = await _snapshot()
+    assert len(after_rows) == len(before_rows) + 1
+    assert after_events == before_events
+
+
+@pytest.mark.e2e_db
+async def test_seed_staff_owner_refusals_change_nothing(prepared_e2e):
+    _, unverified_email = await _user(verified=False)
+    _, staff_email = await _user()
+    assert _seed_staff(staff_email).returncode == 0
+    cases = [
+        ("nobody-" + uuid.uuid4().hex[:8] + "@example.com", "no verified user"),
+        (unverified_email, "no verified user"),
+        (staff_email, "already staff"),
+        ("ä@example.com", "email"),
+    ]
+    before = await _snapshot()
+    for email, message in cases:
+        result = _seed_staff_owner(email)
+        assert result.returncode == 3, (message, result.stderr)
+        assert message in result.stderr, result.stderr
+        assert "seeded" not in result.stderr
+        assert await _snapshot() == before
+
+
 def test_cli_lives_only_in_scripts():
     script = Path(e2e.__file__)
     assert script.parent.name == "scripts"
     assert "seed-membership" in script.read_text(encoding="utf-8")
+
+
+# ───────────────── seed-unmapped (Step 4.7: staff unmapped screen) ─────────────────
+def _seed_unmapped(text: str):
+    if os.environ.get("PACKLY_RUN_E2E_DB_TESTS") != "1":
+        pytest.fail("packly_e2e would be written: set PACKLY_RUN_E2E_DB_TESTS=1")
+    return _run(["seed-unmapped", "--text", text], _guard_env(), PROJECT_ROOT)
+
+
+async def _unmapped_rows(text: str) -> list[tuple]:
+    engine = create_async_engine(E2E_URL, poolclass=NullPool)
+    try:
+        async with engine.connect() as conn:
+            rows = await conn.execute(
+                sa.text(
+                    "SELECT l.source_table, l.source_column, l.result,"
+                    " f.org_id, f.governorate_id"
+                    " FROM catalog_legacy_values l JOIN factories f ON f.id = l.row_id"
+                    " WHERE l.original_text = :t"
+                ),
+                {"t": text},
+            )
+            return [tuple(r) for r in rows.all()]
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.e2e_db
+async def test_seed_unmapped_adds_one_unclaimed_legacy_value(prepared_e2e):
+    text = "محافظة قديمة " + uuid.uuid4().hex[:6]
+    _, before_events = await _snapshot()
+
+    result = _seed_unmapped(text)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == (
+        f"e2e_server: seed-unmapped on {_where()}\ne2e_server: 1 unmapped value seeded\n"
+    )
+    # An unclaimed factory without a governorate: the M2 migration's shape.
+    assert await _unmapped_rows(text) == [
+        ("factories", "governorate", "unmatched", None, None)
+    ]
+    _, after_events = await _snapshot()
+    assert after_events == before_events
+    # Repeatable within one database (each seed gets its own factory phone).
+    again = _seed_unmapped(text + " 2")
+    assert again.returncode == 0, again.stderr
+
+
+@pytest.mark.e2e_db
+async def test_seed_unmapped_refuses_empty_text(prepared_e2e):
+    before = await _snapshot()
+    result = _seed_unmapped("   ")
+    assert result.returncode == 3, result.stderr
+    assert "--text" in result.stderr
+    assert "seeded" not in result.stderr
+    assert await _snapshot() == before

@@ -51,6 +51,46 @@ def _ownership(context: dict[str, Any], name: str) -> tuple[str, str]:
     )
 
 
+# Phase 4, Step 4.5: the verification decision email. The outcome is a code
+# from a fixed list; the organization name and every note are left out
+# (requirements 8.5): the details are shown after sign-in.
+VERIFICATION_OUTCOMES: dict[str, tuple[str, str]] = {
+    "approved": (
+        "Your factory is verified on Packly",
+        "Packly has verified your factory profile.",
+    ),
+    "changes_requested": (
+        "Action needed on your Packly verification",
+        "Packly reviewed your verification request and needs changes.",
+    ),
+    "rejected": (
+        "Your Packly verification request was declined",
+        "Packly reviewed your verification request and declined it.",
+    ),
+    "revoked": (
+        "Your Packly verification was withdrawn",
+        "Packly has withdrawn the verification of your factory profile.",
+    ),
+    "override_granted": (
+        "Your factory is verified on Packly",
+        "Packly has verified your factory profile.",
+    ),
+}
+
+
+def _verification(context: dict[str, Any], name: str) -> tuple[str, str]:
+    subject, line = VERIFICATION_OUTCOMES[str(context["outcome"])]
+    return (
+        subject,
+        (
+            f"Hello {_clean(name)},\n\n"
+            f"{line}\n"
+            "Sign in to Packly to see the details.\n\n"
+            "Packly verification is a platform check, not a legal certification."
+        ),
+    )
+
+
 TEMPLATES: dict[str, Template] = {
     t.kind: t
     for t in (
@@ -67,6 +107,13 @@ TEMPLATES: dict[str, Template] = {
             True,
             frozenset({"organization_name"}),
             _ownership,
+        ),
+        Template(
+            "verification.updated",
+            "verification",
+            True,
+            frozenset({"outcome"}),
+            _verification,
         ),
     )
 }

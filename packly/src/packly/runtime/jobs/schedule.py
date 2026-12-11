@@ -37,6 +37,7 @@ SCHEDULES: tuple[Schedule, ...] = (
     Schedule("purge_jobs", "maintenance.purge_jobs", timedelta(hours=1)),
     Schedule("sessions_cleanup", "maintenance.sessions_cleanup", timedelta(days=1)),
     Schedule("files_purge", "files.purge", timedelta(hours=1)),
+    Schedule("verification_reconcile", "verification.reconcile", timedelta(hours=1)),
 )
 
 

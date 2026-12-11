@@ -13,7 +13,7 @@ Conventions:
 * ORM objects are never read after a refused request: it rolls back the
   shared test session, which expires loaded objects. Ids are copied into
   plain values first, and rows are re-read with ``_factory_row``.
-* Row counts are always scoped (unique governorate, phone or id), never
+* Row counts are always scoped (unique name, summary or id), never
   global, so leftover data from elsewhere cannot change a result.
 """
 
@@ -63,8 +63,11 @@ def _wa_phone() -> str:
 
 def _factory_body(**overrides) -> dict:
     body = {
-        "name": "Nile Pack",
-        "governorate": f"gov-{uuid.uuid4().hex[:10]}",  # isolates queries
+        # Phase 4, Step 4.1 (PD-16): governorate became a vocabulary code, so
+        # the per-body unique value that isolates queries moved to the name
+        # (stored verbatim, unlike the normalized phone).
+        "name": f"Nile Pack {uuid.uuid4().hex[:10]}",  # isolates queries
+        "governorate": "cairo",
         "wa_phone": _wa_phone(),
         "kind": "factory",
     }
@@ -202,8 +205,8 @@ async def _assert_nothing_written(db_session, template: str, body: dict | None):
     if body is None:
         return
     if template == "/v1/admin/factories":
-        gov = body["governorate"]
-        assert await _count(db_session, Factory, Factory.governorate == gov) == 0
+        name = body["name"]
+        assert await _count(db_session, Factory, Factory.name == name) == 0
     elif template.endswith("/capabilities"):
         summary = body["summary"]
         assert await _count(db_session, Capability, Capability.summary == summary) == 0
@@ -512,8 +515,8 @@ async def test_idempotent_replay_returns_the_same_factory_once(
     assert "Idempotent-Replayed" not in first.headers
     assert replay.headers.get("Idempotent-Replayed") == "true"
     assert replay.json() == first.json()
-    gov = body["governorate"]
-    assert await _count(db_session, Factory, Factory.governorate == gov) == 1
+    name = body["name"]
+    assert await _count(db_session, Factory, Factory.name == name) == 1
 
 
 async def test_reusing_a_key_with_another_body_is_422(client, db_session, staff_token):
@@ -531,8 +534,8 @@ async def test_reusing_a_key_with_another_body_is_422(client, db_session, staff_
     assert first.status_code == 201
     assert r.status_code == 422
     assert r.json()["code"] == "idempotency_key_reuse"
-    first_gov = first_body["governorate"]
-    assert await _count(db_session, Factory, Factory.governorate == first_gov) == 1
+    first_name = first_body["name"]
+    assert await _count(db_session, Factory, Factory.name == first_name) == 1
     await _assert_nothing_written(db_session, "/v1/admin/factories", second_body)
 
 
@@ -559,8 +562,8 @@ async def test_idempotency_keys_are_scoped_per_user(client, db_session, staff_to
     assert a_replay.headers.get("Idempotent-Replayed") == "true"
     assert a_replay.json() == a.json()  # alice still gets her own response
     for body in (alice_body, bob_body):
-        gov = body["governorate"]
-        assert await _count(db_session, Factory, Factory.governorate == gov) == 1
+        name = body["name"]
+        assert await _count(db_session, Factory, Factory.name == name) == 1
 
 
 async def test_duplicate_whatsapp_number_is_409(client, db_session, staff_token):
@@ -619,7 +622,16 @@ async def test_list_filters_and_paginates(client, staff_token):
     (created_at, id) cursor; ordering by distinct timestamps is not exercised.
     """
     token = await staff_token()
-    gov = f"gov-{uuid.uuid4().hex[:10]}"
+    # Phase 4, Step 4.1 (PD-16): governorate is now a shared vocabulary code,
+    # not a random text. Isolation is kept by a precondition instead: no other
+    # factory uses this governorate, so the original exact assertions below
+    # are unchanged.
+    gov = "new_valley"
+    listed = await client.get(
+        "/v1/admin/factories", params={"governorate": gov}, headers=_auth(token)
+    )
+    assert listed.status_code == 200
+    assert listed.json()["items"] == [], "isolation precondition: governorate in use"
     a = await _create_factory(client, token, _factory_body(governorate=gov))
     b = await _create_factory(client, token, _factory_body(governorate=gov))
     distributor = await _create_factory(

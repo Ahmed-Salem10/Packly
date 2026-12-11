@@ -26,6 +26,31 @@
         "title": "AccessTokenResponse",
         "type": "object"
       },
+      "AddDocumentsWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentWrite"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Documents",
+            "type": "array"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "documents"
+        ],
+        "title": "AddDocumentsWrite",
+        "type": "object"
+      },
       "AdminOrganizationDetail": {
         "description": "One tenant organization as staff see it (audited read, O6).",
         "properties": {
@@ -99,6 +124,150 @@
           "member_count"
         ],
         "title": "AdminOrganizationRead",
+        "type": "object"
+      },
+      "AdminVocabularyItem": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label_ar": {
+            "title": "Label Ar",
+            "type": "string"
+          },
+          "label_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label En"
+          },
+          "list": {
+            "title": "List",
+            "type": "string"
+          },
+          "parent_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Code"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "label_ar",
+          "label_en",
+          "parent_code",
+          "active",
+          "sort_order",
+          "id",
+          "list",
+          "aliases",
+          "version",
+          "updated_at"
+        ],
+        "title": "AdminVocabularyItem",
+        "type": "object"
+      },
+      "AdminVocabularyPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminVocabularyItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "AdminVocabularyPage",
+        "type": "object"
+      },
+      "Approve": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_exception": {
+            "default": false,
+            "title": "Evidence Exception",
+            "type": "boolean"
+          },
+          "internal_note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Internal Note"
+          },
+          "staff_note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Note"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "Approve",
         "type": "object"
       },
       "AuditEventRead": {
@@ -210,6 +379,16 @@
       "CapabilityCreate": {
         "additionalProperties": false,
         "properties": {
+          "finishes": {
+            "items": {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Finishes",
+            "type": "array"
+          },
           "lead_days": {
             "exclusiveMinimum": 0.0,
             "maximum": 3650.0,
@@ -232,6 +411,19 @@
             "title": "Moq",
             "type": "integer"
           },
+          "moq_unit": {
+            "$ref": "#/components/schemas/MoqUnit",
+            "default": "piece"
+          },
+          "offering": {
+            "default": "product",
+            "enum": [
+              "product",
+              "service"
+            ],
+            "title": "Offering",
+            "type": "string"
+          },
           "printing": {
             "items": {
               "maxLength": 50,
@@ -247,6 +439,32 @@
             "minLength": 1,
             "title": "Product Type",
             "type": "string"
+          },
+          "size_max_mm": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Max Mm"
+          },
+          "size_min_mm": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Min Mm"
           },
           "summary": {
             "maxLength": 2000,
@@ -264,6 +482,357 @@
         "title": "CapabilityCreate",
         "type": "object"
       },
+      "CapabilityPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "finishes": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finishes"
+          },
+          "lead_time": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Time"
+          },
+          "lead_time_unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LeadTimeUnit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "materials": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Materials"
+          },
+          "moq": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moq"
+          },
+          "moq_unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoqUnit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "offering": {
+            "anyOf": [
+              {
+                "enum": [
+                  "product",
+                  "service"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offering"
+          },
+          "packaging_type": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Packaging Type"
+          },
+          "printing_methods": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printing Methods"
+          },
+          "product_type": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Type"
+          },
+          "size_max_mm": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Max Mm"
+          },
+          "size_min_mm": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Min Mm"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "CapabilityPatch",
+        "type": "object"
+      },
+      "CapabilityRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "finishes": {
+            "items": {
+              "$ref": "#/components/schemas/ValueRef"
+            },
+            "title": "Finishes",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lead_days": {
+            "title": "Lead Days",
+            "type": "integer"
+          },
+          "lead_time": {
+            "title": "Lead Time",
+            "type": "integer"
+          },
+          "lead_time_unit": {
+            "title": "Lead Time Unit",
+            "type": "string"
+          },
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/ValueRef"
+            },
+            "title": "Materials",
+            "type": "array"
+          },
+          "moq": {
+            "title": "Moq",
+            "type": "integer"
+          },
+          "moq_unit": {
+            "title": "Moq Unit",
+            "type": "string"
+          },
+          "needs_mapping": {
+            "title": "Needs Mapping",
+            "type": "boolean"
+          },
+          "offering": {
+            "title": "Offering",
+            "type": "string"
+          },
+          "packaging_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "printing_methods": {
+            "items": {
+              "$ref": "#/components/schemas/ValueRef"
+            },
+            "title": "Printing Methods",
+            "type": "array"
+          },
+          "product_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "size_max_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Max Mm"
+          },
+          "size_min_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Min Mm"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "offering",
+          "packaging_type",
+          "product_type",
+          "summary",
+          "moq",
+          "moq_unit",
+          "lead_time",
+          "lead_time_unit",
+          "lead_days",
+          "materials",
+          "printing_methods",
+          "finishes",
+          "size_min_mm",
+          "size_max_mm",
+          "sort_order",
+          "needs_mapping",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CapabilityRead",
+        "type": "object"
+      },
       "CapabilityResponse": {
         "properties": {
           "created_at": {
@@ -276,6 +845,13 @@
             "title": "Factory Id",
             "type": "string"
           },
+          "finishes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Finishes",
+            "type": "array"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -285,6 +861,10 @@
             "title": "Lead Days",
             "type": "integer"
           },
+          "lead_time_unit": {
+            "title": "Lead Time Unit",
+            "type": "string"
+          },
           "materials": {
             "items": {
               "type": "string"
@@ -292,9 +872,39 @@
             "title": "Materials",
             "type": "array"
           },
+          "materials_label_ar": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Materials Label Ar",
+            "type": "array"
+          },
           "moq": {
             "title": "Moq",
             "type": "integer"
+          },
+          "moq_unit": {
+            "title": "Moq Unit",
+            "type": "string"
+          },
+          "needs_mapping": {
+            "title": "Needs Mapping",
+            "type": "boolean"
+          },
+          "offering": {
+            "title": "Offering",
+            "type": "string"
+          },
+          "packaging_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Packaging Type"
           },
           "printing": {
             "items": {
@@ -303,9 +913,56 @@
             "title": "Printing",
             "type": "array"
           },
+          "printing_label_ar": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Printing Label Ar",
+            "type": "array"
+          },
           "product_type": {
-            "title": "Product Type",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Type"
+          },
+          "product_type_label_ar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Type Label Ar"
+          },
+          "size_max_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Max Mm"
+          },
+          "size_min_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Min Mm"
           },
           "summary": {
             "title": "Summary",
@@ -315,26 +972,130 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
           "id",
           "factory_id",
           "product_type",
+          "product_type_label_ar",
+          "packaging_type",
+          "offering",
           "summary",
           "moq",
+          "moq_unit",
           "lead_days",
+          "lead_time_unit",
           "materials",
+          "materials_label_ar",
           "printing",
+          "printing_label_ar",
+          "finishes",
+          "size_min_mm",
+          "size_max_mm",
+          "needs_mapping",
+          "version",
           "created_at",
           "updated_at"
         ],
         "title": "CapabilityResponse",
         "type": "object"
       },
+      "CapabilitySummary": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "inactive_value_entries": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Inactive Value Entries",
+            "type": "array"
+          },
+          "lead_days_max": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Days Max"
+          },
+          "lead_days_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Days Min"
+          },
+          "moq_ranges": {
+            "items": {
+              "$ref": "#/components/schemas/MoqRange"
+            },
+            "title": "Moq Ranges",
+            "type": "array"
+          },
+          "needs_mapping_entries": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Needs Mapping Entries",
+            "type": "array"
+          },
+          "packaging_types": {
+            "items": {
+              "$ref": "#/components/schemas/ValueRef"
+            },
+            "title": "Packaging Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "packaging_types",
+          "moq_ranges",
+          "lead_days_min",
+          "lead_days_max",
+          "inactive_value_entries",
+          "needs_mapping_entries"
+        ],
+        "title": "CapabilitySummary",
+        "type": "object"
+      },
       "CapabilityUpdate": {
         "additionalProperties": false,
         "properties": {
+          "finishes": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 50,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finishes"
+          },
           "lead_days": {
             "anyOf": [
               {
@@ -378,6 +1139,31 @@
             ],
             "title": "Moq"
           },
+          "moq_unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoqUnit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "offering": {
+            "anyOf": [
+              {
+                "enum": [
+                  "product",
+                  "service"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offering"
+          },
           "printing": {
             "anyOf": [
               {
@@ -408,6 +1194,32 @@
             ],
             "title": "Product Type"
           },
+          "size_max_mm": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Max Mm"
+          },
+          "size_min_mm": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Min Mm"
+          },
           "summary": {
             "anyOf": [
               {
@@ -423,6 +1235,310 @@
           }
         },
         "title": "CapabilityUpdate",
+        "type": "object"
+      },
+      "CapabilityWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "finishes": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Finishes",
+            "type": "array"
+          },
+          "lead_time": {
+            "maximum": 3650.0,
+            "minimum": 1.0,
+            "title": "Lead Time",
+            "type": "integer"
+          },
+          "lead_time_unit": {
+            "$ref": "#/components/schemas/LeadTimeUnit",
+            "default": "day"
+          },
+          "materials": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Materials",
+            "type": "array"
+          },
+          "moq": {
+            "maximum": 100000000.0,
+            "minimum": 1.0,
+            "title": "Moq",
+            "type": "integer"
+          },
+          "moq_unit": {
+            "$ref": "#/components/schemas/MoqUnit",
+            "default": "piece"
+          },
+          "offering": {
+            "default": "product",
+            "enum": [
+              "product",
+              "service"
+            ],
+            "title": "Offering",
+            "type": "string"
+          },
+          "packaging_type": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Packaging Type",
+            "type": "string"
+          },
+          "printing_methods": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Printing Methods",
+            "type": "array"
+          },
+          "product_type": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Type"
+          },
+          "size_max_mm": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Max Mm"
+          },
+          "size_min_mm": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Min Mm"
+          },
+          "sort_order": {
+            "default": 0,
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Sort Order",
+            "type": "integer"
+          },
+          "summary": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "packaging_type",
+          "summary",
+          "moq",
+          "lead_time"
+        ],
+        "title": "CapabilityWrite",
+        "type": "object"
+      },
+      "CompletenessItem": {
+        "properties": {
+          "done": {
+            "title": "Done",
+            "type": "boolean"
+          },
+          "item": {
+            "title": "Item",
+            "type": "string"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "item",
+          "required",
+          "done"
+        ],
+        "title": "CompletenessItem",
+        "type": "object"
+      },
+      "Decision": {
+        "additionalProperties": false,
+        "properties": {
+          "internal_note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Internal Note"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Reasons",
+            "type": "array"
+          },
+          "staff_note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Note"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reasons"
+        ],
+        "title": "Decision",
+        "type": "object"
+      },
+      "DocumentRead": {
+        "properties": {
+          "document_type": {
+            "title": "Document Type",
+            "type": "string"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "review_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Reason"
+          },
+          "review_status": {
+            "title": "Review Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "document_type",
+          "review_status",
+          "review_reason"
+        ],
+        "title": "DocumentRead",
+        "type": "object"
+      },
+      "DocumentReview": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "accepted",
+              "needs_changes"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "status"
+        ],
+        "title": "DocumentReview",
+        "type": "object"
+      },
+      "DocumentWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "document_type": {
+            "enum": [
+              "commercial_register",
+              "tax_card",
+              "industrial_license",
+              "iso_certificate",
+              "food_safety_certificate",
+              "other"
+            ],
+            "title": "Document Type",
+            "type": "string"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "document_type"
+        ],
+        "title": "DocumentWrite",
         "type": "object"
       },
       "EmailOTPRequest": {
@@ -468,7 +1584,8 @@
           "category": {
             "enum": [
               "invitations",
-              "security"
+              "security",
+              "verification"
             ],
             "title": "Category",
             "type": "string"
@@ -560,6 +1677,17 @@
             "title": "Active",
             "type": "boolean"
           },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
           "avg_reply_min": {
             "anyOf": [
               {
@@ -578,14 +1706,69 @@
             "title": "Capabilities",
             "type": "array"
           },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "coverage_all": {
+            "title": "Coverage All",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
           },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "established_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Established Year"
+          },
           "governorate": {
-            "title": "Governorate",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Governorate"
+          },
+          "governorate_label_ar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Governorate Label Ar"
           },
           "id": {
             "format": "uuid",
@@ -627,9 +1810,24 @@
             "title": "Updated At",
             "type": "string"
           },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
           "wa_phone": {
             "title": "Wa Phone",
             "type": "string"
+          },
+          "workforce_band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workforce Band"
           }
         },
         "required": [
@@ -637,11 +1835,19 @@
           "org_id",
           "name",
           "governorate",
+          "governorate_label_ar",
           "wa_phone",
           "kind",
           "active",
           "response_rate",
           "avg_reply_min",
+          "city",
+          "address",
+          "description",
+          "established_year",
+          "workforce_band",
+          "coverage_all",
+          "version",
           "created_at",
           "updated_at",
           "capabilities"
@@ -663,6 +1869,17 @@
             "title": "Active",
             "type": "boolean"
           },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
           "avg_reply_min": {
             "anyOf": [
               {
@@ -674,14 +1891,69 @@
             ],
             "title": "Avg Reply Min"
           },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "coverage_all": {
+            "title": "Coverage All",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
           },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "established_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Established Year"
+          },
           "governorate": {
-            "title": "Governorate",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Governorate"
+          },
+          "governorate_label_ar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Governorate Label Ar"
           },
           "id": {
             "format": "uuid",
@@ -723,9 +1995,24 @@
             "title": "Updated At",
             "type": "string"
           },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
           "wa_phone": {
             "title": "Wa Phone",
             "type": "string"
+          },
+          "workforce_band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workforce Band"
           }
         },
         "required": [
@@ -733,11 +2020,19 @@
           "org_id",
           "name",
           "governorate",
+          "governorate_label_ar",
           "wa_phone",
           "kind",
           "active",
           "response_rate",
           "avg_reply_min",
+          "city",
+          "address",
+          "description",
+          "established_year",
+          "workforce_band",
+          "coverage_all",
+          "version",
           "created_at",
           "updated_at"
         ],
@@ -895,6 +2190,14 @@
             "title": "Id",
             "type": "string"
           },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "scanned": {
+            "title": "Scanned",
+            "type": "boolean"
+          },
           "size_bytes": {
             "title": "Size Bytes",
             "type": "integer"
@@ -918,9 +2221,111 @@
           "content_type",
           "size_bytes",
           "uploaded_by",
-          "created_at"
+          "created_at",
+          "purpose",
+          "scanned"
         ],
         "title": "FileRead",
+        "type": "object"
+      },
+      "GalleryItem": {
+        "properties": {
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_id",
+          "filename",
+          "content_type",
+          "position",
+          "created_at"
+        ],
+        "title": "GalleryItem",
+        "type": "object"
+      },
+      "GalleryRead": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GalleryItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "version"
+        ],
+        "title": "GalleryRead",
+        "type": "object"
+      },
+      "GalleryWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "file_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "File Ids",
+            "type": "array"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "file_ids"
+        ],
+        "title": "GalleryWrite",
+        "type": "object"
+      },
+      "GrantRead": {
+        "properties": {
+          "granted_at": {
+            "format": "date-time",
+            "title": "Granted At",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "granted_at"
+        ],
+        "title": "GrantRead",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1034,6 +2439,29 @@
           "invited_by"
         ],
         "title": "InvitationRead",
+        "type": "object"
+      },
+      "LeadTimeUnit": {
+        "enum": [
+          "day",
+          "week"
+        ],
+        "title": "LeadTimeUnit",
+        "type": "string"
+      },
+      "MapLegacy": {
+        "additionalProperties": false,
+        "properties": {
+          "value_id": {
+            "format": "uuid",
+            "title": "Value Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value_id"
+        ],
+        "title": "MapLegacy",
         "type": "object"
       },
       "MeMembership": {
@@ -1234,6 +2662,39 @@
           "viewer"
         ],
         "title": "MembershipType",
+        "type": "string"
+      },
+      "MoqRange": {
+        "properties": {
+          "max": {
+            "title": "Max",
+            "type": "integer"
+          },
+          "min": {
+            "title": "Min",
+            "type": "integer"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unit",
+          "min",
+          "max"
+        ],
+        "title": "MoqRange",
+        "type": "object"
+      },
+      "MoqUnit": {
+        "enum": [
+          "piece",
+          "sheet",
+          "kg",
+          "carton"
+        ],
+        "title": "MoqUnit",
         "type": "string"
       },
       "MyInvitationAccepted": {
@@ -1734,6 +3195,70 @@
         "title": "OrganizationUpdate",
         "type": "object"
       },
+      "Override": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "title": "Override",
+        "type": "object"
+      },
+      "Overview": {
+        "properties": {
+          "actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/CapabilitySummary"
+          },
+          "completeness": {
+            "items": {
+              "$ref": "#/components/schemas/CompletenessItem"
+            },
+            "title": "Completeness",
+            "type": "array"
+          },
+          "profile_exists": {
+            "title": "Profile Exists",
+            "type": "boolean"
+          },
+          "ready_to_submit": {
+            "title": "Ready To Submit",
+            "type": "boolean"
+          },
+          "required_done": {
+            "title": "Required Done",
+            "type": "integer"
+          },
+          "required_total": {
+            "title": "Required Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "profile_exists",
+          "completeness",
+          "required_done",
+          "required_total",
+          "capabilities",
+          "actions",
+          "ready_to_submit"
+        ],
+        "title": "Overview",
+        "type": "object"
+      },
       "OwnershipTransferCreate": {
         "additionalProperties": false,
         "description": "``POST …/ownership-transfers``: both fields required (Q4, design 8.4).",
@@ -1829,6 +3354,33 @@
           "items"
         ],
         "title": "Page[AuditEventRead]",
+        "type": "object"
+      },
+      "Page_CapabilityRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilityRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Page[CapabilityRead]",
         "type": "object"
       },
       "Page_FactoryResponse_": {
@@ -1939,6 +3491,340 @@
         "title": "Page[UserOrganizationRead]",
         "type": "object"
       },
+      "ProfileRead": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "coverage": {
+            "items": {
+              "$ref": "#/components/schemas/ValueRef"
+            },
+            "title": "Coverage",
+            "type": "array"
+          },
+          "coverage_all": {
+            "title": "Coverage All",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "established_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Established Year"
+          },
+          "governorate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FactoryKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/ValueRef"
+            },
+            "title": "Services",
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "wa_phone": {
+            "title": "Wa Phone",
+            "type": "string"
+          },
+          "workforce_band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workforce Band"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "governorate",
+          "wa_phone",
+          "kind",
+          "city",
+          "address",
+          "description",
+          "established_year",
+          "workforce_band",
+          "coverage_all",
+          "coverage",
+          "services",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ProfileRead",
+        "type": "object"
+      },
+      "ProfileWrite": {
+        "additionalProperties": false,
+        "description": "The whole profile (PUT). ``version`` is required except on creation.",
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "coverage": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 27,
+            "title": "Coverage",
+            "type": "array"
+          },
+          "coverage_all": {
+            "default": false,
+            "title": "Coverage All",
+            "type": "boolean"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "established_year": {
+            "anyOf": [
+              {
+                "maximum": 2100.0,
+                "minimum": 1800.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Established Year"
+          },
+          "governorate": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Governorate",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FactoryKind"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "services": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Services",
+            "type": "array"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "wa_phone": {
+            "title": "Wa Phone",
+            "type": "string"
+          },
+          "workforce_band": {
+            "anyOf": [
+              {
+                "enum": [
+                  "1_10",
+                  "11_50",
+                  "51_200",
+                  "201_500",
+                  "500_plus"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workforce Band"
+          }
+        },
+        "required": [
+          "name",
+          "governorate",
+          "wa_phone",
+          "kind"
+        ],
+        "title": "ProfileWrite",
+        "type": "object"
+      },
+      "Queue": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QueueItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Queue",
+        "type": "object"
+      },
+      "QueueItem": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "organization_name": {
+            "title": "Organization Name",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "organization_id",
+          "organization_name",
+          "kind",
+          "submitted_at",
+          "version"
+        ],
+        "title": "QueueItem",
+        "type": "object"
+      },
       "RegisterRequest": {
         "additionalProperties": false,
         "description": "Creates an account after the email OTP proves control of the address.",
@@ -1979,6 +3865,742 @@
           "code"
         ],
         "title": "RegisterRequest",
+        "type": "object"
+      },
+      "RequestRead": {
+        "description": "A request as the factory sees it: no internal note, no staff ids.",
+        "properties": {
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentRead"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "staff_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Note"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "submitted_at",
+          "decided_at",
+          "reasons",
+          "staff_note",
+          "version",
+          "documents"
+        ],
+        "title": "RequestRead",
+        "type": "object"
+      },
+      "RevocationRead": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "title": "Revoked At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revoked_at",
+          "reason",
+          "note"
+        ],
+        "title": "RevocationRead",
+        "type": "object"
+      },
+      "Revoke": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reason": {
+            "maxLength": 40,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "Revoke",
+        "type": "object"
+      },
+      "StaffDocument": {
+        "properties": {
+          "content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Type"
+          },
+          "document_type": {
+            "title": "Document Type",
+            "type": "string"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
+          "review_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Reason"
+          },
+          "review_status": {
+            "title": "Review Status",
+            "type": "string"
+          },
+          "scanned": {
+            "title": "Scanned",
+            "type": "boolean"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          }
+        },
+        "required": [
+          "file_id",
+          "document_type",
+          "review_status",
+          "review_reason",
+          "filename",
+          "content_type",
+          "size_bytes",
+          "scanned"
+        ],
+        "title": "StaffDocument",
+        "type": "object"
+      },
+      "StaffGrant": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "granted_at": {
+            "format": "date-time",
+            "title": "Granted At",
+            "type": "string"
+          },
+          "granted_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Granted By"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "revoke_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoke Note"
+          },
+          "revoke_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoke Reason"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "revoked_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked By"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "request_id",
+          "granted_by",
+          "granted_at",
+          "active",
+          "revoked_at",
+          "revoked_by",
+          "revoke_reason",
+          "revoke_note",
+          "note"
+        ],
+        "title": "StaffGrant",
+        "type": "object"
+      },
+      "StaffHistoryItem": {
+        "properties": {
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "submitted_at",
+          "decided_at",
+          "decided_by",
+          "reasons"
+        ],
+        "title": "StaffHistoryItem",
+        "type": "object"
+      },
+      "StaffOrganizationVerification": {
+        "properties": {
+          "conflict_of_interest": {
+            "title": "Conflict Of Interest",
+            "type": "boolean"
+          },
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/StaffGrant"
+            },
+            "title": "Grants",
+            "type": "array"
+          },
+          "open_request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Request Id"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "organization_name": {
+            "title": "Organization Name",
+            "type": "string"
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/StaffHistoryItem"
+            },
+            "title": "Requests",
+            "type": "array"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "organization_id",
+          "organization_name",
+          "state",
+          "verified",
+          "open_request_id",
+          "grants",
+          "requests",
+          "conflict_of_interest"
+        ],
+        "title": "StaffOrganizationVerification",
+        "type": "object"
+      },
+      "StaffRequest": {
+        "properties": {
+          "conflict_of_interest": {
+            "title": "Conflict Of Interest",
+            "type": "boolean"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/StaffDocument"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "grant_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant Kind"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "internal_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Internal Note"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "organization_name": {
+            "title": "Organization Name",
+            "type": "string"
+          },
+          "profile_snapshot": {
+            "additionalProperties": true,
+            "title": "Profile Snapshot",
+            "type": "object"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "required_documents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Documents",
+            "type": "array"
+          },
+          "staff_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Note"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "submitted_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted By"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "organization_id",
+          "organization_name",
+          "kind",
+          "status",
+          "submitted_by",
+          "submitted_at",
+          "decided_by",
+          "decided_at",
+          "reasons",
+          "staff_note",
+          "internal_note",
+          "profile_snapshot",
+          "version",
+          "documents",
+          "required_documents",
+          "state",
+          "grant_kind",
+          "conflict_of_interest"
+        ],
+        "title": "StaffRequest",
+        "type": "object"
+      },
+      "SubmitWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentWrite"
+            },
+            "maxItems": 20,
+            "title": "Documents",
+            "type": "array"
+          }
+        },
+        "required": [
+          "documents"
+        ],
+        "title": "SubmitWrite",
+        "type": "object"
+      },
+      "UnitItem": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label_ar": {
+            "title": "Label Ar",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label_ar"
+        ],
+        "title": "UnitItem",
+        "type": "object"
+      },
+      "UnmappedItem": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "list": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "List"
+          },
+          "migrated_at": {
+            "format": "date-time",
+            "title": "Migrated At",
+            "type": "string"
+          },
+          "original_text": {
+            "title": "Original Text",
+            "type": "string"
+          },
+          "row_id": {
+            "format": "uuid",
+            "title": "Row Id",
+            "type": "string"
+          },
+          "source_column": {
+            "title": "Source Column",
+            "type": "string"
+          },
+          "source_table": {
+            "title": "Source Table",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source_table",
+          "source_column",
+          "row_id",
+          "original_text",
+          "list",
+          "migrated_at"
+        ],
+        "title": "UnmappedItem",
+        "type": "object"
+      },
+      "UnmappedPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UnmappedItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "UnmappedPage",
         "type": "object"
       },
       "UnreadCount": {
@@ -2051,6 +4673,96 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "ValueRef": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label_ar": {
+            "title": "Label Ar",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label_ar",
+          "active"
+        ],
+        "title": "ValueRef",
+        "type": "object"
+      },
+      "VerificationRead": {
+        "properties": {
+          "grant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrantRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/RequestRead"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "open_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequestRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "optional_documents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Optional Documents",
+            "type": "array"
+          },
+          "required_documents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Documents",
+            "type": "array"
+          },
+          "revocations": {
+            "items": {
+              "$ref": "#/components/schemas/RevocationRead"
+            },
+            "title": "Revocations",
+            "type": "array"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "required_documents",
+          "optional_documents",
+          "grant",
+          "open_request",
+          "history",
+          "revocations"
+        ],
+        "title": "VerificationRead",
+        "type": "object"
+      },
       "VerificationUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -2063,6 +4775,249 @@
           "verified"
         ],
         "title": "VerificationUpdate",
+        "type": "object"
+      },
+      "VocabularyCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "aliases": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Aliases",
+            "type": "array"
+          },
+          "code": {
+            "pattern": "^[a-z0-9_]{1,40}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "label_ar": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Label Ar",
+            "type": "string"
+          },
+          "label_en": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label En"
+          },
+          "parent_code": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9_]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Code"
+          },
+          "sort_order": {
+            "default": 0,
+            "maximum": 32767.0,
+            "minimum": 0.0,
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "label_ar"
+        ],
+        "title": "VocabularyCreate",
+        "type": "object"
+      },
+      "VocabularyItem": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label_ar": {
+            "title": "Label Ar",
+            "type": "string"
+          },
+          "label_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label En"
+          },
+          "parent_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Code"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "label_ar",
+          "label_en",
+          "parent_code",
+          "active",
+          "sort_order"
+        ],
+        "title": "VocabularyItem",
+        "type": "object"
+      },
+      "VocabularyRead": {
+        "properties": {
+          "lists": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/VocabularyItem"
+              },
+              "type": "array"
+            },
+            "title": "Lists",
+            "type": "object"
+          },
+          "units": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/UnitItem"
+              },
+              "type": "array"
+            },
+            "title": "Units",
+            "type": "object"
+          }
+        },
+        "required": [
+          "lists",
+          "units"
+        ],
+        "title": "VocabularyRead",
+        "type": "object"
+      },
+      "VocabularyUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "aliases": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliases"
+          },
+          "label_ar": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Ar"
+          },
+          "label_en": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label En"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "maximum": 32767.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "VocabularyUpdate",
+        "type": "object"
+      },
+      "WithdrawWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "WithdrawWrite",
         "type": "object"
       }
     },
@@ -2863,7 +5818,8 @@
     },
     "/v1/admin/organizations/{org_id}/verification": {
       "put": {
-        "description": "Staff member and above. Recorded as\n``organization.verification_changed``; the same value changes nothing.",
+        "deprecated": true,
+        "description": "Staff member and above. Recorded as\n``organization.verification_changed``; the same value changes nothing.\n\nDeprecated (Phase 4): buyer organizations only. A factory organization\nanswers 409 ``verification_workflow_required``.",
         "operationId": "set_verification_v1_admin_organizations__org_id__verification_put",
         "parameters": [
           {
@@ -2925,6 +5881,930 @@
         "summary": "Set Verification",
         "tags": [
           "Admin - Organizations"
+        ]
+      }
+    },
+    "/v1/admin/verification/organizations/{org_id}": {
+      "get": {
+        "operationId": "get_organization_v1_admin_verification_organizations__org_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffOrganizationVerification"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Organization",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/organizations/{org_id}/override": {
+      "post": {
+        "description": "T11: staff owner only; reason ``staff_override`` and a required note.",
+        "operationId": "override_v1_admin_verification_organizations__org_id__override_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Override"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffOrganizationVerification"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Override",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/organizations/{org_id}/revoke": {
+      "post": {
+        "description": "T10.",
+        "operationId": "revoke_v1_admin_verification_organizations__org_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Revoke"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffOrganizationVerification"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/requests": {
+      "get": {
+        "description": "Open requests, oldest first.",
+        "operationId": "queue_v1_admin_verification_requests_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Queue",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/requests/{request_id}": {
+      "get": {
+        "operationId": "get_request_v1_admin_verification_requests__request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Request",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/requests/{request_id}/approve": {
+      "post": {
+        "description": "T4 (review) or T8 (re-review).",
+        "operationId": "approve_v1_admin_verification_requests__request_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Approve"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approve",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/requests/{request_id}/documents/{file_id}/content": {
+      "get": {
+        "description": "A document of a request, for review. Audited before the bytes go out.",
+        "operationId": "download_document_v1_admin_verification_requests__request_id__documents__file_id__content_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download Document",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/requests/{request_id}/documents/{file_id}/review": {
+      "post": {
+        "description": "T3.",
+        "operationId": "review_document_v1_admin_verification_requests__request_id__documents__file_id__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Review Document",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/requests/{request_id}/reject": {
+      "post": {
+        "description": "T6 (review) or T9 (re-review; revokes the grant in the same event).",
+        "operationId": "reject_v1_admin_verification_requests__request_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reject",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/verification/requests/{request_id}/request-changes": {
+      "post": {
+        "description": "T5 (a review only).",
+        "operationId": "request_changes_v1_admin_verification_requests__request_id__request_changes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / conflict_of_interest"
+          },
+          "404": {
+            "description": "verification_request / document / organization"
+          },
+          "409": {
+            "description": "verification_state_changed / version_mismatch / verification_documents_not_accepted"
+          },
+          "422": {
+            "description": "validation_error / verification_explanation_required / verification_flag_required / verification_exception_note_required"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Request Changes",
+        "tags": [
+          "Admin - Verification"
+        ]
+      }
+    },
+    "/v1/admin/vocabulary/unmapped": {
+      "get": {
+        "operationId": "list_unmapped_v1_admin_vocabulary_unmapped_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnmappedPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Unmapped",
+        "tags": [
+          "Admin - Vocabulary"
+        ]
+      }
+    },
+    "/v1/admin/vocabulary/unmapped/{archive_id}/map": {
+      "post": {
+        "operationId": "map_unmapped_v1_admin_vocabulary_unmapped__archive_id__map_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "archive_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Archive Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MapLegacy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Map Unmapped",
+        "tags": [
+          "Admin - Vocabulary"
+        ]
+      }
+    },
+    "/v1/admin/vocabulary/{list_name}": {
+      "get": {
+        "operationId": "admin_list_v1_admin_vocabulary__list_name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "governorate",
+                "packaging_type",
+                "product_type",
+                "material",
+                "printing_method",
+                "finish",
+                "service"
+              ],
+              "title": "List Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminVocabularyPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin List",
+        "tags": [
+          "Admin - Vocabulary"
+        ]
+      },
+      "post": {
+        "operationId": "admin_create_v1_admin_vocabulary__list_name__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "governorate",
+                "packaging_type",
+                "product_type",
+                "material",
+                "printing_method",
+                "finish",
+                "service"
+              ],
+              "title": "List Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VocabularyCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminVocabularyItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Create",
+        "tags": [
+          "Admin - Vocabulary"
+        ]
+      }
+    },
+    "/v1/admin/vocabulary/{list_name}/{value_id}": {
+      "patch": {
+        "operationId": "admin_update_v1_admin_vocabulary__list_name___value_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "list_name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "governorate",
+                "packaging_type",
+                "product_type",
+                "material",
+                "printing_method",
+                "finish",
+                "service"
+              ],
+              "title": "List Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "value_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Value Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VocabularyUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminVocabularyItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Update",
+        "tags": [
+          "Admin - Vocabulary"
         ]
       }
     },
@@ -4014,6 +7894,795 @@
         ]
       }
     },
+    "/v1/organizations/{org_id}/factory": {
+      "get": {
+        "operationId": "get_profile_v1_organizations__org_id__factory_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / verification_owner_required"
+          },
+          "404": {
+            "description": "not_found / factory_profile_missing"
+          },
+          "409": {
+            "description": "version_mismatch / phone_in_use / verification_field_locked"
+          },
+          "422": {
+            "description": "validation / vocabulary_unknown / vocabulary_inactive"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Profile",
+        "tags": [
+          "Factory"
+        ]
+      },
+      "put": {
+        "operationId": "put_profile_v1_organizations__org_id__factory_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / verification_owner_required"
+          },
+          "404": {
+            "description": "not_found / factory_profile_missing"
+          },
+          "409": {
+            "description": "version_mismatch / phone_in_use / verification_field_locked"
+          },
+          "422": {
+            "description": "validation / vocabulary_unknown / vocabulary_inactive"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Profile",
+        "tags": [
+          "Factory"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/factory/capabilities": {
+      "get": {
+        "operationId": "list_capabilities_v1_organizations__org_id__factory_capabilities_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_CapabilityRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found / factory_profile_missing"
+          },
+          "409": {
+            "description": "version_mismatch / capability_limit_reached"
+          },
+          "422": {
+            "description": "validation / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch / invalid_size_range"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Capabilities",
+        "tags": [
+          "Factory"
+        ]
+      },
+      "post": {
+        "operationId": "create_capability_v1_organizations__org_id__factory_capabilities_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CapabilityWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilityRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found / factory_profile_missing"
+          },
+          "409": {
+            "description": "version_mismatch / capability_limit_reached"
+          },
+          "422": {
+            "description": "validation / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch / invalid_size_range"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Capability",
+        "tags": [
+          "Factory"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/factory/capabilities/{capability_id}": {
+      "delete": {
+        "description": "``version`` is a query parameter here: a DELETE carries no body.",
+        "operationId": "delete_capability_v1_organizations__org_id__factory_capabilities__capability_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "capability_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Capability Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found / factory_profile_missing"
+          },
+          "409": {
+            "description": "version_mismatch / capability_limit_reached"
+          },
+          "422": {
+            "description": "validation / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch / invalid_size_range"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Capability",
+        "tags": [
+          "Factory"
+        ]
+      },
+      "patch": {
+        "operationId": "update_capability_v1_organizations__org_id__factory_capabilities__capability_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "capability_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Capability Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CapabilityPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilityRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found / factory_profile_missing"
+          },
+          "409": {
+            "description": "version_mismatch / capability_limit_reached"
+          },
+          "422": {
+            "description": "validation / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch / invalid_size_range"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Capability",
+        "tags": [
+          "Factory"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/factory/gallery": {
+      "get": {
+        "operationId": "get_gallery_v1_organizations__org_id__factory_gallery_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GalleryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Gallery",
+        "tags": [
+          "Factory"
+        ]
+      },
+      "put": {
+        "operationId": "put_gallery_v1_organizations__org_id__factory_gallery_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GalleryWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GalleryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "factory_profile_missing / file_not_found"
+          },
+          "409": {
+            "description": "version_mismatch / gallery_limit_reached / file_not_scanned"
+          },
+          "422": {
+            "description": "validation / file_purpose_mismatch"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Gallery",
+        "tags": [
+          "Factory"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/factory/overview": {
+      "get": {
+        "operationId": "get_overview_v1_organizations__org_id__factory_overview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found / factory_profile_missing"
+          },
+          "409": {
+            "description": "version_mismatch / capability_limit_reached"
+          },
+          "422": {
+            "description": "validation / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch / invalid_size_range"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Overview",
+        "tags": [
+          "Factory"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/factory/verification": {
+      "get": {
+        "operationId": "get_verification_v1_organizations__org_id__factory_verification_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Verification",
+        "tags": [
+          "Verification"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/factory/verification/requests": {
+      "post": {
+        "description": "T1: submit for review (or re-review, when already verified). Owner only.",
+        "operationId": "submit_request_v1_organizations__org_id__factory_verification_requests_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / verification_owner_required"
+          },
+          "404": {
+            "description": "not_found / file not found / verification_request"
+          },
+          "409": {
+            "description": "verification_already_open / verification_state_changed / version_mismatch / verification_profile_incomplete / verification_cooldown / file_not_scanned"
+          },
+          "422": {
+            "description": "validation_error / verification_documents_missing / verification_document_needs_replacement / file_purpose_mismatch"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Submit Request",
+        "tags": [
+          "Verification"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/factory/verification/requests/{request_id}/documents": {
+      "post": {
+        "description": "Attach evidence to the open re-review (PD-22). Owner only.",
+        "operationId": "add_documents_v1_organizations__org_id__factory_verification_requests__request_id__documents_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddDocumentsWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / verification_owner_required"
+          },
+          "404": {
+            "description": "not_found / file not found / verification_request"
+          },
+          "409": {
+            "description": "verification_already_open / verification_state_changed / version_mismatch / verification_profile_incomplete / verification_cooldown / file_not_scanned"
+          },
+          "422": {
+            "description": "validation_error / verification_documents_missing / verification_document_needs_replacement / file_purpose_mismatch"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Add Documents",
+        "tags": [
+          "Verification"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/factory/verification/requests/{request_id}/withdraw": {
+      "post": {
+        "description": "T2: withdraw an open review. Owner only; a re-review cannot be withdrawn.",
+        "operationId": "withdraw_request_v1_organizations__org_id__factory_verification_requests__request_id__withdraw_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "forbidden / verification_owner_required"
+          },
+          "404": {
+            "description": "not_found / file not found / verification_request"
+          },
+          "409": {
+            "description": "verification_already_open / verification_state_changed / version_mismatch / verification_profile_incomplete / verification_cooldown / file_not_scanned"
+          },
+          "422": {
+            "description": "validation_error / verification_documents_missing / verification_document_needs_replacement / file_purpose_mismatch"
+          },
+          "429": {
+            "description": "rate_limited"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Withdraw Request",
+        "tags": [
+          "Verification"
+        ]
+      }
+    },
     "/v1/organizations/{org_id}/files": {
       "get": {
         "operationId": "list_files_v1_organizations__org_id__files_get",
@@ -4120,6 +8789,23 @@
               "title": "X-File-Name",
               "type": "string"
             }
+          },
+          {
+            "description": "What the file is for (Phase 4): general (default), gallery (PNG or JPEG only) or verification.",
+            "in": "header",
+            "name": "x-file-purpose",
+            "required": false,
+            "schema": {
+              "default": "general",
+              "description": "What the file is for (Phase 4): general (default), gallery (PNG or JPEG only) or verification.",
+              "enum": [
+                "general",
+                "gallery",
+                "verification"
+              ],
+              "title": "X-File-Purpose",
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -4172,10 +8858,13 @@
             "description": "payload_too_large"
           },
           "422": {
-            "description": "file_name_invalid / file_type_not_allowed / file_type_mismatch / file_content_rejected / file_empty"
+            "description": "file_name_invalid / file_type_not_allowed / file_type_mismatch / file_content_rejected / file_empty / file_purpose_mismatch / file_rejected_malware"
           },
           "429": {
             "description": "quota_exceeded"
+          },
+          "503": {
+            "description": "scanner_unavailable"
           }
         },
         "security": [
@@ -4890,6 +9579,32 @@
         "summary": "Transfer Ownership",
         "tags": [
           "Organizations"
+        ]
+      }
+    },
+    "/v1/vocabulary": {
+      "get": {
+        "operationId": "read_vocabulary_v1_vocabulary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VocabularyRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Vocabulary",
+        "tags": [
+          "Vocabulary"
         ]
       }
     }

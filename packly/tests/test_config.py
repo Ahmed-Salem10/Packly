@@ -50,6 +50,10 @@ _ENV_VARS = (
     "SESSION_ABSOLUTE_DAYS",
     "SESSION_IDLE_DAYS",
     "SESSION_REFRESH_RECOVERY_SECONDS",
+    "SCANNER_BACKEND",
+    "CLAMD_HOST",
+    "CLAMD_PORT",
+    "SCANNER_TIMEOUT_SECONDS",
 )
 APP_ORIGIN = "https://app.example.invalid"
 DEV_ORIGIN = "http://localhost:5173"
@@ -98,6 +102,8 @@ def make(**overrides: Any) -> Settings:
         "auth_cookie_secure": True,
         "database_ssl_root_cert": CA_FILE,
         "storage_root": "/data/files",
+        "scanner_backend": "clamd",
+        "clamd_host": "clamd.internal",
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)  # type: ignore[call-arg]
@@ -770,6 +776,8 @@ def _without_auth(**overrides: Any) -> dict[str, Any]:
         "email_from": SENDER,
         "database_ssl_root_cert": CA_FILE,
         "storage_root": "/data/files",
+        "scanner_backend": "clamd",
+        "clamd_host": "clamd.internal",
     }
     values.update(overrides)
     return values
@@ -873,3 +881,26 @@ def test_production_refuses_an_unsafe_storage_root(value):
 def test_storage_root_may_be_relative_outside_production():
     settings = make(app_env="development", storage_root="var/files")
     assert settings.storage_root == "var/files"
+
+
+# ───────────── Phase 4, Step 4.3: the upload scanner (TD-11) ─────────────
+def test_production_refuses_the_null_scanner():
+    with pytest.raises(ConfigError, match="SCANNER_BACKEND"):
+        make(scanner_backend="none")
+
+
+def test_production_requires_a_clamd_host():
+    with pytest.raises(ConfigError, match="CLAMD_HOST"):
+        make(clamd_host=None)
+
+
+def test_production_accepts_clamd():
+    settings = make()
+    assert settings.scanner_backend == "clamd"
+    assert settings.scanner_timeout_seconds == 30.0  # a default, not measured
+
+
+@pytest.mark.parametrize("value", [0.5, 301])
+def test_scanner_timeout_is_bounded(value):
+    with pytest.raises(ValueError):
+        make(scanner_timeout_seconds=value)

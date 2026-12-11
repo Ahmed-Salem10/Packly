@@ -100,7 +100,8 @@ INVENTORY = {
         "set_email_unverified",
         "update_user",
     },
-    "CapabilityRepository": {"create_capability", "get_by_id", "update_capability"},
+    # Phase 4, Step 4.2: capability writes moved to catalog.capabilities.
+    "CapabilityRepository": {"get_by_id"},
     "FactoryRepository": {
         "create_factory",
         "get_by_id",

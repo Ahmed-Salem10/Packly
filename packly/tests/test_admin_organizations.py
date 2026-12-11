@@ -10,6 +10,7 @@ import uuid
 from dataclasses import dataclass
 
 import pytest
+import sqlalchemy as sa
 from sqlalchemy import func, select, update
 
 from packly.core import audit
@@ -143,8 +144,20 @@ async def test_staff_rights_never_apply_to_tenant_routes(client, staff):
 # ───────────── directory ─────────────
 async def test_directory_lists_tenants_only_with_filters(client, db_session, staff):
     w = staff.world
+    # Phase 4: a factory is verified only through a grant (the database
+    # refuses a bare flag); a migrated grant stands in for the workflow.
+    grant = uuid.uuid4()
     await db_session.execute(
-        update(Organizations).where(Organizations.id == w.org_b).values(verified=True)
+        sa.text(
+            "INSERT INTO verification_grants (id, organization_id, kind, granted_seq)"
+            " VALUES (:g, :o, 'migrated', 1)"
+        ),
+        {"g": grant, "o": w.org_b},
+    )
+    await db_session.execute(
+        update(Organizations)
+        .where(Organizations.id == w.org_b)
+        .values(verified=True, verification_grant_id=grant, verification_seq=1)
     )
     await db_session.commit()
     seen: list[dict] = []
@@ -396,8 +409,15 @@ async def test_staff_route_refusals(client, staff, method, path, access):
     staff viewer 403 on staff_member routes; the lowest allowed role gets past
     authorization (any status but 401/403: 404 for the zero id, or 422)."""
     concrete = path
-    for name in ("{org_id}", "{factory_id}", "{capability_id}"):
+    for name in (
+        "{org_id}",
+        "{factory_id}",
+        "{capability_id}",
+        "{archive_id}",
+        "{value_id}",
+    ):
         concrete = concrete.replace(name, _ZERO)
+    concrete = concrete.replace("{list_name}", "packaging_type")
     body = {} if method in {"POST", "PATCH", "PUT"} else None
 
     async def status(who: str) -> int:
@@ -409,8 +429,13 @@ async def test_staff_route_refusals(client, staff, method, path, access):
 
     assert await status("anonymous") == 401
     assert await status("tenant_owner") == 403
-    if access == "staff_member":
+    if access == "staff_owner":  # Phase 4 vocabulary writes (PD-14)
+        assert await status("staff_viewer") == 403
+        assert await status("staff_member") == 403
+        assert await status("staff_owner") not in (401, 403)
+    elif access == "staff_member":
         assert await status("staff_viewer") == 403
         assert await status("staff_member") not in (401, 403)
     else:
+        assert access == "staff_viewer", access
         assert await status("staff_viewer") not in (401, 403)

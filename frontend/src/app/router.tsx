@@ -54,6 +54,33 @@ export const router = createBrowserRouter([
             .AdminOrganizationPage,
         }),
       },
+      // Phase 4, Step 4.7: staff verification and vocabulary.
+      {
+        path: "admin/verification",
+        lazy: async () => ({
+          Component: (await import("../pages/admin/verification/AdminVerificationQueuePage"))
+            .AdminVerificationQueuePage,
+        }),
+      },
+      {
+        path: "admin/verification/:requestId",
+        lazy: async () => ({
+          Component: (await import("../pages/admin/verification/AdminVerificationRequestPage"))
+            .AdminVerificationRequestPage,
+        }),
+      },
+      {
+        path: "admin/vocabulary",
+        lazy: async () => ({
+          Component: (await import("../pages/admin/vocabulary/AdminVocabularyPage")).AdminVocabularyPage,
+        }),
+      },
+      {
+        path: "admin/vocabulary/unmapped",
+        lazy: async () => ({
+          Component: (await import("../pages/admin/vocabulary/AdminUnmappedPage")).AdminUnmappedPage,
+        }),
+      },
       {
         path: "o/:orgId",
         lazy: async () => ({
@@ -84,6 +111,37 @@ export const router = createBrowserRouter([
             lazy: async () => ({
               Component: (await import("../pages/organizations/OrgSettingsPage"))
                 .OrgSettingsPage,
+            }),
+          },
+          // Phase 4, Step 4.7: factory self-service (factory organizations only).
+          {
+            path: "factory/setup",
+            lazy: async () => ({
+              Component: (await import("../pages/factory/FactorySetupPage")).FactorySetupPage,
+            }),
+          },
+          {
+            path: "factory/profile",
+            lazy: async () => ({
+              Component: (await import("../pages/factory/FactoryProfilePage")).FactoryProfilePage,
+            }),
+          },
+          {
+            path: "factory/products",
+            lazy: async () => ({
+              Component: (await import("../pages/factory/FactoryProductsPage")).FactoryProductsPage,
+            }),
+          },
+          {
+            path: "factory/gallery",
+            lazy: async () => ({
+              Component: (await import("../pages/factory/FactoryGalleryPage")).FactoryGalleryPage,
+            }),
+          },
+          {
+            path: "factory/verification",
+            lazy: async () => ({
+              Component: (await import("../pages/factory/FactoryVerificationPage")).FactoryVerificationPage,
             }),
           },
           { path: "*", element: <NotFoundPage /> },

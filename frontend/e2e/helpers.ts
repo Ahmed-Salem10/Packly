@@ -39,6 +39,30 @@ export function seedStaff(email: string, role: "member" | "viewer"): void {
   });
 }
 
+/**
+ * Test-only: make an existing, verified user an OWNER of packly_e2e's staff
+ * organization, for the owner-only staff screens (vocabulary mapping). A
+ * separate command on purpose: `seedStaff` never grants owner.
+ */
+export function seedStaffOwner(email: string): void {
+  execFileSync("uv", ["run", "python", "scripts/e2e_server.py", "seed-staff-owner", "--email", email], {
+    cwd: BACKEND,
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+}
+
+/**
+ * Test-only: one unclaimed legacy factory with an unmatched governorate text
+ * in packly_e2e (`e2e_server.py seed-unmapped`, Step 4.7), as the M2
+ * migration leaves them for staff to map.
+ */
+export function seedUnmapped(text: string): void {
+  execFileSync("uv", ["run", "python", "scripts/e2e_server.py", "seed-unmapped", "--text", text], {
+    cwd: BACKEND,
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+}
+
 export function freshEmail(tag = "u"): string {
   return `e2e-${tag}-${Date.now()}-${crypto.randomBytes(3).toString("hex")}@example.com`;
 }

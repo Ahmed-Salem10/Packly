@@ -99,7 +99,7 @@ function Find-Leak([string]$Text, [string[]]$Secrets, [string[]]$Markers) {
 
 $EnvNames = @('APP_ENV', 'DATABASE_URL', 'REDIS_URL', 'JWT_SECRET_KEY', 'OTP_SECRET_KEY', 'FORWARDED_ALLOW_IPS',
     'EMAIL_PROVIDER', 'RESEND_API_KEY', 'EMAIL_FROM', 'AUTH_ALLOWED_ORIGINS', 'AUTH_COOKIE_SECURE',
-    'DATABASE_SSL_ROOT_CERT', 'REDIS_SSL_CA_CERTS', 'IS_PRODUCTION', 'LLM_KEY')
+    'DATABASE_SSL_ROOT_CERT', 'REDIS_SSL_CA_CERTS', 'IS_PRODUCTION', 'LLM_KEY', 'SCANNER_BACKEND', 'CLAMD_HOST')
 $SavedEnv = @{}
 foreach ($n in $EnvNames) { $SavedEnv[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
 
@@ -116,6 +116,10 @@ function Set-ProductionEnv {
     $env:AUTH_ALLOWED_ORIGINS = 'https://app.example.invalid'
     $env:AUTH_COOKIE_SECURE = 'true'
     $env:DATABASE_SSL_ROOT_CERT = '/ca/ca.pem'
+    # Step 4.3: production refuses to start without the clamd scanner. The host
+    # is never contacted here (/healthz does not depend on it).
+    $env:SCANNER_BACKEND = 'clamd'
+    $env:CLAMD_HOST = $BlackHole
     foreach ($n in @('IS_PRODUCTION', 'LLM_KEY', 'REDIS_SSL_CA_CERTS')) { Remove-Item "Env:$n" -ErrorAction SilentlyContinue }
 }
 
@@ -126,7 +130,8 @@ $script:ResendKey = New-Secret
 $Secrets = @($script:Jwt, $script:Otp, $script:DummyPw, $script:ResendKey)
 $EnvArgs = @('-e', 'APP_ENV', '-e', 'DATABASE_URL', '-e', 'REDIS_URL', '-e', 'JWT_SECRET_KEY',
     '-e', 'OTP_SECRET_KEY', '-e', 'FORWARDED_ALLOW_IPS', '-e', 'EMAIL_PROVIDER', '-e', 'RESEND_API_KEY',
-    '-e', 'EMAIL_FROM', '-e', 'AUTH_ALLOWED_ORIGINS', '-e', 'AUTH_COOKIE_SECURE', '-e', 'DATABASE_SSL_ROOT_CERT')
+    '-e', 'EMAIL_FROM', '-e', 'AUTH_ALLOWED_ORIGINS', '-e', 'AUTH_COOKIE_SECURE', '-e', 'DATABASE_SSL_ROOT_CERT',
+    '-e', 'SCANNER_BACKEND', '-e', 'CLAMD_HOST')
 
 $Handler = New-Object System.Net.Http.HttpClientHandler
 $Handler.UseProxy = $false
@@ -250,7 +255,9 @@ print(json.dumps({
         @{ Name = 'group-writable CA file'; Set = @{ DATABASE_SSL_ROOT_CERT = '/ca/group-writable.pem' }; Drop = @(); Expect = 'must not be group- or world-writable' },
         @{ Name = 'REDIS_URL redis://'; Set = @{ REDIS_URL = "redis://:$($script:DummyPw)@${BlackHole}:6379/0" }; Drop = @(); Expect = 'REDIS_URL must use rediss://' },
         @{ Name = 'rediss:// without password'; Set = @{ REDIS_URL = "rediss://${BlackHole}:6380/0" }; Drop = @(); Expect = 'REDIS_URL must include a password' },
-        @{ Name = 'ssl_cert_reqs=none in REDIS_URL'; Set = @{ REDIS_URL = "rediss://:$($script:DummyPw)@${BlackHole}:6380/0?ssl_cert_reqs=none" }; Drop = @(); Expect = 'REDIS_URL must not contain query parameters' }
+        @{ Name = 'ssl_cert_reqs=none in REDIS_URL'; Set = @{ REDIS_URL = "rediss://:$($script:DummyPw)@${BlackHole}:6380/0?ssl_cert_reqs=none" }; Drop = @(); Expect = 'REDIS_URL must not contain query parameters' },
+        @{ Name = 'SCANNER_BACKEND=none'; Set = @{ SCANNER_BACKEND = 'none' }; Drop = @(); Expect = "SCANNER_BACKEND must be 'clamd'" },
+        @{ Name = 'missing CLAMD_HOST'; Set = @{}; Drop = @('CLAMD_HOST'); Expect = 'CLAMD_HOST is required' }
     )
     foreach ($case in $cases) {
         Set-ProductionEnv

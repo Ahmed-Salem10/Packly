@@ -25,6 +25,11 @@ Access classes:
 * org_viewer_self_or_owner: ``OrgAccess(viewer)``, then the service allows
   the caller on their own membership (leave) and owners on anyone else's;
   others get 403. Since Step 2.5 (member removal).
+* staff_owner: platform staff owners only (Phase 4, vocabulary writes).
+* factory_org_viewer / factory_org_member: ``FactoryOrgAccess``, a
+  membership with at least that role in the path organization AND that
+  organization is a factory; non-members and non-factory orgs get 404, a
+  role too low 403. Since Phase 4, Step 4.1.
 
 Note: the framework documentation routes are listed because this inventory
 is built from the test app. Production does not register them (Step 2.8, H3:
@@ -120,6 +125,68 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/v1/admin/organizations/{org_id}/members"): "staff_viewer",
     ("PUT", "/v1/admin/organizations/{org_id}/verification"): "staff_member",
     ("GET", "/v1/admin/audit-events"): "staff_viewer",
+    # Vocabulary (Phase 4, Step 4.0): any signed-in user reads the lists;
+    # staff viewers read the admin views; only staff owners write (PD-14).
+    ("GET", "/v1/vocabulary"): "authenticated",
+    ("GET", "/v1/admin/vocabulary/unmapped"): "staff_viewer",
+    ("POST", "/v1/admin/vocabulary/unmapped/{archive_id}/map"): "staff_owner",
+    ("GET", "/v1/admin/vocabulary/{list_name}"): "staff_viewer",
+    ("POST", "/v1/admin/vocabulary/{list_name}"): "staff_owner",
+    ("PATCH", "/v1/admin/vocabulary/{list_name}/{value_id}"): "staff_owner",
+    # Factory self-service profile (Phase 4, Step 4.1): FactoryOrgAccess,
+    # members of a factory organization only (viewer reads, member writes);
+    # everyone else, including buyer and staff orgs, gets the same 404.
+    ("GET", "/v1/organizations/{org_id}/factory"): "factory_org_viewer",
+    ("PUT", "/v1/organizations/{org_id}/factory"): "factory_org_member",
+    # Phase 4, Step 4.2: capabilities and the dashboard overview.
+    ("GET", "/v1/organizations/{org_id}/factory/overview"): "factory_org_viewer",
+    # Step 4.3: the gallery.
+    ("GET", "/v1/organizations/{org_id}/factory/gallery"): "factory_org_viewer",
+    ("PUT", "/v1/organizations/{org_id}/factory/gallery"): "factory_org_member",
+    # Step 4.4: verification. Writes on the factory side are owner-only in
+    # the service (PD-18: a member gets 403 verification_owner_required).
+    ("GET", "/v1/organizations/{org_id}/factory/verification"): "factory_org_viewer",
+    (
+        "POST",
+        "/v1/organizations/{org_id}/factory/verification/requests",
+    ): "factory_org_member",
+    (
+        "POST",
+        "/v1/organizations/{org_id}/factory/verification/requests/{request_id}/documents",
+    ): "factory_org_member",
+    (
+        "POST",
+        "/v1/organizations/{org_id}/factory/verification/requests/{request_id}/withdraw",
+    ): "factory_org_member",
+    ("GET", "/v1/admin/verification/requests"): "staff_viewer",
+    ("GET", "/v1/admin/verification/requests/{request_id}"): "staff_viewer",
+    (
+        "GET",
+        "/v1/admin/verification/requests/{request_id}/documents/{file_id}/content",
+    ): "staff_viewer",
+    (
+        "POST",
+        "/v1/admin/verification/requests/{request_id}/documents/{file_id}/review",
+    ): "staff_member",
+    ("POST", "/v1/admin/verification/requests/{request_id}/approve"): "staff_member",
+    (
+        "POST",
+        "/v1/admin/verification/requests/{request_id}/request-changes",
+    ): "staff_member",
+    ("POST", "/v1/admin/verification/requests/{request_id}/reject"): "staff_member",
+    ("GET", "/v1/admin/verification/organizations/{org_id}"): "staff_viewer",
+    ("POST", "/v1/admin/verification/organizations/{org_id}/revoke"): "staff_member",
+    ("POST", "/v1/admin/verification/organizations/{org_id}/override"): "staff_owner",
+    ("GET", "/v1/organizations/{org_id}/factory/capabilities"): "factory_org_viewer",
+    ("POST", "/v1/organizations/{org_id}/factory/capabilities"): "factory_org_member",
+    (
+        "PATCH",
+        "/v1/organizations/{org_id}/factory/capabilities/{capability_id}",
+    ): "factory_org_member",
+    (
+        "DELETE",
+        "/v1/organizations/{org_id}/factory/capabilities/{capability_id}",
+    ): "factory_org_member",
 }
 
 _ZERO_ID = "00000000-0000-0000-0000-000000000000"
@@ -187,6 +254,9 @@ async def test_protected_routes_reject_anonymous_requests(
     concrete = concrete.replace("{org_id}", _ZERO_ID)
     concrete = concrete.replace("{user_id}", _ZERO_ID)
     concrete = concrete.replace("{invitation_id}", _ZERO_ID)
+    concrete = concrete.replace("{archive_id}", _ZERO_ID)
+    concrete = concrete.replace("{value_id}", _ZERO_ID)
+    concrete = concrete.replace("{list_name}", "packaging_type")
     r = await client.request(method, concrete, json={})
     assert r.status_code == 401
     assert r.json()["code"] == "unauthorized"
@@ -211,6 +281,9 @@ async def test_refresh_cookie_alone_never_authenticates(
     concrete = concrete.replace("{org_id}", _ZERO_ID)
     concrete = concrete.replace("{user_id}", _ZERO_ID)
     concrete = concrete.replace("{invitation_id}", _ZERO_ID)
+    concrete = concrete.replace("{archive_id}", _ZERO_ID)
+    concrete = concrete.replace("{value_id}", _ZERO_ID)
+    concrete = concrete.replace("{list_name}", "packaging_type")
     cookie = {"Cookie": f"__Host-packly_rt={issued.refresh_token}"}
     for headers in (cookie, {**cookie, "Authorization": "Bearer invalid"}):
         client.cookies.clear()

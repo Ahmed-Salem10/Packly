@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Literal
 
 from pydantic import (
     BaseModel,
@@ -12,6 +12,7 @@ from pydantic import (
 )
 
 from packly.modules.catalog.models import FactoryKind
+from packly.modules.catalog.units import MoqUnit
 from packly.modules.identity.utils.phone import normalize_phone
 
 # ───────────────────────── Reusable types ─────────────────────────
@@ -37,15 +38,6 @@ Minutes = Annotated[int, Field(ge=0, le=100_000)]
 Moq = Annotated[int, Field(gt=0, le=100_000_000)]
 LeadDays = Annotated[int, Field(gt=0, le=3650)]
 Tags = Annotated[list[Tag], Field(max_length=30)]
-
-
-def _clean_tags(values: list[str]) -> list[str]:
-    """lower-case + de-duplicate (keeps order).
-
-    Matching uses the Postgres `&&` operator, which is case-sensitive, so
-    "Cotton" and "cotton" must be stored identically.
-    """
-    return list(dict.fromkeys(v.lower() for v in values))
 
 
 # ───────────────────────── Base classes ─────────────────────────
@@ -79,6 +71,19 @@ def _normalize_wa_phone(v: str | None) -> str | None:
 
 
 # ───────────────────────── Capability ─────────────────────────
+# Phase 4 (PD-16): the staff routes keep the field names. ``product_type``
+# takes a packaging-type or product-type code (or an exactly matching legacy
+# text); ``materials`` and ``printing`` take material and printing-method
+# codes. Responses return codes and add the Arabic labels. The other fields
+# are additive and optional.
+Offering = Literal["product", "service"]
+SizeMm = Annotated[int, Field(ge=1, le=10_000)]
+
+
+def _dedupe(values: list[str]) -> list[str]:
+    return list(dict.fromkeys(values))
+
+
 class CapabilityCreate(StrictIn):
     product_type: ProductType
     summary: Summary
@@ -86,16 +91,31 @@ class CapabilityCreate(StrictIn):
     lead_days: LeadDays
     materials: Tags = Field(default_factory=list)
     printing: Tags = Field(default_factory=list)
+    offering: Offering = "product"
+    moq_unit: MoqUnit = MoqUnit.piece
+    finishes: Tags = Field(default_factory=list)
+    size_min_mm: SizeMm | None = None
+    size_max_mm: SizeMm | None = None
 
-    @field_validator("materials", "printing")
+    @field_validator("materials", "printing", "finishes")
     @classmethod
     def _tags(cls, v: list[str]) -> list[str]:
-        return _clean_tags(v)
+        return _dedupe(v)
 
 
 class CapabilityUpdate(StrictIn):
     non_nullable = frozenset(
-        {"product_type", "summary", "moq", "lead_days", "materials", "printing"}
+        {
+            "product_type",
+            "summary",
+            "moq",
+            "lead_days",
+            "materials",
+            "printing",
+            "offering",
+            "moq_unit",
+            "finishes",
+        }
     )
 
     product_type: ProductType | None = None
@@ -104,11 +124,16 @@ class CapabilityUpdate(StrictIn):
     lead_days: LeadDays | None = None
     materials: Tags | None = None
     printing: Tags | None = None
+    offering: Offering | None = None
+    moq_unit: MoqUnit | None = None
+    finishes: Tags | None = None
+    size_min_mm: SizeMm | None = None
+    size_max_mm: SizeMm | None = None
 
-    @field_validator("materials", "printing")
+    @field_validator("materials", "printing", "finishes")
     @classmethod
     def _tags(cls, v: list[str] | None) -> list[str] | None:
-        return None if v is None else _clean_tags(v)
+        return None if v is None else _dedupe(v)
 
 
 class CapabilityResponse(ORMOut):
@@ -116,12 +141,26 @@ class CapabilityResponse(ORMOut):
     # never appear in a response. Only the fields listed below are serialized.
     id: uuid.UUID
     factory_id: uuid.UUID
-    product_type: str
+    # The most specific code: the product type, else the packaging type.
+    # NULL while an unmatched legacy value waits for staff mapping.
+    product_type: str | None
+    product_type_label_ar: str | None
+    packaging_type: str | None
+    offering: str
     summary: str
     moq: int
+    moq_unit: str
     lead_days: int
+    lead_time_unit: str
     materials: list[str]
+    materials_label_ar: list[str]
     printing: list[str]
+    printing_label_ar: list[str]
+    finishes: list[str]
+    size_min_mm: int | None
+    size_max_mm: int | None
+    needs_mapping: bool
+    version: int
     created_at: datetime
     updated_at: datetime
 
@@ -164,12 +203,23 @@ class FactoryResponse(ORMOut):
     id: uuid.UUID
     org_id: uuid.UUID | None
     name: str
-    governorate: str
+    # A vocabulary code since Phase 4 (PD-16: same field name; requests accept
+    # a code or an exactly matching legacy text). NULL while an unmatched
+    # legacy value waits for staff mapping.
+    governorate: str | None
+    governorate_label_ar: str | None
     wa_phone: str
     kind: FactoryKind
     active: bool
     response_rate: float | None
     avg_reply_min: int | None
+    city: str | None
+    address: str | None
+    description: str | None
+    established_year: int | None
+    workforce_band: str | None
+    coverage_all: bool
+    version: int
     created_at: datetime
     updated_at: datetime
 

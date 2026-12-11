@@ -231,6 +231,15 @@ JOBS_OLDEST_QUEUED = gauge(
     "Age of the oldest due queued job (sampled).",
     ("queue",),
 )
+# Phase 4, Step 4.5: the verification queue (technical design 12).
+VERIFICATION_OPEN = gauge(
+    "packly_verification_open_requests", "Open verification requests.", ("kind",)
+)
+VERIFICATION_OLDEST = gauge(
+    "packly_verification_oldest_open_seconds",
+    "Age of the oldest open verification request (0 when none).",
+    (),
+)
 WORKERS_LIVE = gauge("workers_live", "Workers with a recent heartbeat (sampled).", ())
 WORKER_HEARTBEAT_AGE = gauge(
     "worker_heartbeat_max_age_seconds",

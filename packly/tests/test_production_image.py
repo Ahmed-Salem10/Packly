@@ -253,6 +253,10 @@ def production_env(
         "AUTH_COOKIE_SECURE=true",
         "-e",
         f"DATABASE_SSL_ROOT_CERT={ca}",
+        "-e",
+        "SCANNER_BACKEND=clamd",
+        "-e",
+        "CLAMD_HOST=clamd.internal",
     ]
 
 

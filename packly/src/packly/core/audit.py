@@ -43,6 +43,29 @@ AuditAction = Literal[
     "job.cancelled",
     "file.uploaded",
     "file.deleted",
+    "file.scan_rejected",
+    "vocabulary.created",
+    "vocabulary.updated",
+    "vocabulary.deactivated",
+    "vocabulary.reactivated",
+    "vocabulary.legacy_mapped",
+    "factory.profile_created",
+    "factory.profile_updated",
+    "factory.linked",
+    "factory.unlinked",
+    "capability.created",
+    "capability.updated",
+    "capability.deleted",
+    "verification.submitted",
+    "verification.withdrawn",
+    "verification.documents_added",
+    "verification.document_reviewed",
+    "verification.document_viewed",
+    "verification.approved",
+    "verification.changes_requested",
+    "verification.rejected",
+    "verification.revoked",
+    "verification.override_granted",
 ]
 
 ALLOWED_METADATA: dict[str, frozenset[str]] = {
@@ -66,6 +89,36 @@ ALLOWED_METADATA: dict[str, frozenset[str]] = {
     # File storage step: target is the file; "type" is its extension.
     "file.uploaded": frozenset({"type"}),
     "file.deleted": frozenset({"type"}),
+    "file.scan_rejected": frozenset({"type"}),
+    # Phase 4, Step 4.0: staff vocabulary management (PD-14); target is the
+    # value (or the archive row for a manual legacy mapping).
+    "vocabulary.created": frozenset({"list", "code"}),
+    "vocabulary.updated": frozenset({"list", "code", "fields"}),
+    "vocabulary.deactivated": frozenset({"list", "code"}),
+    "vocabulary.reactivated": frozenset({"list", "code"}),
+    "vocabulary.legacy_mapped": frozenset({"source_column", "list"}),
+    # Phase 4, Step 4.1: catalog writes from the factory and staff routes
+    # (technical design 4.5); "source" is "factory" or "staff".
+    "factory.profile_created": frozenset({"source"}),
+    "factory.profile_updated": frozenset({"source", "fields"}),
+    "factory.linked": frozenset({"source"}),
+    "factory.unlinked": frozenset({"source"}),
+    "capability.created": frozenset({"source"}),
+    "capability.updated": frozenset({"source", "fields"}),
+    "capability.deleted": frozenset({"source"}),
+    # Phase 4, Step 4.4: verification (requirements 8.3). Reasons are the
+    # PD-5 codes; "source" is factory, profile_edit, staff, re_review or
+    # system. Notes are never audited.
+    "verification.submitted": frozenset({"kind", "source"}),
+    "verification.withdrawn": frozenset({"kind", "source"}),
+    "verification.documents_added": frozenset({"document_types"}),
+    "verification.document_reviewed": frozenset({"document_type", "review_status"}),
+    "verification.document_viewed": frozenset({"document_type"}),
+    "verification.approved": frozenset({"kind", "reasons"}),
+    "verification.changes_requested": frozenset({"reasons"}),
+    "verification.rejected": frozenset({"kind", "reasons"}),
+    "verification.revoked": frozenset({"reason", "source"}),
+    "verification.override_granted": frozenset(),
 }
 
 # Identifiers only: lower-case words, field names, uuids, OS user names.
