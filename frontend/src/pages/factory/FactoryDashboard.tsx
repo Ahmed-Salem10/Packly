@@ -35,7 +35,7 @@ export function FactoryDashboard({ created }: { created: boolean }) {
         )}
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <section aria-labelledby="card-verification">
+        <section aria-label="التوثيق">
           {verification.isPending ? (
             <LoadingCard label="جارٍ تحميل حالة التوثيق" />
           ) : verification.isError ? (
@@ -44,7 +44,7 @@ export function FactoryDashboard({ created }: { created: boolean }) {
             <VerificationCard data={verification.data} overview={overview.data} base={base} canAct={role === "owner"} />
           )}
         </section>
-        <section aria-labelledby="card-completeness">
+        <section aria-label="اكتمال الملف">
           {overview.isPending ? (
             <LoadingCard label="جارٍ تحميل اكتمال الملف" />
           ) : overview.isError ? (
@@ -70,7 +70,7 @@ export function FactoryDashboard({ created }: { created: boolean }) {
         {overview.data && <CapabilitiesCard data={overview.data} base={base} />}
         {verification.data && <DocumentsCard data={verification.data} base={base} />}
         {overview.data && <ActionsCard data={overview.data} base={base} canAct={canAct} />}
-        <section aria-labelledby="card-team">
+        <section aria-label="الفريق">
           <Card className="flex h-full flex-col gap-3 p-6">
             <h2 id="card-team" className="text-title font-bold">
               الفريق
@@ -179,7 +179,7 @@ function CapabilitiesCard({ data, base }: { data: FactoryOverview; base: string 
   const vocabulary = useVocabulary();
   const c = data.capabilities;
   return (
-    <section aria-labelledby="card-capabilities">
+    <section aria-label="المنتجات والخدمات">
       <Card className="flex h-full flex-col gap-3 p-6">
         <h2 id="card-capabilities" className="text-title font-bold">
           المنتجات والخدمات
@@ -250,7 +250,7 @@ export function documentStatus(data: Verification, type: string): { text: string
 
 function DocumentsCard({ data, base }: { data: Verification; base: string }) {
   return (
-    <section aria-labelledby="card-documents">
+    <section aria-label="المستندات المطلوبة">
       <Card className="flex h-full flex-col gap-3 p-6">
         <h2 id="card-documents" className="text-title font-bold">
           المستندات المطلوبة
@@ -279,7 +279,7 @@ function DocumentsCard({ data, base }: { data: Verification; base: string }) {
 
 function ActionsCard({ data, base, canAct }: { data: FactoryOverview; base: string; canAct: boolean }) {
   return (
-    <section aria-labelledby="card-actions">
+    <section aria-label="الإجراءات المطلوبة">
       <Card className="flex h-full flex-col gap-3 p-6">
         <h2 id="card-actions" className="text-title font-bold">
           الإجراءات المطلوبة
