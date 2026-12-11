@@ -1461,7 +1461,7 @@ claimed; handlers are written to be repeated safely.
 synchronous Redis path (TD1, bounded by 1 s timeouts); nothing was deployed
 and no real provider credentials were used.
 
-## Phase 4 — Factory self-service (Stage 4B in progress, branch `feat/phase-4-factory-self-service`)
+## Phase 4 — Factory self-service (Steps 4.0–4.8 done, not merged, branch `feat/phase-4-factory-self-service`)
 
 Base: `main` at `4569ae2` (Phase 3 merge `d49637a` plus the setup-uv bump,
 PR #14). Design documents: `docs/phase-4/` (requirements, technical design,
@@ -1482,7 +1482,8 @@ Review: PR #16.
 | 4.6 | Frontend foundations: files, factory, verification and vocabulary features; `react/no-danger` equivalent lint rule | `e940725` |
 | ci | `verify-image.ps1` gives its valid production environment the Step 4.3 scanner settings | `c16a3dc` |
 | 4.7 | Pages (requirements 12), browser tests J1–J6, isolation, axe, 360 px; `seed-unmapped` (test-only) | `4182f1e` |
-| 4.8 | Final gate, adversarial review of T-1–T-17, documentation; browser test of staff-owner mapping with the test-only `seed-staff-owner`; `seed-unmapped` repeatable (unique factory phone); follow-up: guard tests for every seed command, mutation regression tests, staff-decision cache refresh | `018c2f3` and the follow-up commit |
+| 4.8 | Final gate, adversarial review of T-1–T-17, documentation; browser test of staff-owner mapping with the test-only `seed-staff-owner`; `seed-unmapped` repeatable (unique factory phone); follow-up: guard tests for every seed command, mutation regression tests, staff-decision cache refresh | `018c2f3`, `a178c83` |
+| fix | Firefox "Page crashed" in the axe scan of the factory home: the six dashboard sections are named with `aria-label` instead of `aria-labelledby`; unit test of their region names | `f2d73d6` |
 
 **CI failure at Step 4.6 (`e940725`), diagnosed from the job logs:**
 - *Production image and TLS integration:* the pytest part passed (14);
@@ -1559,10 +1560,49 @@ commands run in `packly/`, frontend in `frontend/`.
   skip.
 - The warnings are PyJWT's notice about the 13-byte CI test secret.
 - The three-browser run (Chromium, Firefox, WebKit) is the CI browser job,
-  not repeated locally. Only the CI run on PR #16's final head counts; this
-  file cannot name that commit, so the SHA and results are in the PR. Earlier
-  runs do not count: the one on `4182f1e` was cancelled when `018c2f3`
-  superseded it.
+  not repeated locally. Earlier runs do not count: the one on `4182f1e` was
+  cancelled when `018c2f3` superseded it, and the one on `a178c83` failed
+  (below).
+
+### Firefox crash fix and final CI (2026-12-11)
+
+**CI on `a178c83`** (run `48176720934`): every job passed except the browser
+job, where two Firefox tests failed with "Page crashed" during the axe scan
+of the factory home: `e2e/organizations.spec.ts:85` (E2) and
+`e2e/factory.spec.ts:80` (J1).
+
+**Fix (`f2d73d6`, frontend only, two files):**
+`frontend/src/pages/factory/FactoryDashboard.tsx` names its six dashboard
+sections with `aria-label` (their visible heading text) instead of
+`aria-labelledby`, so their region names are unchanged. The new unit test
+`frontend/src/pages/factory/factoryDashboardRegions.test.tsx` checks each
+section's name and that no `aria-labelledby` remains. Recorded in the commit
+message: a controlled experiment crashed 8 of 8 runs with `aria-labelledby`
+and 0 of 8 with `aria-label`, and local Firefox passed both specs 10 of 10
+(`--repeat-each=5`). The underlying cause (Firefox, Playwright's Firefox
+build or axe) is not determined; the same workaround was used for the
+pending-invitations region (above).
+
+**CI on `f2d73d6`** (2026-12-11, `pull_request` event; run `48692836421`, and
+run `48692836363` for the dependency audit): all six checks succeeded —
+Code Quality & Tests; Frontend (types, lint, unit tests, build); Scanner
+(ClamAV); Production image and TLS integration; Browser tests BT0–BT12
+(Chromium, Firefox, WebKit); Dependency audit (pip-audit, npm audit). The
+browser job: 123 passed, 0 failed, 0 retried (Chromium 41, Firefox 41,
+WebKit 41; 22.1 min). Firefox `factory.spec.ts:80` passed (19.3 s) and
+`organizations.spec.ts:85` passed (3.7 s). One passing CI run is a single
+sample, not proof that the crash cannot recur.
+
+`f2d73d6` is the last code commit. The local final gate above ran before it;
+that commit changed only the two frontend files, and CI ran the full gate on
+it. A later commit that changes only this file starts a new CI run on the
+new head; that run's results are then the ones of record, in PR #16.
+
+**Merge and release:** no deployment workflow is present in the
+repository's inspected GitHub Actions workflows (`ci.yml`,
+`dependency-audit.yml`); external deployment automation has not been
+verified. The merge is the owner's decision; no review is recorded on
+PR #16. The release blockers below remain.
 
 **Scanner benchmark (Step 4.B): NOT run.** It needs the target staging host,
 which does not exist. Phase 4 is not production-ready.
