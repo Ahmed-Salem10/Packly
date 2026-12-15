@@ -91,6 +91,102 @@ def _verification(context: dict[str, Any], name: str) -> tuple[str, str]:
     )
 
 
+# Phase 5, Step 5.2: sourcing emails. The event is a code from this list and
+# the only other value is the RFQ number: no names, notes or prices; the
+# details are shown after sign-in.
+SOURCING_EVENTS: dict[str, tuple[str, str]] = {
+    "invited": (
+        "New request for quotation on Packly",
+        "A buyer invited your factory to quote on request {rfq}.",
+    ),
+    "invitation_revoked": (
+        "An invitation to quote was withdrawn on Packly",
+        "The buyer withdrew the invitation to quote on request {rfq}.",
+    ),
+    "quotation_submitted": (
+        "A quotation arrived on Packly",
+        "A factory submitted a quotation for your request {rfq}.",
+    ),
+    "deadline_extended": (
+        "A quotation deadline was extended on Packly",
+        "The buyer extended the quotation deadline of request {rfq}.",
+    ),
+    "cancelled": (
+        "A request for quotation was cancelled on Packly",
+        "The buyer cancelled request {rfq}.",
+    ),
+    # Step 5.4 (PD5-52): sent once per invitation, at the order's confirmation.
+    "not_selected": (
+        "A request for quotation was awarded on Packly",
+        "The buyer awarded request {rfq} to another factory.",
+    ),
+    "deadline_reminder": (
+        "A quotation deadline is near on Packly",
+        "The quotation deadline of request {rfq} is less than 24 hours away.",
+    ),
+}
+
+
+# Phase 5, Step 5.3: order mail carries only the order number.
+ORDER_EVENTS: dict[str, tuple[str, str]] = {
+    "awarded": (
+        "Your quotation was selected on Packly",
+        "The buyer selected your quotation. Order {order} awaits your confirmation.",
+    ),
+    # Step 5.4: the other party of each transition.
+    "confirmed": (
+        "An order was confirmed on Packly",
+        "The factory confirmed order {order}.",
+    ),
+    "declined": (
+        "An order was declined on Packly",
+        "The factory declined order {order}.",
+    ),
+    "started": (
+        "An order is in progress on Packly",
+        "The factory started work on order {order}.",
+    ),
+    "completed": (
+        "An order was completed on Packly",
+        "The buyer marked order {order} as completed.",
+    ),
+    "cancelled": (
+        "An order was cancelled on Packly",
+        "Order {order} was cancelled.",
+    ),
+    "completion_requested": (
+        "Completion of an order was requested on Packly",
+        "The factory asked you to confirm that order {order} is complete.",
+    ),
+}
+
+
+def _order(context: dict[str, Any], name: str) -> tuple[str, str]:
+    subject, line = ORDER_EVENTS[str(context["event"])]
+    order = _clean(context["order_number"], 20)
+    return (
+        subject,
+        (
+            f"Hello {_clean(name)},\n\n"
+            f"{line.format(order=order)}\n"
+            "Sign in to Packly to see the details."
+        ),
+    )
+
+
+def _sourcing(context: dict[str, Any], name: str) -> tuple[str, str]:
+    subject, line = SOURCING_EVENTS[str(context["event"])]
+    rfq = _clean(context["rfq_number"], 20)
+    return (
+        subject,
+        (
+            f"Hello {_clean(name)},\n\n"
+            f"{line.format(rfq=rfq)}\n"
+            "Sign in to Packly to see the details."
+        ),
+    )
+
+
 TEMPLATES: dict[str, Template] = {
     t.kind: t
     for t in (
@@ -114,6 +210,20 @@ TEMPLATES: dict[str, Template] = {
             True,
             frozenset({"outcome"}),
             _verification,
+        ),
+        Template(
+            "sourcing.updated",
+            "sourcing",
+            False,
+            frozenset({"event", "rfq_number"}),
+            _sourcing,
+        ),
+        Template(
+            "order.updated",
+            "orders",
+            True,
+            frozenset({"event", "order_number"}),
+            _order,
         ),
     )
 }

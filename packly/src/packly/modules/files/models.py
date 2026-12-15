@@ -28,7 +28,8 @@ class Files(Base, IdMixin):
         CheckConstraint("size_bytes > 0", name="size_positive"),
         CheckConstraint("char_length(sha256) = 64", name="sha256_hex"),
         CheckConstraint(
-            "purpose IN ('general', 'gallery', 'verification')", name="purpose_known"
+            "purpose IN ('general', 'gallery', 'verification', 'rfq', 'quotation')",
+            name="purpose_known",
         ),
         CheckConstraint(
             "(scanned_at IS NULL) = (scan_engine IS NULL)", name="scan_engine_with_scan"

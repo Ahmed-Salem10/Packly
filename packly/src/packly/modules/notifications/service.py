@@ -46,6 +46,53 @@ KINDS: dict[str, Kind] = {
     "verification.override_granted": Kind(
         "verification", frozenset(), "verification.updated"
     ),
+    # Phase 5, Step 5.2 (architecture section 7): owners and members of the
+    # organization concerned; ids only, never prices.
+    "rfq.invited": Kind(
+        "sourcing", frozenset({"rfq_id", "invitation_id"}), "sourcing.updated"
+    ),
+    "rfq.invitation_accepted": Kind(
+        "sourcing", frozenset({"rfq_id", "invitation_id"}), None
+    ),
+    "rfq.invitation_declined": Kind(
+        "sourcing", frozenset({"rfq_id", "invitation_id"}), None
+    ),
+    "rfq.invitation_revoked": Kind(
+        "sourcing", frozenset({"invitation_id"}), "sourcing.updated"
+    ),
+    "rfq.quotation_submitted": Kind(
+        "sourcing", frozenset({"rfq_id", "quotation_id"}), "sourcing.updated"
+    ),
+    "rfq.quotation_revised": Kind(
+        "sourcing", frozenset({"rfq_id", "quotation_id"}), None
+    ),
+    "rfq.quotation_withdrawn": Kind(
+        "sourcing", frozenset({"rfq_id", "quotation_id"}), None
+    ),
+    "rfq.deadline_extended": Kind(
+        "sourcing", frozenset({"invitation_id"}), "sourcing.updated"
+    ),
+    "rfq.closed": Kind("sourcing", frozenset({"invitation_id"}), None),
+    "rfq.cancelled": Kind("sourcing", frozenset({"invitation_id"}), "sourcing.updated"),
+    # Phase 5, Step 5.3: the winning factory; orders are transactional.
+    "rfq.awarded": Kind("orders", frozenset({"order_id"}), "order.updated"),
+    # Phase 5, Step 5.4: order transitions to the other party; factories not
+    # selected hear once, at confirmation (PD5-52; category sourcing).
+    "order.confirmed": Kind("orders", frozenset({"order_id"}), "order.updated"),
+    "order.declined": Kind("orders", frozenset({"order_id"}), "order.updated"),
+    "order.started": Kind("orders", frozenset({"order_id"}), "order.updated"),
+    "order.completed": Kind("orders", frozenset({"order_id"}), "order.updated"),
+    "order.cancelled": Kind("orders", frozenset({"order_id"}), "order.updated"),
+    "order.completion_requested": Kind(
+        "orders", frozenset({"order_id"}), "order.updated"
+    ),
+    "rfq.not_selected": Kind(
+        "sourcing", frozenset({"invitation_id"}), "sourcing.updated"
+    ),
+    # Phase 5, Step 5.5: one reminder per invitation and deadline (PD5-34).
+    "rfq.deadline_reminder": Kind(
+        "sourcing", frozenset({"invitation_id"}), "sourcing.updated"
+    ),
 }
 
 # Category -> whether the user may turn its email off. Security mail cannot
@@ -55,6 +102,8 @@ CATEGORIES: dict[str, bool] = {
     "invitations": True,
     "security": False,
     "verification": False,
+    "sourcing": True,  # Phase 5: email opt-out allowed, in-app always
+    "orders": False,  # Phase 5, Step 5.3: transactional, like verification
 }
 UNREAD_CAP = 100
 

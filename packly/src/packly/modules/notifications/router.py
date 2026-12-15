@@ -42,6 +42,10 @@ class NotificationRead(BaseModel):
     read_at: datetime | None
     organization: NotificationOrganization | None
     invitation_id: uuid.UUID | None = None
+    # Phase 5 (additive): the sourcing and order kinds link to these.
+    rfq_id: uuid.UUID | None = None
+    quotation_id: uuid.UUID | None = None
+    order_id: uuid.UUID | None = None
 
 
 class NotificationPage(BaseModel):
@@ -55,7 +59,7 @@ class UnreadCount(BaseModel):
 
 
 class EmailPreference(BaseModel):
-    category: Literal["invitations", "security", "verification"]
+    category: Literal["invitations", "security", "verification", "sourcing", "orders"]
     email_enabled: bool
     editable: bool
 
@@ -63,7 +67,7 @@ class EmailPreference(BaseModel):
 class EmailPreferenceUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    category: Literal["invitations"]
+    category: Literal["invitations", "sourcing"]
     email_enabled: bool
 
 
@@ -82,7 +86,15 @@ def _read(view: service.NotificationView) -> NotificationRead:
             else None
         ),
         invitation_id=uuid.UUID(invitation) if invitation else None,
+        rfq_id=_ref(view.data, "rfq_id"),
+        quotation_id=_ref(view.data, "quotation_id"),
+        order_id=_ref(view.data, "order_id"),
     )
+
+
+def _ref(data: dict, key: str) -> uuid.UUID | None:
+    value = data.get(key)
+    return uuid.UUID(value) if value else None
 
 
 def _no_store(response: Response) -> None:

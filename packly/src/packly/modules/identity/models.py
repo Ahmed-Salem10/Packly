@@ -76,6 +76,9 @@ class Organizations(Base, IdMixin, TimestampMixin):
             unique=True,
             postgresql_where=text("type = 'staff'"),
         ),
+        # Phase 5 (M5.1): target of the typed references that prove an RFQ's
+        # side is a buyer and an invitation's a factory (INV-05).
+        UniqueConstraint("id", "type", name="uq_organizations_id_type"),
         CheckConstraint("verification_seq >= 0", name="verification_seq_non_negative"),
         CheckConstraint(
             "type <> 'factory' OR verified = (verification_grant_id IS NOT NULL)",

@@ -38,6 +38,14 @@ SCHEDULES: tuple[Schedule, ...] = (
     Schedule("sessions_cleanup", "maintenance.sessions_cleanup", timedelta(days=1)),
     Schedule("files_purge", "files.purge", timedelta(hours=1)),
     Schedule("verification_reconcile", "verification.reconcile", timedelta(hours=1)),
+    # Phase 5, Step 5.2: record deadline closes (PD5-44; reads never need it).
+    Schedule("close_due", "sourcing.close_due", timedelta(minutes=5)),
+    # Phase 5, Step 5.5: deadline reminders (PD5-34) and the idempotency
+    # response purge (PD5-31, PD5-55).
+    Schedule("deadline_reminders", "sourcing.deadline_reminders", timedelta(hours=1)),
+    Schedule(
+        "idempotency_cleanup", "maintenance.idempotency_cleanup", timedelta(days=1)
+    ),
 )
 
 

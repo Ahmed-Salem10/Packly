@@ -34,10 +34,12 @@ Usage (from ``packly/``)::
 
     uv run python scripts/e2e_server.py prepare    # drop and recreate packly_e2e; upgrade head
     uv run python scripts/e2e_server.py serve --port 8100 --origin https://localhost:5443 \\
-        --outbox DIR --log-file FILE [--access-ttl SECONDS]
+        --outbox DIR --log-file FILE [--access-ttl SECONDS] \\
+        [--rfq-min-deadline-seconds SECONDS]
     uv run python scripts/e2e_server.py seed-membership --org-id UUID \\
         --email ADDRESS --role member|viewer
     uv run python scripts/e2e_server.py seed-staff --email ADDRESS --role member|viewer
+    uv run python scripts/e2e_server.py seed-verified-factory --org-id UUID
 
 ``seed-membership`` (Step 2.5 design 15.6, U1) is TEST-ONLY: it adds one
 member or viewer to an existing buyer or factory organization in
@@ -443,6 +445,76 @@ async def seed_unmapped(db_url: str, text: str) -> None:
         await engine.dispose()
 
 
+async def seed_verified_factory(db_url: str, org_id: uuid.UUID) -> None:
+    """Verify and list one factory organization of ``packly_e2e`` with a
+    ``migrated`` grant (Phase 5, Step 5.2: browser tests invite a verified factory without
+    walking the whole staff review, which Phase 4's specs already cover). The
+    organization must be a factory with a profile and not verified yet."""
+    import sqlalchemy as sa
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    head = _migration_head()
+    engine = create_async_engine(db_url, poolclass=NullPool)
+    try:
+        async with engine.connect() as conn:
+            current = await conn.scalar(sa.text("SELECT current_database()"))
+            if current != "packly_e2e":
+                raise E2ERefused("connected database is not packly_e2e; refusing.")
+            version = await conn.scalar(
+                sa.text("SELECT version_num FROM alembic_version")
+            )
+            if version != head:
+                raise E2ERefused("packly_e2e is not at the migration head; refusing.")
+            await conn.rollback()
+
+            async with conn.begin():
+                row = (
+                    await conn.execute(
+                        sa.text(
+                            "SELECT o.type, o.verified, f.id AS profile"
+                            " FROM organizations o LEFT JOIN factories f"
+                            " ON f.org_id = o.id WHERE o.id = :o FOR UPDATE OF o"
+                        ),
+                        {"o": org_id},
+                    )
+                ).one_or_none()
+                if row is None or row.type != "factory" or row.profile is None:
+                    raise E2ERefused("not a factory with a profile; refusing.")
+                if row.verified:
+                    raise E2ERefused("the factory is already verified; refusing.")
+                grant_id = uuid.uuid4()
+                await conn.execute(
+                    sa.text(
+                        "INSERT INTO verification_grants (id, organization_id, kind,"
+                        " granted_seq, active) VALUES (:g, :o, 'migrated',"
+                        " (SELECT verification_seq + 1 FROM organizations"
+                        "  WHERE id = :o), true)"
+                    ),
+                    {"g": grant_id, "o": org_id},
+                )
+                await conn.execute(
+                    sa.text(
+                        "UPDATE organizations SET verified = true,"
+                        " verification_grant_id = :g,"
+                        " verification_seq = verification_seq + 1 WHERE id = :o"
+                    ),
+                    {"g": grant_id, "o": org_id},
+                )
+                # Listed as well (implementation plan, Step 5.2), so a buyer
+                # can find and invite it at once.
+                await conn.execute(
+                    sa.text(
+                        "UPDATE factories SET rfq_listing = true,"
+                        " rfq_listing_changed_at = clock_timestamp()"
+                        " WHERE org_id = :o"
+                    ),
+                    {"o": org_id},
+                )
+    finally:
+        await engine.dispose()
+
+
 def _alembic(db_url: str, *steps: tuple[str, str]) -> None:
     from alembic import command
     from alembic.config import Config
@@ -463,6 +535,7 @@ def main(argv: list[str]) -> int:
     serve.add_argument("--outbox", required=True)
     serve.add_argument("--log-file", required=True)
     serve.add_argument("--access-ttl", type=int, default=900)
+    serve.add_argument("--rfq-min-deadline-seconds", type=int, default=3600)
     # Strings here: every value is validated after the guard (exit 3).
     seed = sub.add_parser("seed-membership")
     seed.add_argument("--org-id", required=True)
@@ -476,6 +549,8 @@ def main(argv: list[str]) -> int:
     staff_owner.add_argument("--email", required=True)
     unmapped = sub.add_parser("seed-unmapped")
     unmapped.add_argument("--text", required=True)
+    verified = sub.add_parser("seed-verified-factory")
+    verified.add_argument("--org-id", required=True)
     args = parser.parse_args(argv)
 
     db_url, redis_url, where = _targets()
@@ -519,6 +594,20 @@ def main(argv: list[str]) -> int:
             raise _fail(str(exc)) from None
         sys.stderr.write("e2e_server: 1 unmapped value seeded\n")
         return 0
+    if args.cmd == "seed-verified-factory":
+        database_only = where.split(", ")[0]
+        sys.stderr.write(f"e2e_server: seed-verified-factory on {database_only}\n")
+        _point_settings_at(db_url, redis_url, {})
+        try:
+            org_id = uuid.UUID(args.org_id)
+        except ValueError:
+            raise _fail("--org-id must be a UUID; refusing.") from None
+        try:
+            asyncio.run(seed_verified_factory(db_url, org_id))
+        except E2ERefused as exc:
+            raise _fail(str(exc)) from None
+        sys.stderr.write("e2e_server: 1 factory verified\n")
+        return 0
     if args.cmd == "seed-membership":
         database_only = where.split(", ")[0]
         sys.stderr.write(f"e2e_server: seed-membership on {database_only}\n")
@@ -558,6 +647,10 @@ def main(argv: list[str]) -> int:
             "AUTH_ALLOWED_ORIGINS": args.origin,
             "AUTH_COOKIE_SECURE": "true",
             "ACCESS_TOKEN_EXPIRE_SECONDS": str(args.access_ttl),
+            # Phase 5, Step 5.5 (test plan section 9, B-D): a reachable
+            # deadline in the browser. Settings refuse any value but 3600
+            # outside APP_ENV=test.
+            "RFQ_MIN_DEADLINE_SECONDS": str(args.rfq_min_deadline_seconds),
         },
     )
     import uvicorn

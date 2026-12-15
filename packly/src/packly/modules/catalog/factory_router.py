@@ -160,6 +160,8 @@ class ProfileRead(BaseModel):
     coverage_all: bool
     coverage: list[ValueRef]
     services: list[ValueRef]
+    # Phase 5 (additive): listed in the buyers' factory directory (PD5-40).
+    rfq_listing: bool = False
     version: int
     created_at: datetime
     updated_at: datetime
@@ -187,6 +189,7 @@ async def read_profile(db: AsyncSession, factory: Factory) -> ProfileRead:
         coverage_all=factory.coverage_all,
         coverage=[r for v in values["governorate"] if (r := _ref(v))],
         services=[r for v in values["service"] if (r := _ref(v))],
+        rfq_listing=factory.rfq_listing,
         version=factory.version,
         created_at=factory.created_at,
         updated_at=factory.updated_at,

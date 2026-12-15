@@ -47,6 +47,8 @@ Aliases = Annotated[list[Label], Field(max_length=20)]
 
 
 class VocabularyItem(BaseModel):
+    # Phase 5 (additive): RFQ items reference values by id (API contracts 2).
+    id: uuid.UUID
     code: str
     label_ar: str
     label_en: str | None
@@ -66,7 +68,6 @@ class VocabularyRead(BaseModel):
 
 
 class AdminVocabularyItem(VocabularyItem):
-    id: uuid.UUID
     list: str
     aliases: builtins.list[str]
     version: int
@@ -118,6 +119,7 @@ class MapLegacy(StrictIn):
 
 def _item(v: VocabularyValue, codes: dict[uuid.UUID, str]) -> VocabularyItem:
     return VocabularyItem(
+        id=v.id,
         code=v.code,
         label_ar=v.label_ar,
         label_en=v.label_en,
@@ -130,7 +132,6 @@ def _item(v: VocabularyValue, codes: dict[uuid.UUID, str]) -> VocabularyItem:
 def _admin_item(v: VocabularyValue, codes: dict[uuid.UUID, str]) -> AdminVocabularyItem:
     return AdminVocabularyItem(
         **_item(v, codes).model_dump(),
-        id=v.id,
         list=v.list_name,
         aliases=list(v.aliases),
         version=v.version,

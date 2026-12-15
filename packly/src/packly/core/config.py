@@ -325,6 +325,10 @@ class Settings(BaseSettings):
     # Phase 4, Step 4.4 (PD-4, PD-23): hours after a change request or a
     # rejection before a new submission; 0 (the default) is off.
     verification_resubmit_cooldown_hours: int = Field(default=0, ge=0, le=720)
+    # Phase 5 (FR-RFQ-07): the shortest time between publishing an RFQ and
+    # its quotation deadline. One hour; only APP_ENV=test may shorten it, so
+    # browser tests can watch a deadline pass (Step 5.5).
+    rfq_min_deadline_seconds: int = Field(default=3600, ge=1, le=3600)
     # Step 3.3: the API's internal metrics port (unset = no metrics server).
     # Served by a separate listener, never by the public application, and
     # bound to loopback unless the deployment sets an internal interface.
@@ -396,6 +400,10 @@ class Settings(BaseSettings):
 
         self._validate_email_provider()
         self._validate_auth()
+        if self.rfq_min_deadline_seconds != 3600 and self.app_env != "test":
+            raise ConfigError(
+                "RFQ_MIN_DEADLINE_SECONDS may differ from 3600 only with APP_ENV=test."
+            )
 
         if self.is_production:
             self._validate_production(proxies)

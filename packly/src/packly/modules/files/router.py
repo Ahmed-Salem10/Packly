@@ -97,7 +97,7 @@ def not_scanned() -> AppError:
     )
 
 
-Purpose = Literal["general", "gallery", "verification"]
+Purpose = Literal["general", "gallery", "verification", "rfq", "quotation"]
 IMAGE_TYPES = frozenset({"image/png", "image/jpeg"})
 # Other modules drop their references to a file in the delete's transaction
 # (the gallery, Step 4.3): (session, file_id).
@@ -195,7 +195,7 @@ async def upload_file(
         Purpose,
         Header(
             description="What the file is for (Phase 4): general (default), "
-            "gallery (PNG or JPEG only) or verification."
+            "gallery (PNG or JPEG only) or verification; Phase 5: rfq, quotation."
         ),
     ] = "general",
 ) -> FileRead:
@@ -362,26 +362,13 @@ def _disposition(name: str) -> str:
     return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name, safe='')}"
 
 
-@router.get(
-    "/{file_id}/content",
-    responses={
-        **_COMMON,
-        200: {
-            "description": "The file, as an attachment",
-            "content": {t: {} for t in validation.TYPES},
-        },
-    },
-    response_class=Response,
-)
-async def download_file(file_id: uuid.UUID, ctx: Viewer, db: Db) -> StreamingResponse:
-    record = await _active(db, ctx, file_id)
-    if scanning.scanner_required() and record.scanned_at is None:
-        raise not_scanned()
+def attachment_response(record: Files) -> StreamingResponse:
+    """Stream an active file as an attachment with the safe download headers.
+
+    Shared by every route that serves a stored file (here, and the Phase 5
+    sourcing downloads); callers have already resolved access and the scan."""
     storage = get_storage()
     key = object_key(record.organization_id, record.id)
-    if not await storage.exists(key):
-        log.error("file_object_missing", file_id=str(record.id))
-        raise _not_found()
     headers = {
         "Content-Disposition": _disposition(record.filename),
         "Content-Length": str(record.size_bytes),
@@ -400,6 +387,32 @@ async def download_file(file_id: uuid.UUID, ctx: Viewer, db: Db) -> StreamingRes
             raise
 
     return StreamingResponse(stream(), media_type=record.content_type, headers=headers)
+
+
+async def ensure_downloadable(record: Files) -> None:
+    """The scan rule and the stored object, checked before streaming."""
+    if scanning.scanner_required() and record.scanned_at is None:
+        raise not_scanned()
+    if not await get_storage().exists(object_key(record.organization_id, record.id)):
+        log.error("file_object_missing", file_id=str(record.id))
+        raise _not_found()
+
+
+@router.get(
+    "/{file_id}/content",
+    responses={
+        **_COMMON,
+        200: {
+            "description": "The file, as an attachment",
+            "content": {t: {} for t in validation.TYPES},
+        },
+    },
+    response_class=Response,
+)
+async def download_file(file_id: uuid.UUID, ctx: Viewer, db: Db) -> StreamingResponse:
+    record = await _active(db, ctx, file_id)
+    await ensure_downloadable(record)
+    return attachment_response(record)
 
 
 @router.delete(

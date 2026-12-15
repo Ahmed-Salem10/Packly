@@ -32,6 +32,13 @@ from packly.modules.identity.organizations_router import router as orgs_router
 from packly.modules.identity.router import auth_router, me_router, router
 from packly.modules.notifications.router import router as notifications_router
 from packly.modules.operations.router import router as operations_router
+from packly.modules.orders.router import router as orders_router
+from packly.modules.sourcing.buyer_router import (
+    directory_router as rfq_directory_router,
+)
+from packly.modules.sourcing.buyer_router import router as rfq_router
+from packly.modules.sourcing.factory_router import router as rfq_factory_router
+from packly.modules.sourcing.staff_router import router as sourcing_staff_router
 from packly.modules.verification.admin_router import (
     router as verification_admin_router,
 )
@@ -94,6 +101,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(gallery_router)  # Phase 4, Step 4.3
     app.include_router(verification_router)  # Phase 4, Step 4.4
     app.include_router(verification_admin_router)
+    app.include_router(rfq_router)  # Phase 5, Step 5.1
+    app.include_router(rfq_directory_router)  # Step 5.2
+    app.include_router(rfq_factory_router)  # Step 5.2
+    app.include_router(orders_router)  # Step 5.3
+    app.include_router(sourcing_staff_router)  # Step 5.5: audited staff reads
     app.include_router(notifications_router)  # Step 3.5
     app.include_router(operations_router)  # Step 3.7
     app.include_router(files_router)  # file storage
