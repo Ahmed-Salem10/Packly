@@ -156,6 +156,32 @@ regenerated; no route was removed.
 | `PUT /v1/admin/organizations/{org_id}/verification` (the legacy switch) is `deprecated`: unchanged for buyers, 409 `verification_workflow_required` for factories | yes (factory orgs only) |
 | File uploads take a `purpose` (`general`, `gallery`, `verification`); production scans every upload with clamd and refuses uploads while the scanner is unavailable (503) | behaviour change |
 
+### API changes (Phase 5)
+
+Same policy. Sources of truth: `docs/phase-5/` (decisions PD5-1–PD5-56,
+API contracts E01–E48, data model M5.1–M5.5). Each step adds its rows.
+
+| Change | Breaking | Step |
+|---|---|---|
+| New buyer RFQ routes under `/v1/organizations/{org_id}/rfqs` (E01–E11): list, create (`Idempotency-Key`), read, replace and delete a draft (row `version`), publish, extend the deadline, close early, cancel, duplicate (`Idempotency-Key`), attachment download. Publish, close and cancel are owner-only (403 `owner_required`); viewers read only; factories and non-members 404 | no (additive) | 5.1 |
+| File uploads accept purpose `rfq`; a file attached to an RFQ cannot be deleted (409 `file_in_use`) | no (additive) | 5.1 |
+| `GET /v1/vocabulary` items carry the value `id` (RFQ items reference values by id) | no (additive field) | 5.1 |
+| Buyer: factory directory `GET /v1/organizations/{org_id}/factory-directory` (E12, members; verified and opted-in factories only, public fields only) and invitations under `/rfqs/{rfq_id}/invitations` (E13 list, E14 invite with `Idempotency-Key`, E15 revoke with a reason) | no (additive) | 5.2 |
+| Factory: invitations and quotations under `/v1/organizations/{org_id}/rfq-invitations` (E16–E27): list, read (records `viewed_at`), accept, decline, buyer attachment download (audited), quotation read, draft save/discard, draft from current, submit (owner, `Idempotency-Key`), withdraw (owner), revision read. A revoked invitation is 404 to the factory | no (additive) | 5.2 |
+| `PUT /v1/organizations/{org_id}/factory/rfq-listing` (E42, owner; verified factories only); the factory profile read gains `rfq_listing` | no (additive) | 5.2 |
+| File uploads accept purpose `quotation`; a file attached to a quotation cannot be deleted (409 `file_in_use`) | no (additive) | 5.2 |
+| Notifications carry `rfq_id`, `quotation_id`, `order_id` when they apply; email preferences gain the editable `sourcing` category (`PUT` accepts `invitations` or `sourcing`) | no (additive) | 5.2 |
+| Buyer: quotations of an RFQ under `/rfqs/{rfq_id}` (E28 list, E29 read with labelled history, E30 revision, E32 attachment download, audited) and `GET /comparison` (E31): submitted quotations only, superseded and withdrawn revisions as history, drafts never | no (additive) | 5.3 |
+| `POST /v1/organizations/{org_id}/rfqs/{rfq_id}/award` (E33, owner, `Idempotency-Key`, quota `award`): only on a closed RFQ (a due RFQ is closed first); creates the order and its snapshot in one transaction; 409 `rfq_not_closed`, `award_exists`, `rfq_not_awardable`, `quotation_not_submitted`, `revision_superseded`, `quotation_expired`, `invitation_not_accepted`, `factory_not_verified`, `conflict_of_interest`, `quotation_already_awarded` | no (additive) | 5.3 |
+| Orders under `/v1/organizations/{org_id}/orders` for both parties (E34 list, E35 read, E41 document download, audited); read-only until 5.4 | no (additive) | 5.3 |
+| `RfqRead` gains `award` (order id and number, factory name) for the buyer; notifications gain `rfq.awarded`; email preferences gain the non-editable `orders` category | no (additive) | 5.3 |
+| Order transitions under `/orders/{order_id}` (`OrderTransition` body `{version, reason?, note?}`, quota `order_write`): `POST /confirm` (E36, factory owner), `/decline` (E37, factory owner, reason), `/start` (E38, factory member), `/complete` (E39, buyer owner), `/cancel` (E40, buyer owner from pending, either owner after confirmation, reason and note), `/request-completion` (E43, factory member, once, optional note); 409 `order_state`, `version_mismatch`, `completion_already_requested`; 422 `reason_required`; the other side gets 404 | no (additive) | 5.4 |
+| `OrderRead` and `OrderSummary` gain `actions` (the transitions the caller may perform now); an order ended before completion returns its RFQ to `closed` (not reopened) and another factory's existing quotation can be awarded | no (additive) | 5.4 |
+| Notifications gain `order.confirmed`, `order.declined`, `order.started`, `order.completed`, `order.cancelled`, `order.completion_requested` (category `orders`) and `rfq.not_selected` (category `sourcing`, once per invitation, at confirmation) | no (additive) | 5.4 |
+| **Idempotency retention (PD5-31, PD5-55):** a stored response is kept 7 days, then purged by the daily `maintenance.idempotency_cleanup`; the key row stays as a permanent tombstone. A retry with a purged key and the same request answers 409 `idempotency_key_expired` and is **never executed again**; the same key with another request still answers 422 `idempotency_key_reuse`. Applies to every keyed route, including the existing `POST /v1/admin/factories` and the Phase 4 capability create (until now a replay was served forever) | **yes** (behaviour of late retries after 7 days) | 5.5 |
+| Staff support reads under `/v1/staff/sourcing` (E44 search by exact RFQ or order number, E45 RFQ, E46 quotation, E47 order, E48 file download): every staff role, read-only (other methods 405), `X-Support-Reason` required (`customer_request`, `incident`, `abuse_review`, `other`; else 422 `support_reason_required`), quota `staff_support_read`, every read audited (`staff.sourcing_viewed`, `staff.sourcing_file_downloaded`) before data is returned; drafts are 404. `OrderRead` now shares its fields with `StaffOrderRead` (field order in the schema changed; no field added or removed) | no (additive) | 5.5 |
+| Notifications gain `rfq.deadline_reminder` (category `sourcing`, once per invitation and deadline value, 24 hours or less before the deadline) | no (additive) | 5.5 |
+
 Member mutations lock the organization row (`SELECT … FOR UPDATE`) first, then
 re-read the caller's and the target's memberships, so concurrent changes are
 serialized per organization and the last-owner rule always holds. Staff
@@ -350,12 +376,18 @@ uv run mypy src/packly/ tests/
 
 Tests marked `e2e_db` drop and recreate `packly_e2e` (derived from the
 validated test database; nothing else is touched) and are deselected unless
-opted in, as CI steps 12 and 13 do:
+opted in, as CI steps 12 to 19 do (one module per step):
 
 ```powershell
 $env:PACKLY_RUN_E2E_DB_TESTS = "1"
 uv run pytest -q tests/test_e2e_lifecycle.py tests/test_e2e_seed.py
 uv run pytest -q tests/test_members_concurrency.py   # real commits, Step 2.5
+uv run pytest -q tests/test_invitations_concurrency.py   # Step 2.6
+uv run pytest -q tests/phase4/test_capability_concurrency.py
+uv run pytest -q tests/phase4/test_verification_concurrency.py
+uv run pytest -q tests/phase5/test_sourcing_concurrency.py
+uv run pytest -q tests/phase5/test_order_concurrency.py
+uv run pytest -q tests/phase5/test_reminder_concurrency.py   # reminder ledger, worker retries
 Remove-Item Env:PACKLY_RUN_E2E_DB_TESTS
 ```
 
