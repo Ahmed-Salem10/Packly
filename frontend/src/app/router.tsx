@@ -70,6 +70,12 @@ export const router = createBrowserRouter([
         }),
       },
       {
+        path: "admin/sourcing",
+        lazy: async () => ({
+          Component: (await import("../pages/admin/sourcing/AdminSourcingSupportPage")).AdminSourcingSupportPage,
+        }),
+      },
+      {
         path: "admin/vocabulary",
         lazy: async () => ({
           Component: (await import("../pages/admin/vocabulary/AdminVocabularyPage")).AdminVocabularyPage,
@@ -142,6 +148,72 @@ export const router = createBrowserRouter([
             path: "factory/verification",
             lazy: async () => ({
               Component: (await import("../pages/factory/FactoryVerificationPage")).FactoryVerificationPage,
+            }),
+          },
+          // Phase 5: RFQs (buyer organizations only).
+          {
+            path: "rfqs",
+            lazy: async () => ({
+              Component: (await import("../pages/rfq/RfqListPage")).RfqListPage,
+            }),
+          },
+          {
+            path: "rfqs/new",
+            lazy: async () => ({
+              Component: (await import("../pages/rfq/RfqEditorPage")).RfqEditorPage,
+            }),
+          },
+          {
+            path: "rfqs/:rfqId",
+            lazy: async () => ({
+              Component: (await import("../pages/rfq/RfqDetailPage")).RfqDetailPage,
+            }),
+          },
+          {
+            path: "rfqs/:rfqId/edit",
+            lazy: async () => ({
+              Component: (await import("../pages/rfq/RfqEditorPage")).RfqEditorPage,
+            }),
+          },
+          // Phase 5, Step 5.3: the buyer's quotations, comparison and award.
+          {
+            path: "rfqs/:rfqId/compare",
+            lazy: async () => ({
+              Component: (await import("../pages/rfq/ComparisonPage")).ComparisonPage,
+            }),
+          },
+          {
+            path: "rfqs/:rfqId/quotations/:quotationId",
+            lazy: async () => ({
+              Component: (await import("../pages/rfq/BuyerQuotationPage")).BuyerQuotationPage,
+            }),
+          },
+          // Step 5.3: orders, for both parties.
+          {
+            path: "orders",
+            lazy: async () => ({
+              Component: (await import("../pages/orders/OrderListPage")).OrderListPage,
+            }),
+          },
+          {
+            path: "orders/:orderId",
+            lazy: async () => ({
+              Component: (await import("../pages/orders/OrderDetailPage")).OrderDetailPage,
+            }),
+          },
+          // Phase 5, Step 5.2: the factory's incoming RFQs.
+          {
+            path: "rfq-invitations",
+            lazy: async () => ({
+              Component: (await import("../pages/rfq-invitations/FactoryInvitationsPage"))
+                .FactoryInvitationsPage,
+            }),
+          },
+          {
+            path: "rfq-invitations/:invitationId",
+            lazy: async () => ({
+              Component: (await import("../pages/rfq-invitations/FactoryInvitationPage"))
+                .FactoryInvitationPage,
             }),
           },
           { path: "*", element: <NotFoundPage /> },

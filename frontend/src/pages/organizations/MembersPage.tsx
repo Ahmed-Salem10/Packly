@@ -101,7 +101,7 @@ export function MembersPage() {
 
       {members.isPending ? (
         <Card className="flex flex-col gap-4 p-6">
-          <div aria-busy="true" aria-label="جارٍ تحميل الأعضاء" className="flex flex-col gap-4">
+          <div role="status" aria-busy="true" aria-label="جارٍ تحميل الأعضاء" className="flex flex-col gap-4">
             <Skeleton className="h-5 w-56" />
             <Skeleton className="h-5 w-72" />
             <Skeleton className="h-5 w-48" />

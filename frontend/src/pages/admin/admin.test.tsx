@@ -65,6 +65,7 @@ describe("staff navigation", () => {
     expect(staffNav(STAFF_ORG).map((i) => i.to)).toEqual([
       "/admin/organizations",
       "/admin/verification",
+      "/admin/sourcing", // Step 5.5: audited staff support reads
       "/admin/vocabulary",
       "/admin/vocabulary/unmapped",
       `/o/${STAFF_ORG}/members`,

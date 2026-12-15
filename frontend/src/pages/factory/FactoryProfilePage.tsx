@@ -14,6 +14,7 @@ import { useVocabulary, valuesOf } from "../../features/vocabulary/queries";
 import { messageFor } from "../../lib/messages";
 import { useOrgDetail } from "../organizations/OrgLayout";
 import { FactoryOnly, isStale, LoadError, LoadingCard, PageTitle } from "./common";
+import { ListingCard } from "./ListingCard";
 
 /** Locked while a request is open; a re-review on a verified factory (PD-3, PD-7). */
 export const LOCKED_FIELDS = ["name", "kind", "governorate", "address", "city"] as const;
@@ -106,6 +107,14 @@ function ProfileScreen() {
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <PageTitle title="ملف المصنع" description="البيانات التي يراها المشترون وفريق Packly." />
+      {data && (
+        <ListingCard
+          orgId={org.id}
+          profile={data}
+          isOwner={role === "owner"}
+          verified={verification.data?.grant != null}
+        />
+      )}
       <ProfileForm
         key={org.id}
         orgId={org.id}

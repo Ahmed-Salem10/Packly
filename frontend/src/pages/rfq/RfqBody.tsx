@@ -1,0 +1,146 @@
+import type { ReactNode } from "react";
+import type { Rfq } from "../../api/http";
+import { Button, Card } from "../../components/ui";
+import { formatCairo } from "../../features/cairoTime";
+import { unitLabel } from "../../features/rfq/labels";
+
+/**
+ * The RFQ's fields, items and attachments, as the buyer and an invited
+ * factory see them (Step 5.2: shared by both sides). ``onDownload`` fetches
+ * an attachment through the caller's own route.
+ */
+export function RfqBody({
+  rfq,
+  onDownload,
+  children,
+}: {
+  rfq: Rfq;
+  onDownload: (fileId: string, filename: string) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      <Card>
+        <dl className="grid gap-3 md:grid-cols-2">
+          <Field label="نوع التغليف" value={rfq.packaging_type?.label_ar} />
+          <Field
+            label="محافظة التسليم"
+            value={rfq.delivery_governorate?.label_ar}
+          />
+          <Field label="عنوان التسليم" value={rfq.delivery_address} />
+          <Field
+            label="تاريخ التسليم المطلوب"
+            value={rfq.target_delivery_date}
+          />
+          <Field
+            label="آخر موعد للعروض"
+            value={formatCairo(rfq.quote_deadline)}
+          />
+          <Field label="العملة" value="جنيه مصري (EGP)" />
+        </dl>
+        {rfq.description && (
+          <p className="mt-4 whitespace-pre-line text-body">
+            {rfq.description}
+          </p>
+        )}
+      </Card>
+
+      <section aria-label="البنود" className="flex flex-col gap-3">
+        <h2 id="items-title" className="text-title font-semibold">
+          البنود
+        </h2>
+        {rfq.items.length === 0 ? (
+          <p className="text-body text-on-surface-variant">لا توجد بنود بعد.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-body">
+              <thead>
+                <tr className="text-start text-label">
+                  <th scope="col" className="p-2 text-start">
+                    #
+                  </th>
+                  <th scope="col" className="p-2 text-start">
+                    البند
+                  </th>
+                  <th scope="col" className="p-2 text-start">
+                    الكمية
+                  </th>
+                  <th scope="col" className="p-2 text-start">
+                    الخامة
+                  </th>
+                  <th scope="col" className="p-2 text-start">
+                    المقاس (مم)
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rfq.items.map((item) => (
+                  <tr key={item.id} className="border-t border-outline">
+                    <td className="p-2">{item.position}</td>
+                    <td className="p-2">
+                      {item.name}
+                      <span className="block text-body-sm text-on-surface-variant">
+                        {item.packaging_type.label_ar}
+                        {item.product_type
+                          ? ` · ${item.product_type.label_ar}`
+                          : ""}
+                      </span>
+                    </td>
+                    <td className="p-2">
+                      {item.quantity} {unitLabel(item.unit)}
+                    </td>
+                    <td className="p-2">{item.material.label_ar}</td>
+                    <td className="p-2">
+                      {[item.length_mm, item.width_mm, item.height_mm]
+                        .filter((v) => v !== null)
+                        .join(" × ") || "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {rfq.attachments.length > 0 && (
+        <section aria-label="المرفقات" className="flex flex-col gap-2">
+          <h2 id="files-title" className="text-title font-semibold">
+            المرفقات
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {rfq.attachments.map((a) => (
+              <li key={a.file_id}>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    onDownload(a.file_id, a.filename);
+                  }}
+                >
+                  تنزيل {a.filename}
+                  {a.item_position ? ` (البند ${String(a.item_position)})` : ""}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {children}
+    </>
+  );
+}
+
+function Field({
+  label,
+  value,
+}: {
+  label: string;
+  value: string | null | undefined;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-body-sm text-on-surface-variant">{label}</dt>
+      <dd className="text-body">{value ?? "—"}</dd>
+    </div>
+  );
+}

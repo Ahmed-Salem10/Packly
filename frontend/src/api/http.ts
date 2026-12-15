@@ -58,7 +58,52 @@ export type DocumentWrite = Schemas["DocumentWrite"];
 export type StaffRequest = Schemas["StaffRequest"];
 export type StaffQueue = Schemas["Queue"];
 export type StaffOrganizationVerification = Schemas["StaffOrganizationVerification"];
-export type FilePurpose = "general" | "gallery" | "verification";
+export type FilePurpose = "general" | "gallery" | "verification" | "rfq" | "quotation";
+// Phase 5: RFQs (Step 5.1)
+export type Rfq = Schemas["RfqRead"];
+export type RfqWrite = Schemas["RfqWrite"];
+export type RfqItemWrite = Schemas["RfqItemWrite"];
+export type RfqSummary = Schemas["RfqSummary"];
+export type RfqPage = Schemas["RfqPage"];
+export type RfqStatus = Rfq["status"];
+export type RfqCancelReason = Schemas["CancelWrite"]["reason"];
+// Phase 5, Step 5.2: directory, invitations, quotations
+export type DirectoryEntry = Schemas["DirectoryEntry"];
+export type DirectoryPage = Schemas["DirectoryPage"];
+export type BuyerInvitation = Schemas["BuyerInvitationRead"];
+export type RevokeReason = Schemas["RevokeWrite"]["reason"];
+export type DeclineReason = Schemas["DeclineWrite"]["reason"];
+export type WithdrawReason = Schemas["QuotationWithdrawWrite"]["reason"];
+export type RfqInvitationSummary = Schemas["InvitationSummary"];
+export type RfqInvitationPage = Schemas["InvitationPage"];
+export type RfqInvitationStatusFilter = "pending" | "accepted" | "declined" | "expired";
+export type FactoryInvitation = Schemas["FactoryInvitationRead"];
+export type FactoryQuotation = Schemas["FactoryQuotationRead"];
+export type QuotationRevision = Schemas["RevisionRead"];
+export type QuotationDraftWrite = Schemas["QuotationDraftWrite"];
+export type QuotationLineWrite = Schemas["LineWrite"];
+export type QuotationChargeWrite = Schemas["ChargeWrite"];
+export type Listing = Schemas["ListingRead"];
+// Step 5.3: buyer reads, comparison, award and orders.
+export type BuyerQuotationSummary = Schemas["BuyerQuotationSummary"];
+export type BuyerQuotation = Schemas["BuyerQuotationRead"];
+export type Comparison = Schemas["Comparison"];
+export type ComparisonColumn = Schemas["ComparisonColumn"];
+export type AwardResult = Schemas["AwardRead"];
+export type Order = Schemas["OrderRead"];
+// Step 5.5: audited, read-only staff support (E44–E48; PD5-14, PD5-56).
+export type StaffSearchResult = Schemas["StaffSearchResult"];
+export type StaffRfq = Schemas["StaffRfqRead"];
+export type StaffQuotation = Schemas["StaffQuotationRead"];
+export type StaffOrder = Schemas["StaffOrderRead"];
+export type SupportReason = "customer_request" | "incident" | "abuse_review" | "other";
+export type OrderSummary = Schemas["OrderSummary"];
+export type OrderPage = Schemas["OrderPage"];
+export type OrderStatus = Order["status"];
+// Step 5.4: order transitions.
+export type OrderAction = Order["actions"][number];
+export type OrderTransition = Schemas["OrderTransition"];
+export type OrderReason = NonNullable<OrderTransition["reason"]>;
 
 interface ErrorBody {
   code?: unknown;
@@ -179,9 +224,9 @@ export async function authUpload<T>(path: string, file: File, purpose: FilePurpo
 }
 
 /** A protected download as a Blob (the files API needs the bearer token). */
-export async function authDownload(path: string): Promise<Blob> {
+export async function authDownload(path: string, extraHeaders?: Record<string, string>): Promise<Blob> {
   const result = await session.authorized((token) =>
-    fetch(path, { ...REQUEST_DEFAULTS, headers: { Authorization: `Bearer ${token}` } }),
+    fetch(path, { ...REQUEST_DEFAULTS, headers: { ...extraHeaders, Authorization: `Bearer ${token}` } }),
   );
   if (!(result instanceof Response)) throw new SessionError(result);
   if (!result.ok) throw await toApiError(result);
@@ -322,7 +367,7 @@ export const api = {
       authRequest<undefined>("POST", `/v1/me/notifications/${encodeURIComponent(id)}/read`),
     readAll: () => authRequest<undefined>("POST", "/v1/me/notifications/read-all"),
     preferences: () => authRequest<EmailPreference[]>("GET", "/v1/me/notification-preferences"),
-    setPreference: (category: "invitations", emailEnabled: boolean) =>
+    setPreference: (category: "invitations" | "sourcing", emailEnabled: boolean) =>
       authRequest<EmailPreference[]>("PUT", "/v1/me/notification-preferences", {
         category,
         email_enabled: emailEnabled,
@@ -355,6 +400,169 @@ export const api = {
       authRequest<Gallery>("PUT", `${org(orgId)}/factory/gallery`, { version, file_ids: fileIds }),
   },
 
+  // Phase 5, Step 5.1: the buyer's RFQs. Creates and duplicates carry an
+  // Idempotency-Key the caller keeps for retries of the same action.
+  rfqs: {
+    list: (orgId: string, params: { status?: RfqStatus; q?: string; after?: string } = {}) => {
+      const query = new URLSearchParams({ limit: "20" });
+      if (params.status) query.set("status", params.status);
+      if (params.q) query.set("q", params.q);
+      if (params.after) query.set("after", params.after);
+      return authRequest<RfqPage>("GET", `${org(orgId)}/rfqs?${query.toString()}`);
+    },
+    get: (orgId: string, id: string) => authRequest<Rfq>("GET", `${org(orgId)}/rfqs/${enc(id)}`),
+    create: (orgId: string, input: RfqWrite, key: string) =>
+      authRequest<Rfq>("POST", `${org(orgId)}/rfqs`, input, { "Idempotency-Key": key }),
+    replace: (orgId: string, id: string, input: RfqWrite, version: number) =>
+      authRequest<Rfq>("PUT", `${org(orgId)}/rfqs/${enc(id)}`, { ...input, version }),
+    remove: (orgId: string, id: string, version: number) =>
+      authRequest<undefined>("DELETE", `${org(orgId)}/rfqs/${enc(id)}?version=${String(version)}`),
+    publish: (orgId: string, id: string, version: number) =>
+      authRequest<Rfq>("POST", `${org(orgId)}/rfqs/${enc(id)}/publish`, { version }),
+    extend: (orgId: string, id: string, version: number, quoteDeadline: string) =>
+      authRequest<Rfq>("POST", `${org(orgId)}/rfqs/${enc(id)}/deadline`, {
+        version,
+        quote_deadline: quoteDeadline,
+      }),
+    close: (orgId: string, id: string, version: number) =>
+      authRequest<Rfq>("POST", `${org(orgId)}/rfqs/${enc(id)}/close`, { version }),
+    cancel: (orgId: string, id: string, version: number, reason: RfqCancelReason, note: string | null) =>
+      authRequest<Rfq>("POST", `${org(orgId)}/rfqs/${enc(id)}/cancel`, {
+        version,
+        reason,
+        ...(note ? { note } : {}),
+      }),
+    duplicate: (orgId: string, id: string, key: string) =>
+      authRequest<Rfq>("POST", `${org(orgId)}/rfqs/${enc(id)}/duplicate`, {}, { "Idempotency-Key": key }),
+    attachment: (orgId: string, id: string, fileId: string) =>
+      authDownload(`${org(orgId)}/rfqs/${enc(id)}/attachments/${enc(fileId)}/content`),
+    // Step 5.3: the buyer's quotations (E28–E32) and the award (E33).
+    quotations: (orgId: string, id: string) =>
+      authRequest<BuyerQuotationSummary[]>("GET", `${org(orgId)}/rfqs/${enc(id)}/quotations`),
+    quotation: (orgId: string, id: string, quotationId: string) =>
+      authRequest<BuyerQuotation>(
+        "GET",
+        `${org(orgId)}/rfqs/${enc(id)}/quotations/${enc(quotationId)}`,
+      ),
+    comparison: (orgId: string, id: string) =>
+      authRequest<Comparison>("GET", `${org(orgId)}/rfqs/${enc(id)}/comparison`),
+    quotationAttachment: (
+      orgId: string,
+      id: string,
+      quotationId: string,
+      revisionId: string,
+      fileId: string,
+    ) =>
+      authDownload(
+        `${org(orgId)}/rfqs/${enc(id)}/quotations/${enc(quotationId)}/revisions/${enc(revisionId)}/attachments/${enc(fileId)}/content`,
+      ),
+    award: (
+      orgId: string,
+      id: string,
+      body: { quotation_id: string; revision_id: string; version: number; note?: string | null },
+      key: string,
+    ) =>
+      authRequest<AwardResult>("POST", `${org(orgId)}/rfqs/${enc(id)}/award`, body, {
+        "Idempotency-Key": key,
+      }),
+    // Step 5.2: invitations of one RFQ (E13–E15).
+    invitations: (orgId: string, id: string) =>
+      authRequest<BuyerInvitation[]>("GET", `${org(orgId)}/rfqs/${enc(id)}/invitations`),
+    invite: (orgId: string, id: string, factoryOrgIds: string[], key: string) =>
+      authRequest<BuyerInvitation[]>(
+        "POST",
+        `${org(orgId)}/rfqs/${enc(id)}/invitations`,
+        { factory_org_ids: factoryOrgIds },
+        { "Idempotency-Key": key },
+      ),
+    revoke: (
+      orgId: string,
+      id: string,
+      invitationId: string,
+      version: number,
+      reason: RevokeReason,
+      note: string | null,
+    ) =>
+      authRequest<BuyerInvitation>(
+        "POST",
+        `${org(orgId)}/rfqs/${enc(id)}/invitations/${enc(invitationId)}/revoke`,
+        { version, reason, ...(note ? { note } : {}) },
+      ),
+  },
+
+  // Step 5.2: the buyers' factory directory (E12, members).
+  directory: (
+    orgId: string,
+    params: { q?: string; packagingTypeId?: string; governorateId?: string; after?: string } = {},
+  ) => {
+    const query = new URLSearchParams({ limit: "20" });
+    if (params.q) query.set("q", params.q);
+    if (params.packagingTypeId) query.set("packaging_type_id", params.packagingTypeId);
+    if (params.governorateId) query.set("governorate_id", params.governorateId);
+    if (params.after) query.set("after", params.after);
+    return authRequest<DirectoryPage>("GET", `${org(orgId)}/factory-directory?${query.toString()}`);
+  },
+
+  // Step 5.2: the factory side (E16–E27, E42). Submit carries an
+  // Idempotency-Key the caller keeps for retries of the same click.
+  rfqInvitations: {
+    list: (orgId: string, params: { status?: RfqInvitationStatusFilter; after?: string } = {}) => {
+      const query = new URLSearchParams({ limit: "20" });
+      if (params.status) query.set("status", params.status);
+      if (params.after) query.set("after", params.after);
+      return authRequest<RfqInvitationPage>("GET", `${org(orgId)}/rfq-invitations?${query.toString()}`);
+    },
+    get: (orgId: string, id: string) =>
+      authRequest<FactoryInvitation>("GET", `${org(orgId)}/rfq-invitations/${enc(id)}`),
+    accept: (orgId: string, id: string, version: number) =>
+      authRequest<FactoryInvitation>("POST", `${org(orgId)}/rfq-invitations/${enc(id)}/accept`, {
+        version,
+      }),
+    decline: (orgId: string, id: string, version: number, reason: DeclineReason, note: string | null) =>
+      authRequest<FactoryInvitation>("POST", `${org(orgId)}/rfq-invitations/${enc(id)}/decline`, {
+        version,
+        reason,
+        ...(note ? { note } : {}),
+      }),
+    attachment: (orgId: string, id: string, fileId: string) =>
+      authDownload(`${org(orgId)}/rfq-invitations/${enc(id)}/attachments/${enc(fileId)}/content`),
+    quotation: (orgId: string, id: string) =>
+      authRequest<FactoryQuotation>("GET", `${org(orgId)}/rfq-invitations/${enc(id)}/quotation`),
+    saveDraft: (orgId: string, id: string, input: QuotationDraftWrite) =>
+      authRequest<FactoryQuotation>("PUT", `${org(orgId)}/rfq-invitations/${enc(id)}/quotation/draft`, input),
+    draftFromCurrent: (orgId: string, id: string, version: number) =>
+      authRequest<FactoryQuotation>(
+        "POST",
+        `${org(orgId)}/rfq-invitations/${enc(id)}/quotation/draft/from-current`,
+        { version },
+      ),
+    discardDraft: (orgId: string, id: string, version: number) =>
+      authRequest<undefined>(
+        "DELETE",
+        `${org(orgId)}/rfq-invitations/${enc(id)}/quotation/draft?version=${String(version)}`,
+      ),
+    submit: (orgId: string, id: string, version: number, key: string) =>
+      authRequest<FactoryQuotation>(
+        "POST",
+        `${org(orgId)}/rfq-invitations/${enc(id)}/quotation/submit`,
+        { version },
+        { "Idempotency-Key": key },
+      ),
+    withdraw: (orgId: string, id: string, version: number, reason: WithdrawReason, note: string | null) =>
+      authRequest<FactoryQuotation>("POST", `${org(orgId)}/rfq-invitations/${enc(id)}/quotation/withdraw`, {
+        version,
+        reason,
+        ...(note ? { note } : {}),
+      }),
+    revision: (orgId: string, id: string, revisionId: string) =>
+      authRequest<QuotationRevision>(
+        "GET",
+        `${org(orgId)}/rfq-invitations/${enc(id)}/quotation/revisions/${enc(revisionId)}`,
+      ),
+    setListing: (orgId: string, listed: boolean, version: number) =>
+      authRequest<Listing>("PUT", `${org(orgId)}/factory/rfq-listing`, { listed, version }),
+  },
+
   files: {
     upload: (orgId: string, file: File, purpose: FilePurpose) =>
       authUpload<StoredFile>(`${org(orgId)}/files`, file, purpose),
@@ -378,6 +586,42 @@ export const api = {
         `${org(orgId)}/factory/verification/requests/${enc(requestId)}/withdraw`,
         { version },
       ),
+  },
+
+  /**
+   * Staff sourcing support (Step 5.5): read-only; every call names its
+   * reason in `X-Support-Reason` and is audited by the server before any
+   * data is returned. Never cached or refetched automatically by callers.
+   */
+  staffSourcing: {
+    search: (reason: SupportReason, by: { rfq_number: number } | { order_number: number }) =>
+      authRequest<StaffSearchResult>(
+        "GET",
+        "rfq_number" in by
+          ? `/v1/staff/sourcing/search?rfq_number=${String(by.rfq_number)}`
+          : `/v1/staff/sourcing/search?order_number=${String(by.order_number)}`,
+        undefined,
+        { "X-Support-Reason": reason },
+      ),
+    rfq: (reason: SupportReason, rfqId: string) =>
+      authRequest<StaffRfq>("GET", `/v1/staff/sourcing/rfqs/${enc(rfqId)}`, undefined, {
+        "X-Support-Reason": reason,
+      }),
+    quotation: (reason: SupportReason, rfqId: string, quotationId: string) =>
+      authRequest<StaffQuotation>(
+        "GET",
+        `/v1/staff/sourcing/rfqs/${enc(rfqId)}/quotations/${enc(quotationId)}`,
+        undefined,
+        { "X-Support-Reason": reason },
+      ),
+    order: (reason: SupportReason, orderId: string) =>
+      authRequest<StaffOrder>("GET", `/v1/staff/sourcing/orders/${enc(orderId)}`, undefined, {
+        "X-Support-Reason": reason,
+      }),
+    file: (reason: SupportReason, rfqId: string, fileId: string) =>
+      authDownload(`/v1/staff/sourcing/rfqs/${enc(rfqId)}/files/${enc(fileId)}/content`, {
+        "X-Support-Reason": reason,
+      }),
   },
 
   /** Staff verification (Step 4.4); the server checks the staff role and conflicts. */
@@ -432,6 +676,25 @@ export const api = {
     },
     map: (archiveId: string, valueId: string) =>
       authRequest<undefined>("POST", `/v1/admin/vocabulary/unmapped/${enc(archiveId)}/map`, { value_id: valueId }),
+  },
+
+  /** Orders of either party (Step 5.3: E34, E35, E41; Step 5.4: E36–E40, E43). */
+  orders: {
+    list: (orgId: string, params: { status?: OrderStatus; after?: string } = {}) => {
+      const query = new URLSearchParams({ limit: "20" });
+      if (params.status) query.set("status", params.status);
+      if (params.after) query.set("after", params.after);
+      return authRequest<OrderPage>("GET", `${org(orgId)}/orders?${query.toString()}`);
+    },
+    get: (orgId: string, id: string) => authRequest<Order>("GET", `${org(orgId)}/orders/${enc(id)}`),
+    document: (orgId: string, id: string, fileId: string) =>
+      authDownload(`${org(orgId)}/orders/${enc(id)}/documents/${enc(fileId)}/content`),
+    transition: (orgId: string, id: string, action: OrderAction, body: OrderTransition) =>
+      authRequest<Order>(
+        "POST",
+        `${org(orgId)}/orders/${enc(id)}/${action === "request_completion" ? "request-completion" : action}`,
+        body,
+      ),
   },
 
   myInvitations: {

@@ -38,6 +38,8 @@ export default defineConfig({
         `--outbox "${path.join(run, "outbox")}"`,
         `--log-file "${path.join(run, "backend.log")}"`,
         `--access-ttl ${ACCESS_TTL}`,
+        // Phase 5, Step 5.5 (B-D): a deadline the browser test can reach.
+        "--rfq-min-deadline-seconds 60",
       ].join(" "),
       cwd: path.resolve(import.meta.dirname, "../packly"),
       url: `http://127.0.0.1:${API_PORT}/healthz`,

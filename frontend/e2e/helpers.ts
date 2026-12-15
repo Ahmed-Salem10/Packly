@@ -63,6 +63,19 @@ export function seedUnmapped(text: string): void {
   });
 }
 
+/**
+ * Test-only: verify and list one factory organization of packly_e2e that has
+ * a profile (`e2e_server.py seed-verified-factory`, Phase 5, Step 5.2), so a
+ * buyer can invite it without the whole staff review (Phase 4's specs cover
+ * that). Refuses a buyer, a factory without a profile, or a verified one.
+ */
+export function seedVerifiedFactory(orgId: string): void {
+  execFileSync("uv", ["run", "python", "scripts/e2e_server.py", "seed-verified-factory", "--org-id", orgId], {
+    cwd: BACKEND,
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+}
+
 export function freshEmail(tag = "u"): string {
   return `e2e-${tag}-${Date.now()}-${crypto.randomBytes(3).toString("hex")}@example.com`;
 }
