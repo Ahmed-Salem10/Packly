@@ -551,8 +551,9 @@ merged into `main` through PR #3 as merge commit
 
 Authoritative documents: `docs/phase-2/phase-2-plan.md` (approved plan and
 supersessions) and `docs/phase-2/step-2.1-auth-csrf-design.md` (Revision 4,
-decisions D1–D27 approved 2026-12-05). Not production-ready; **Phase 2 is
-not complete** until Steps 2.6, 2.7 and 2.8 are merged and verified.
+decisions D1–D27 approved 2026-12-05). Not production-ready. Phase 2 is
+complete: Steps 2.6, 2.7 and 2.8 were merged through PRs #8–#10; the status
+table below is the record of 2026-12-06.
 
 Delivery on GitHub (status as of 2026-12-06):
 
@@ -1473,9 +1474,9 @@ Base: `main` at `4569ae2` (Phase 3 merge `d49637a` plus the setup-uv bump,
 PR #14). Design documents: `docs/phase-4/` (requirements, technical design,
 threat model with T-1–T-17, implementation plan with steps 4.0–4.8 and the
 4.B scanner benchmark). Product decisions PD-1–PD-25 were approved by the
-owner on 2026-12-08 (implementation plan, section 9). Not merged, not
-deployed; release is blocked until P1–P8 and the 4.B benchmark pass.
-Review: PR #16.
+owner on 2026-12-08 (implementation plan, section 9). Merged into `main`
+through PR #16 (merge commit `67f2278`, 2026-12-11); not deployed; release
+is blocked until P1–P8 and the 4.B benchmark pass.
 
 | Step | What | Commit |
 |---|---|---|
@@ -1607,8 +1608,8 @@ new head; that run's results are then the ones of record, in PR #16.
 **Merge and release:** no deployment workflow is present in the
 repository's inspected GitHub Actions workflows (`ci.yml`,
 `dependency-audit.yml`); external deployment automation has not been
-verified. The merge is the owner's decision; no review is recorded on
-PR #16. The release blockers below remain.
+verified. Before the merge: the merge is the owner's decision; no review
+is recorded on PR #16. The release blockers below remain.
 
 **Scanner benchmark (Step 4.B): NOT run.** It needs the target staging host,
 which does not exist. Phase 4 is not production-ready.
@@ -2217,7 +2218,7 @@ database or browser process at a time.
 | Frontend | `npm run typecheck`, `npm run lint`, `npx vitest run`, `npm run build` | exit 0 each; vitest 358 passed (24 files) |
 | Browsers, 3-browser gate (once) | `npm run e2e` (150 tests, one worker, 15:56–17:12 local) | **exit 1: 142 passed, 8 failed.** Chromium 50/50, Firefox 50/50 (no "Page crashed"), **WebKit 42/50** |
 | WebKit failures, one at a time | `npm run e2e -- --project=webkit --trace on <test>`, a new browser per test | 5 passed, **3 failed** (below) |
-| CI on GitHub Actions | draft PR (Linux) | **pending**: see the PR; not claimed here |
+| CI on GitHub Actions | PR #18, run 49578023345 (Linux), head `9fbaf90` | every job passed except Firefox in attempt 1 (below); attempt 2 re-ran only the Firefox job: 50/50. The final head is the one of record (see the PR) |
 
 **WebKit failures.** All 8 were the test timeout (90 s; 150 s for the
 factory isolation test). None was an assertion, an application error or a
@@ -2242,10 +2243,10 @@ gate run (WebKit/Chromium duration ratio 1.1–3.4 for the first tests, 4–25
 from test 123 on); five tests pass alone. (2) Three long multi-actor tests
 do not fit the 90 s budget in WebKit on this machine even alone, at a
 steady pace (they also failed alone on 2026-12-11). Not established: the
-cause of the slowdown, and whether these tests pass in WebKit on Linux (the
-Phase 5 specs had never run in CI). No timeout, retry, skip or assertion was
-changed. Whether the three tests need a different design is decided on the
-Linux CI evidence.
+cause of the slowdown. No timeout, retry, skip or assertion was changed.
+On Linux CI (below) all 50 WebKit tests pass and the three take 33.9 s,
+29.6 s and 24.1 s: the timeouts are specific to WebKit on this Windows
+machine, and no test was redesigned.
 
 **CI change.** The browser job ran all three browsers in one job with a
 30-minute limit: on `main` (run 48765234964) 123 tests took 23.8 min (about
@@ -2255,6 +2256,37 @@ The job is now a matrix, one job per browser, each with the same 30-minute
 limit, `fail-fast: false`, and its own report and failure traces. Every
 project still runs all 50 tests (`playwright test --list --project=<browser>`:
 50 each).
+
+### CI evidence (draft PR #18, Linux)
+
+Run 49578023345, head `9fbaf90` (the five Phase 5 commits), 2026-12-15:
+
+| Job | Result |
+|---|---|
+| Code Quality & Tests | passed: `uv run pytest -q` 2557 passed, 3 skipped (ClamAV, run by the scanner job), 86 deselected (the e2e_db modules); steps 12–19 passed 70, 12, 4, 2, 5, 17, 4 and **12 (step 19, `test_reminder_concurrency.py`)** |
+| Frontend; Scanner (ClamAV); Production image and TLS; Dependency audit | passed |
+| Browsers, Chromium | 50/50 passed (12.7 min) |
+| Browsers, WebKit | **50/50 passed** (15.7 min); B-C 33.9 s, layout B-E 29.6 s, quotations B-A 24.1 s |
+| Browsers, Firefox | attempt 1: 49 passed, **1 failed**; attempt 2 (only this job re-run, same commit): 50/50 passed (14.7 min) |
+
+Each browser job started healthy PostgreSQL and Redis service containers
+and recreated `packly_e2e` at the migration head; the report and failure
+traces are uploaded on failure, per browser.
+
+**Firefox failure (pre-existing, intermittent, cause unknown).**
+`app-flows.spec.ts:84` ("sign out of every device ends sessions in other
+browsers too", Phase 2, unchanged by Phase 5): `readCode` waited 10 s for a
+new sign-in code (`helpers.ts:110`). The trace shows that the second browser
+window, after the 61 s code cooldown, received the fill and the click on the
+send button, but sent no request: no validation message, no spinner, no code
+step; the backend was not involved. The same failure, at the same line,
+occurred on 2026-12-14 in run 49245816942 (Dependabot PR #17: `main` plus an
+`actions/checkout` bump, no Phase 5 code). The test passed in Chromium and
+WebKit in this run, in the CI re-run, and in 20 of 20 local Firefox runs
+(in each, the second window's click led to exactly one code request).
+Hypothesis, not established: an input event lost in a background Firefox
+window. No code or test was changed; it remains an open issue, recorded
+here (no issue tracker entry yet).
 
 ### External blockers (not part of the repository closure)
 
