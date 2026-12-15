@@ -121,3 +121,49 @@ async def sessions_cleanup(ctx: JobContext, _payload: NoPayload) -> dict[str, An
     async with ctx.sessions() as session:
         deleted, cleared = await SessionService(session).cleanup(SESSION_RETENTION_DAYS)
     return {"sessions": deleted, "recoveries": cleared}
+
+
+# Phase 5, Step 5.5 (PD5-31, PD5-55): idempotency responses are kept 7 days.
+# The body is purged and the row kept as a permanent minimal tombstone (rows
+# are never deleted), so a late retry answers idempotency_key_expired instead
+# of executing again. A key without a stored response (status_code NULL)
+# exists only inside its uncommitted business transaction and is never
+# touched.
+IDEMPOTENCY_RETENTION_DAYS = 7
+IDEMPOTENCY_BATCH = BATCH  # rows per transaction (architecture section 6)
+_PURGE_IDEMPOTENCY = text(
+    f"""
+    UPDATE idempotency_keys
+    SET response_body = NULL, response_purged_at = now()
+    WHERE id IN (
+        SELECT id FROM idempotency_keys
+        WHERE status_code IS NOT NULL
+          AND response_purged_at IS NULL
+          AND created_at < now() - interval '{IDEMPOTENCY_RETENTION_DAYS} days'
+        ORDER BY created_at
+        LIMIT :batch
+        FOR UPDATE SKIP LOCKED)
+    """
+)
+
+
+@job_kind(
+    "maintenance.idempotency_cleanup",
+    NoPayload,
+    queue="maintenance",
+    max_attempts=3,
+    timeout_s=300,
+    lease_s=900,
+)
+async def idempotency_cleanup(ctx: JobContext, _payload: NoPayload) -> dict[str, Any]:
+    purged = 0
+    for _ in range(MAX_BATCHES):  # a larger backlog continues on the next day
+        async with ctx.sessions() as session, session.begin():
+            count = (
+                await session.execute(_PURGE_IDEMPOTENCY, {"batch": IDEMPOTENCY_BATCH})
+            ).rowcount  # type: ignore[attr-defined]
+        purged += count
+        if count < IDEMPOTENCY_BATCH:
+            break
+    log.info("idempotency_responses_purged", keys=purged)
+    return {"purged": purged}

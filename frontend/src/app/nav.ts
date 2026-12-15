@@ -37,6 +37,10 @@ export function navFor(orgId: string | null, role?: Role, type?: OrgType): NavIt
   if (type === "factory") {
     return [
       { to: base, label: "لوحة المصنع", Icon: HomeIcon, end: true },
+      // Phase 5, Step 5.2: invitations to quote.
+      { to: `${base}/rfq-invitations`, label: "طلبات التسعير الواردة", Icon: FileIcon },
+      // Step 5.3: orders.
+      { to: `${base}/orders`, label: "الطلبات", Icon: ListIcon },
       { to: `${base}/factory/profile`, label: "ملف المصنع", Icon: FactoryIcon },
       { to: `${base}/factory/products`, label: "المنتجات والخدمات", Icon: LayersIcon },
       { to: `${base}/factory/gallery`, label: "معرض الصور", Icon: ImageIcon },
@@ -48,6 +52,14 @@ export function navFor(orgId: string | null, role?: Role, type?: OrgType): NavIt
   }
   return [
     { to: base, label: "الرئيسية", Icon: HomeIcon, end: true },
+    // Phase 5: the buyer's RFQs (buyer organizations only).
+    ...(type === "buyer"
+      ? [
+          { to: `${base}/rfqs`, label: "طلبات التسعير", Icon: FileIcon },
+          // Step 5.3: orders.
+          { to: `${base}/orders`, label: "الطلبات", Icon: ListIcon },
+        ]
+      : []),
     { to: `${base}/members`, label: "الأعضاء", Icon: UsersIcon },
     ...invitations,
     { to: `${base}/settings`, label: "ملف المنشأة", Icon: SettingsIcon },
@@ -59,6 +71,7 @@ export function staffNav(staffOrgId: string, queueCount?: number): NavItem[] {
   return [
     { to: "/admin/organizations", label: "المنشآت", Icon: BuildingIcon },
     { to: "/admin/verification", label: "قائمة التوثيق", Icon: ShieldIcon, count: queueCount },
+    { to: "/admin/sourcing", label: "دعم الطلبات والأوامر", Icon: FileIcon },
     { to: "/admin/vocabulary", label: "القوائم المرجعية", Icon: ListIcon, end: true },
     { to: "/admin/vocabulary/unmapped", label: "قيم قديمة غير مربوطة", Icon: FileIcon },
     { to: `/o/${staffOrgId}/members`, label: "الفريق", Icon: UsersIcon },

@@ -66,6 +66,30 @@ AuditAction = Literal[
     "verification.rejected",
     "verification.revoked",
     "verification.override_granted",
+    "rfq.created",
+    "rfq.published",
+    "rfq.deadline_extended",
+    "rfq.closed",
+    "rfq.cancelled",
+    "factory.rfq_listing_changed",
+    "rfq.invitation_created",
+    "rfq.invitation_accepted",
+    "rfq.invitation_declined",
+    "rfq.invitation_revoked",
+    "rfq.attachment_viewed",
+    "quotation.submitted",
+    "quotation.withdrawn",
+    "award.created",
+    "quotation.attachment_viewed",
+    "order.document_viewed",
+    "order.confirmed",
+    "order.declined",
+    "order.started",
+    "order.completed",
+    "order.cancelled",
+    "order.completion_requested",
+    "staff.sourcing_viewed",
+    "staff.sourcing_file_downloaded",
 ]
 
 ALLOWED_METADATA: dict[str, frozenset[str]] = {
@@ -119,6 +143,44 @@ ALLOWED_METADATA: dict[str, frozenset[str]] = {
     "verification.rejected": frozenset({"kind", "reasons"}),
     "verification.revoked": frozenset({"reason", "source"}),
     "verification.override_granted": frozenset(),
+    # Phase 5, Step 5.1 (M5.1): the RFQ lifecycle (architecture section 8);
+    # target is the RFQ. "reason" is the close reason (manual, deadline;
+    # award_ended from Step 5.4, R10) or
+    # the cancel reason code; notes and amounts are never audited.
+    "rfq.created": frozenset(),
+    "rfq.published": frozenset(),
+    "rfq.deadline_extended": frozenset(),
+    "rfq.closed": frozenset({"reason"}),
+    "rfq.cancelled": frozenset({"reason"}),
+    # Step 5.2 (M5.2): listing, invitations (target the invitation) and
+    # quotations (target the quotation). "revision_no" is text.
+    "factory.rfq_listing_changed": frozenset({"listed"}),
+    "rfq.invitation_created": frozenset(),
+    "rfq.invitation_accepted": frozenset(),
+    "rfq.invitation_declined": frozenset({"reason"}),
+    "rfq.invitation_revoked": frozenset({"reason"}),
+    "rfq.attachment_viewed": frozenset(),
+    "quotation.submitted": frozenset({"revision_no"}),
+    "quotation.withdrawn": frozenset({"reason"}),
+    # Phase 5, Step 5.3 (M5.3): the award names its quotation, revision and
+    # order; cross-organization downloads carry nothing but the target.
+    "award.created": frozenset({"quotation_id", "revision_id", "order_id"}),
+    "quotation.attachment_viewed": frozenset(),
+    "order.document_viewed": frozenset(),
+    # Phase 5, Step 5.4 (M5.4): order transitions (target the order). The
+    # decline and cancel reason codes and the stage a cancellation ended
+    # ("from"); notes are never audited.
+    "order.confirmed": frozenset(),
+    "order.declined": frozenset({"reason"}),
+    "order.started": frozenset(),
+    "order.completed": frozenset(),
+    "order.cancelled": frozenset({"reason", "from"}),
+    "order.completion_requested": frozenset(),
+    # Phase 5, Step 5.5 (M5.5): audited staff support reads (PD5-14,
+    # PD5-56); target the RFQ, quotation or order read. The view kind and the
+    # support reason only: never search text, amounts, names or notes.
+    "staff.sourcing_viewed": frozenset({"view", "reason"}),
+    "staff.sourcing_file_downloaded": frozenset({"reason"}),
 }
 
 # Identifiers only: lower-case words, field names, uuids, OS user names.

@@ -8,13 +8,16 @@ materials, printing).
 
 **Status: pre-production. Not production-ready, nothing deployed.** Phases 1
 (email OTP), 2 (accounts, organizations, members, invitations, staff,
-hardening) and 3 (platform runtime: jobs, email, notifications, files) are
-merged into `main` (Phase 3 through PR #15, merge commit `d49637a`). Phase 4
+hardening), 3 (platform runtime: jobs, email, notifications, files) and 4
 (factory self-service: profile, capabilities, gallery, controlled vocabulary,
-malware-scanned uploads and the verification workflow) is in review in PR #16
-and not merged; its release is blocked on the conditions P1–P8 of
-`docs/phase-4/phase-4-threat-model.md`, which include the Step 4.B scanner
-benchmark (not run: it needs a staging host). Progress and decisions are tracked in [`PROGRESS.md`](PROGRESS.md).
+malware-scanned uploads and the verification workflow) are merged into
+`main` (Phase 3 through PR #15, merge commit `d49637a`; Phase 4 through PR
+#16, merge commit `67f2278`). Phase 5 (RFQs, quotations, award and orders)
+is **not merged**: its closure is in progress on branch
+`feat/phase-5-rfq-quotation-orders-sync`. Release stays blocked on the
+conditions P1–P8 of `docs/phase-4/phase-4-threat-model.md`, which include
+the Step 4.B scanner benchmark (not run: it needs a staging host). Progress
+and decisions are tracked in [`PROGRESS.md`](PROGRESS.md).
 
 ## Repository layout
 
@@ -212,13 +215,18 @@ Phase 0B (runs `47428348411` and `47428916511`) and for Phase 1 (PR run
 
 Phase 2 Steps 2.0–2.5 have run on GitHub Actions, including the
 `frontend` and three-browser jobs: PR #5 run `47578464799` and PR #7 run
-`47699200808`, both successful before merging (see `PROGRESS.md`). Phase 2 as
-a whole is not complete.
+`47699200808`, both successful before merging (see `PROGRESS.md`). Phase 2
+was completed through PRs #8–#10.
+
+The browser tests run as one job per browser (Chromium, Firefox, WebKit),
+each with a 30-minute limit and its own report and failure traces; the
+backend job runs every `e2e_db` concurrency module as its own step
+(`packly/README.md`).
 
 ## Current limitations
 
-- **Not production-ready.** Phase 4 is in review (PR #16, not merged); see
-  `PROGRESS.md`.
+- **Not production-ready.** Phase 5 is not merged (closure in progress);
+  see `PROGRESS.md`.
 - **Phase 4 release conditions P1–P8 are open** (`docs/phase-4/phase-4-threat-model.md`):
   no hosting or staging (P1), no backed-up file volume (P2), real Resend not
   exercised (P3), the Phase 3 TD1 limiter decision (P5), the clamd scanner

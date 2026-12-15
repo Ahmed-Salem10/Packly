@@ -400,7 +400,17 @@ def test_every_staff_route_is_in_a_matrix():
     is classified."""
     inventory = {(m, p) for m, p, _ in _staff_inventory()}
     assert inventory
-    assert all(p.startswith("/v1/admin/") for _, p in inventory)
+    # Phase 5 adds the read-only support routes under their own prefix
+    # (API contracts E44-E48, architecture 5.5); nothing else may.
+    prefixes = ("/v1/admin/", "/v1/staff/sourcing/")
+    assert all(p.startswith(prefixes) for _, p in inventory)
+    assert {p for _, p in inventory if p.startswith("/v1/staff/")} == {
+        "/v1/staff/sourcing/search",
+        "/v1/staff/sourcing/rfqs/{rfq_id}",
+        "/v1/staff/sourcing/rfqs/{rfq_id}/quotations/{quotation_id}",
+        "/v1/staff/sourcing/orders/{order_id}",
+        "/v1/staff/sourcing/rfqs/{rfq_id}/files/{file_id}/content",
+    }
 
 
 @pytest.mark.parametrize(("method", "path", "access"), _staff_inventory())

@@ -53,7 +53,7 @@ function Loaded({ orgId }: { orgId: string }) {
   }
   if (!detail.data) {
     return (
-      <div aria-busy="true" aria-label="جارٍ تحميل المنشأة" className="flex flex-col gap-4">
+      <div role="status" aria-busy="true" aria-label="جارٍ تحميل المنشأة" className="flex flex-col gap-4">
         <Skeleton className="h-9 w-64" />
         <Skeleton className="h-32 w-full" />
       </div>

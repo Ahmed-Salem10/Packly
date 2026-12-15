@@ -111,9 +111,14 @@ describe("Checklist and StatusTimeline", () => {
 });
 
 describe("Phase 4 navigation and labels", () => {
-  it("gives factory organizations the factory menu; buyers are unchanged", () => {
+  // Phase 5 changed the buyer menu on purpose: it adds the buyer's RFQs.
+  it("gives factory organizations the factory menu; Phase 5 adds RFQs (buyers) and incoming RFQs (factories)", () => {
     expect(navFor(ORG, "owner", "factory").map((i) => i.to)).toEqual([
       `/o/${ORG}`,
+      // Phase 5, Step 5.2: the factory's incoming RFQs, right after the dashboard.
+      `/o/${ORG}/rfq-invitations`,
+      // Step 5.3: orders, after the incoming RFQs.
+      `/o/${ORG}/orders`,
       `/o/${ORG}/factory/profile`,
       `/o/${ORG}/factory/products`,
       `/o/${ORG}/factory/gallery`,
@@ -122,7 +127,14 @@ describe("Phase 4 navigation and labels", () => {
       `/o/${ORG}/invitations`,
       `/o/${ORG}/settings`,
     ]);
-    expect(navFor(ORG, "member", "buyer").map((i) => i.to)).toEqual([`/o/${ORG}`, `/o/${ORG}/members`, `/o/${ORG}/settings`]);
+    expect(navFor(ORG, "member", "buyer").map((i) => i.to)).toEqual([
+      `/o/${ORG}`,
+      `/o/${ORG}/rfqs`,
+      // Step 5.3: orders, after the RFQs.
+      `/o/${ORG}/orders`,
+      `/o/${ORG}/members`,
+      `/o/${ORG}/settings`,
+    ]);
     expect(staffNav("s", 3).find((i) => i.to === "/admin/verification")?.count).toBe(3);
   });
 

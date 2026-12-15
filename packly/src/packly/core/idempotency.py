@@ -1,12 +1,13 @@
 import hashlib
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
-from sqlalchemy import String, UniqueConstraint, select, update
+from sqlalchemy import DateTime, String, UniqueConstraint, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,6 +27,10 @@ class IdempotencyKey(Base, IdMixin, TimestampMixin):
     request_hash: Mapped[str] = mapped_column(String(64))
     status_code: Mapped[int | None]
     response_body: Mapped[dict | list | None] = mapped_column(JSONB)
+    # Phase 5, Step 5.5 (PD5-31, PD5-55): set by maintenance.idempotency_cleanup
+    # when it purges the stored response after 7 days. The row stays as a
+    # permanent minimal tombstone: a late retry is refused, never re-executed.
+    response_purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 @dataclass
@@ -61,6 +66,13 @@ class IdemContext:
                 "idempotency_key_reuse",
                 "Idempotency-Key was already used with a different request",
                 422,
+            )
+        if row.response_purged_at is not None:
+            raise AppError(
+                "idempotency_key_expired",
+                "The stored response for this Idempotency-Key has expired; "
+                "the request was not executed again",
+                409,
             )
         if row.status_code is None:
             raise AppError(

@@ -165,6 +165,32 @@ jobs:
           PACKLY_RUN_E2E_DB_TESTS: "1"
         run: uv run pytest -q tests/phase4/test_verification_concurrency.py
 
+      # 17. Phase 5 (Steps 5.2–5.3): sourcing writes under real concurrency
+      #     (test plan C-03 to C-12): invites, submits, revoke against
+      #     submit, the deadline through a lock wait, the organization locks.
+      - name: Sourcing concurrency tests (packly_e2e)
+        env:
+          PACKLY_RUN_E2E_DB_TESTS: "1"
+        run: uv run pytest -q tests/phase5/test_sourcing_concurrency.py
+
+      # 18. Phase 5 (Step 5.4): order transitions under real concurrency
+      #     (test plan C-07): confirm against cancel, both owners cancelling,
+      #     a completion request against a cancel, a decline against a re-award.
+      - name: Order concurrency tests (packly_e2e)
+        env:
+          PACKLY_RUN_E2E_DB_TESTS: "1"
+        run: uv run pytest -q tests/phase5/test_order_concurrency.py
+
+      # 19. Phase 5 reminder fix: deadline reminders under real concurrency
+      #     and real job-runtime failures (D2–D5, S1–S6): the delivery ledger,
+      #     the RFQ-then-invitation lock order with a fresh check after the
+      #     wait, and a worker that commits but fails to finish, times out or
+      #     is released. Entirely e2e_db (exit 5 without the opt-in).
+      - name: Reminder concurrency tests (packly_e2e)
+        env:
+          PACKLY_RUN_E2E_DB_TESTS: "1"
+        run: uv run pytest -q tests/phase5/test_reminder_concurrency.py
+
   # Phase 4, Step 4.3: the clamd client against a real ClamAV (T-7, T-16).
   # The pinned official image; the service is healthy only once its
   # signatures are loaded. PACKLY_REQUIRE_CLAMD makes a missing host a
@@ -252,11 +278,22 @@ jobs:
       - name: Build
         run: npm run build
 
+  # One job per browser (Phase 5 closure). On main, the single job ran all
+  # three projects in 23.8 min (123 tests, run 48765234964), close to its
+  # 30-minute limit; Phase 5 adds 9 multi-actor specs per browser. Each
+  # browser now runs every spec in its own job, with the same 30-minute limit,
+  # the same config (retries 0, 90 s per test, axe on every scan) and its own
+  # report and traces. fail-fast is off so one browser's failure never hides
+  # another's result.
   e2e:
-    name: Browser tests BT0–BT12 (Chromium, Firefox, WebKit)
+    name: Browser tests BT0–BT12 (${{ matrix.browser }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [quality-and-tests, frontend]
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     services:
       postgres-test:
         image: pgvector/pgvector:pg16
@@ -316,18 +353,27 @@ jobs:
         working-directory: ./frontend
         run: |
           npm ci
-          npx playwright install --with-deps chromium firefox webkit
+          npx playwright install --with-deps ${{ matrix.browser }}
 
       - name: Browser tests
         working-directory: ./frontend
-        run: npm run e2e
+        run: npm run e2e -- --project=${{ matrix.browser }}
 
       - name: Upload report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.browser }}
           path: frontend/playwright-report
+          retention-days: 7
+
+      # Failure traces (trace: retain-on-failure) and error context, per browser.
+      - name: Upload failure traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces-${{ matrix.browser }}
+          path: frontend/test-results
           retention-days: 7
 
   # Step 2.8 (H1, H2, H9): the production image and real TLS, on Linux.

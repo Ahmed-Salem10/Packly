@@ -874,6 +874,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{org_id}/factory-directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Directory
+         * @description E12: verified, opted-in factories (PD5-02, PD5-40); members only.
+         */
+        get: operations["search_directory_v1_organizations__org_id__factory_directory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{org_id}/factory/capabilities": {
         parameters: {
             query?: never;
@@ -941,6 +961,23 @@ export interface paths {
         /** Get Overview */
         get: operations["get_overview_v1_organizations__org_id__factory_overview_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/factory/rfq-listing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Listing */
+        put: operations["set_listing_v1_organizations__org_id__factory_rfq_listing_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1170,6 +1207,191 @@ export interface paths {
         patch: operations["change_member_role_v1_organizations__org_id__members__user_id__patch"];
         trace?: never;
     };
+    "/v1/organizations/{org_id}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Orders
+         * @description E34: the organization's orders as buyer or factory, newest first.
+         */
+        get: operations["list_orders_v1_organizations__org_id__orders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/orders/{order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Order
+         * @description E35: the order and its snapshot; both parties read the same values.
+         */
+        get: operations["get_order_v1_organizations__org_id__orders__order_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/orders/{order_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Order
+         * @description E40 (O4 buyer owner before confirmation; O7, O8 either owner after):
+         *     a reason, and a note after confirmation or for other; the award ends and
+         *     the RFQ returns to closed (R10).
+         */
+        post: operations["cancel_order_v1_organizations__org_id__orders__order_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/orders/{order_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Order
+         * @description E39 (O6, buyer owner): from confirmed or in progress.
+         */
+        post: operations["complete_order_v1_organizations__org_id__orders__order_id__complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/orders/{order_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Order
+         * @description E36 (O2, factory owner): confirm; the other factories with a submitted
+         *     quotation are told they were not selected, once (PD5-52).
+         */
+        post: operations["confirm_order_v1_organizations__org_id__orders__order_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/orders/{order_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline Order
+         * @description E37 (O3, factory owner): decline with a reason (a note for other);
+         *     the award ends and the RFQ returns to closed (R10).
+         */
+        post: operations["decline_order_v1_organizations__org_id__orders__order_id__decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/orders/{order_id}/documents/{file_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Document
+         * @description E41: audited (``order.document_viewed``) before the bytes are sent.
+         */
+        get: operations["download_document_v1_organizations__org_id__orders__order_id__documents__file_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/orders/{order_id}/request-completion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Completion
+         * @description E43 (O10, factory member or owner): once, while confirmed or in
+         *     progress; the status does not change and nothing completes on its own.
+         */
+        post: operations["request_completion_v1_organizations__org_id__orders__order_id__request_completion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/orders/{order_id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Order
+         * @description E38 (O5, factory member or owner): confirmed → in progress.
+         */
+        post: operations["start_order_v1_organizations__org_id__orders__order_id__start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{org_id}/ownership-transfers": {
         parameters: {
             query?: never;
@@ -1185,6 +1407,612 @@ export interface paths {
          *     chosen role (``keep_owner`` keeps them owner). One audit event.
          */
         post: operations["transfer_ownership_v1_organizations__org_id__ownership_transfers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfq-invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Invitations */
+        get: operations["list_invitations_v1_organizations__org_id__rfq_invitations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Invitation
+         * @description E17: the first open records ``viewed_at`` once (I2).
+         */
+        get: operations["get_invitation_v1_organizations__org_id__rfq_invitations__invitation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept Invitation */
+        post: operations["accept_invitation_v1_organizations__org_id__rfq_invitations__invitation_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/attachments/{file_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Rfq Attachment
+         * @description E20: audited (``rfq.attachment_viewed``) before the bytes are sent.
+         */
+        get: operations["download_rfq_attachment_v1_organizations__org_id__rfq_invitations__invitation_id__attachments__file_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline Invitation */
+        post: operations["decline_invitation_v1_organizations__org_id__rfq_invitations__invitation_id__decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/quotation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Quotation */
+        get: operations["get_quotation_v1_organizations__org_id__rfq_invitations__invitation_id__quotation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/quotation/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Draft */
+        put: operations["save_draft_v1_organizations__org_id__rfq_invitations__invitation_id__quotation_draft_put"];
+        post?: never;
+        /** Discard Draft */
+        delete: operations["discard_draft_v1_organizations__org_id__rfq_invitations__invitation_id__quotation_draft_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/quotation/draft/from-current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Draft From Current */
+        post: operations["draft_from_current_v1_organizations__org_id__rfq_invitations__invitation_id__quotation_draft_from_current_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/quotation/revisions/{revision_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Revision */
+        get: operations["get_revision_v1_organizations__org_id__rfq_invitations__invitation_id__quotation_revisions__revision_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/quotation/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Quotation
+         * @description E25 (keyed, owner only): Q4 with the deadline rule (PD5-43).
+         */
+        post: operations["submit_quotation_v1_organizations__org_id__rfq_invitations__invitation_id__quotation_submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/quotation/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw Quotation
+         * @description E26 (owner only): Q5 with a reason the buyer sees (PD5-59).
+         */
+        post: operations["withdraw_quotation_v1_organizations__org_id__rfq_invitations__invitation_id__quotation_withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfqs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Rfqs */
+        get: operations["list_rfqs_v1_organizations__org_id__rfqs_get"];
+        put?: never;
+        /** Create Rfq */
+        post: operations["create_rfq_v1_organizations__org_id__rfqs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfqs/{rfq_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Rfq */
+        get: operations["get_rfq_v1_organizations__org_id__rfqs__rfq_id__get"];
+        /** Replace Rfq */
+        put: operations["replace_rfq_v1_organizations__org_id__rfqs__rfq_id__put"];
+        post?: never;
+        /** Delete Rfq */
+        delete: operations["delete_rfq_v1_organizations__org_id__rfqs__rfq_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfqs/{rfq_id}/attachments/{file_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Attachment */
+        get: operations["download_attachment_v1_organizations__org_id__rfqs__rfq_id__attachments__file_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfqs/{rfq_id}/award": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Award Rfq
+         * @description E33 (A1, keyed, owner only): the award, the RFQ state and the order
+         *     with its snapshot in one transaction (PD5-08). A removed member's
+         *     replay is refused by the access dependency before the stored body.
+         */
+        post: operations["award_rfq_v1_organizations__org_id__rfqs__rfq_id__award_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfqs/{rfq_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Rfq */
+        post: operations["cancel_rfq_v1_organizations__org_id__rfqs__rfq_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfqs/{rfq_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close Rfq */
+        post: operations["close_rfq_v1_organizations__org_id__rfqs__rfq_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfqs/{rfq_id}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Comparison
+         * @description E31: submitted quotations only; no score or ranking (FR-AWD-05).
+         */
+        get: operations["get_comparison_v1_organizations__org_id__rfqs__rfq_id__comparison_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfqs/{rfq_id}/deadline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Extend Deadline */
+        post: operations["extend_deadline_v1_organizations__org_id__rfqs__rfq_id__deadline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfqs/{rfq_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Duplicate Rfq */
+        post: operations["duplicate_rfq_v1_organizations__org_id__rfqs__rfq_id__duplicate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfqs/{rfq_id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Invitations */
+        get: operations["list_invitations_v1_organizations__org_id__rfqs__rfq_id__invitations_get"];
+        put?: never;
+        /**
+         * Invite Factories
+         * @description E14 (keyed): invite 1–20 eligible factories (I1).
+         */
+        post: operations["invite_factories_v1_organizations__org_id__rfqs__rfq_id__invitations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfqs/{rfq_id}/invitations/{invitation_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke Invitation
+         * @description E15 (I5): with a reason; the factory is told without it (PD5-59).
+         */
+        post: operations["revoke_invitation_v1_organizations__org_id__rfqs__rfq_id__invitations__invitation_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfqs/{rfq_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish Rfq */
+        post: operations["publish_rfq_v1_organizations__org_id__rfqs__rfq_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfqs/{rfq_id}/quotations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Quotations
+         * @description E28: open quotations (PD5-21), in invitation order; never drafts.
+         */
+        get: operations["list_quotations_v1_organizations__org_id__rfqs__rfq_id__quotations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfqs/{rfq_id}/quotations/{quotation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Quotation
+         * @description E29: the current revision and labelled history (PD5-41, PD5-57 b).
+         */
+        get: operations["get_quotation_v1_organizations__org_id__rfqs__rfq_id__quotations__quotation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfqs/{rfq_id}/quotations/{quotation_id}/revisions/{revision_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Quotation Revision
+         * @description E30: any submitted revision; drafts are 404.
+         */
+        get: operations["get_quotation_revision_v1_organizations__org_id__rfqs__rfq_id__quotations__quotation_id__revisions__revision_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/rfqs/{rfq_id}/quotations/{quotation_id}/revisions/{revision_id}/attachments/{file_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Quotation Attachment
+         * @description E32: audited (``quotation.attachment_viewed``) before the bytes.
+         */
+        get: operations["download_quotation_attachment_v1_organizations__org_id__rfqs__rfq_id__quotations__quotation_id__revisions__revision_id__attachments__file_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/staff/sourcing/orders/{order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Order
+         * @description E47: the order with its events and snapshot; no side, no actions.
+         */
+        get: operations["get_order_v1_staff_sourcing_orders__order_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/staff/sourcing/rfqs/{rfq_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Rfq
+         * @description E45: a published, closed or cancelled RFQ (drafts: 404).
+         */
+        get: operations["get_rfq_v1_staff_sourcing_rfqs__rfq_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/staff/sourcing/rfqs/{rfq_id}/files/{file_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download File
+         * @description E48: audited (``staff.sourcing_file_downloaded``) before the bytes
+         *     are sent.
+         */
+        get: operations["download_file_v1_staff_sourcing_rfqs__rfq_id__files__file_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/staff/sourcing/rfqs/{rfq_id}/quotations/{quotation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Quotation
+         * @description E46: a submitted or withdrawn quotation with all its non-draft
+         *     revisions (a never-submitted quotation: 404).
+         */
+        get: operations["get_quotation_v1_staff_sourcing_rfqs__rfq_id__quotations__quotation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/staff/sourcing/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search
+         * @description E44: exact RFQ or order number (one of the two). One audit event;
+         *     its target is the match, or the searching staff user when nothing
+         *     matches. The number itself is never audited.
+         */
+        get: operations["search_v1_staff_sourcing_search_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1321,6 +2149,50 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** AttachmentRead */
+        AttachmentRead: {
+            /** Content Type */
+            content_type: string;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Filename */
+            filename: string;
+            /** Item Position */
+            item_position: number | null;
+            /** Position */
+            position: number;
+            /** Scanned */
+            scanned: boolean;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /** AttachmentWrite */
+        AttachmentWrite: {
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Item Position */
+            item_position?: number | null;
+        };
+        /** AttributeRead */
+        AttributeRead: {
+            /** Name */
+            name: string;
+            /** Value */
+            value: string;
+        };
+        /** AttributeWrite */
+        AttributeWrite: {
+            /** Name */
+            name: string;
+            /** Value */
+            value: string;
+        };
         /**
          * AuditEventRead
          * @description An audit event for staff. ``request_id`` is not exposed (S7); the
@@ -1362,6 +2234,153 @@ export interface components {
             target_type: string;
             /** Target User Id */
             target_user_id: string | null;
+        };
+        /** AwardRead */
+        AwardRead: {
+            /**
+             * Award Id
+             * Format: uuid
+             */
+            award_id: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Order Number */
+            order_number: number;
+            rfq: components["schemas"]["RfqRead"];
+        };
+        /** AwardWrite */
+        AwardWrite: {
+            /** Note */
+            note?: string | null;
+            /**
+             * Quotation Id
+             * Format: uuid
+             */
+            quotation_id: string;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /** Version */
+            version: number;
+        };
+        /** BuyerInvitationRead */
+        BuyerInvitationRead: {
+            /** Decline Note */
+            decline_note: string | null;
+            /** Decline Reason */
+            decline_reason: ("capacity" | "not_our_products" | "deadline_too_short" | "other") | null;
+            /**
+             * Effective Status
+             * @enum {string}
+             */
+            effective_status: "pending" | "accepted" | "declined" | "revoked" | "expired";
+            factory: components["schemas"]["FactoryRef"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Invited At
+             * Format: date-time
+             */
+            invited_at: string;
+            quotation: components["schemas"]["QuotationSummary"] | null;
+            /** Responded At */
+            responded_at: string | null;
+            /** Revoke Note */
+            revoke_note: string | null;
+            /** Revoke Reason */
+            revoke_reason: ("factory_unsuitable" | "invited_by_mistake" | "requirements_changed" | "other") | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "accepted" | "declined" | "revoked";
+            /** Version */
+            version: number;
+            /** Viewed At */
+            viewed_at: string | null;
+        };
+        /**
+         * BuyerQuotationRead
+         * @description E29 (PD5-41, PD5-57 b): the current revision of a submitted quotation
+         *     and its history, every revision with its contents and ``offer_state``;
+         *     a withdrawn quotation has no current revision. Never a draft.
+         */
+        BuyerQuotationRead: {
+            current_revision: components["schemas"]["RevisionRead"] | null;
+            factory: components["schemas"]["FactoryRef"];
+            /** History */
+            history: components["schemas"]["RevisionRead"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "submitted" | "withdrawn";
+            /** Withdraw Reason */
+            withdraw_reason: ("pricing_error" | "capacity" | "terms_changed" | "other") | null;
+        };
+        /**
+         * BuyerQuotationSummary
+         * @description E28: one row per quotation the buyer may see (submitted or withdrawn).
+         */
+        BuyerQuotationSummary: {
+            /** Awardable */
+            awardable: boolean;
+            coverage: components["schemas"]["Coverage"] | null;
+            /** Current Revision No */
+            current_revision_no: number | null;
+            /** Expired */
+            expired: boolean;
+            factory: components["schemas"]["FactoryRef"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Invitation Id
+             * Format: uuid
+             */
+            invitation_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "submitted" | "withdrawn";
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Total */
+            total: string | null;
+            /** Total Excluding Vat */
+            total_excluding_vat: string | null;
+            /** Valid Until */
+            valid_until: string | null;
+            /** Withdraw Reason */
+            withdraw_reason: ("pricing_error" | "capacity" | "terms_changed" | "other") | null;
+        };
+        /** CancelWrite */
+        CancelWrite: {
+            /** Note */
+            note?: string | null;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "requirements_changed" | "no_longer_needed" | "budget" | "no_suitable_offers" | "other";
+            /** Version */
+            version: number;
         };
         /** CapabilityCreate */
         CapabilityCreate: {
@@ -1611,6 +2630,188 @@ export interface components {
             /** Summary */
             summary: string;
         };
+        /** ChargeRead */
+        ChargeRead: {
+            /** Amount */
+            amount: string;
+            /** Description */
+            description: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tooling" | "mold" | "setup" | "sample" | "shipping" | "other";
+            /** Position */
+            position: number;
+        };
+        /** ChargeWrite */
+        ChargeWrite: {
+            /** Amount */
+            amount: number | string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tooling" | "mold" | "setup" | "sample" | "shipping" | "other";
+        };
+        /**
+         * Comparison
+         * @description E31 (FR-AWD-02–05): submitted quotations only, in invitation order;
+         *     no score, ranking or recommendation.
+         */
+        Comparison: {
+            /** Columns */
+            columns: components["schemas"]["ComparisonColumn"][];
+            rfq: components["schemas"]["ComparisonRfq"];
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+        };
+        /** ComparisonCell */
+        ComparisonCell: {
+            line: components["schemas"]["LineRead"] | null;
+            /** Not Quoted */
+            not_quoted: boolean;
+            /**
+             * Rfq Item Id
+             * Format: uuid
+             */
+            rfq_item_id: string;
+        };
+        /** ComparisonColumn */
+        ComparisonColumn: {
+            /** Awardable */
+            awardable: boolean;
+            /** Cells */
+            cells: components["schemas"]["ComparisonCell"][];
+            coverage: components["schemas"]["Coverage"];
+            factory: components["schemas"]["FactoryRef"];
+            /** Not Awardable Reason */
+            not_awardable_reason: string | null;
+            /**
+             * Quotation Id
+             * Format: uuid
+             */
+            quotation_id: string;
+            revision: components["schemas"]["ComparisonRevision"];
+            /**
+             * Status
+             * @constant
+             */
+            status: "submitted";
+        };
+        /** ComparisonItem */
+        ComparisonItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            /** Quantity */
+            quantity: string;
+            /** Unit */
+            unit: string;
+        };
+        /** ComparisonRevision */
+        ComparisonRevision: {
+            /** Charges */
+            charges: components["schemas"]["ChargeRead"][];
+            /** Charges Total */
+            charges_total: string;
+            /** Delivery Days */
+            delivery_days: number;
+            /**
+             * Delivery Method
+             * @enum {string}
+             */
+            delivery_method: "delivered" | "ex_works";
+            /** Deposit Percent */
+            deposit_percent: string | null;
+            /** Estimated Days */
+            estimated_days: number;
+            /** Expired */
+            expired: boolean;
+            /** Expiring Soon */
+            expiring_soon: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Items Subtotal */
+            items_subtotal: string;
+            /** Like For Like */
+            like_for_like: boolean;
+            /** Net Days */
+            net_days: number | null;
+            /** Payment Note */
+            payment_note: string | null;
+            /**
+             * Payment Terms
+             * @enum {string}
+             */
+            payment_terms: "advance" | "deposit_balance" | "on_delivery" | "net_days" | "other";
+            /** Revision No */
+            revision_no: number;
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Tax Amount */
+            tax_amount: string;
+            /** Tax Rate Percent */
+            tax_rate_percent: string;
+            /** Total */
+            total: string;
+            /** Total Excluding Vat */
+            total_excluding_vat: string;
+            /**
+             * Valid Until
+             * Format: date
+             */
+            valid_until: string;
+            /**
+             * Vat Treatment
+             * @enum {string}
+             */
+            vat_treatment: "vat_added" | "no_vat";
+            /** Zero Price */
+            zero_price: boolean;
+        };
+        /** ComparisonRfq */
+        ComparisonRfq: {
+            /** Currency */
+            currency: string;
+            /**
+             * Effective Status
+             * @enum {string}
+             */
+            effective_status: "draft" | "published" | "closed" | "awarded" | "cancelled";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Items */
+            items: components["schemas"]["ComparisonItem"][];
+            /** Number */
+            number: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "published" | "closed" | "awarded" | "cancelled";
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+        };
         /** CompletenessItem */
         CompletenessItem: {
             /** Done */
@@ -1619,6 +2820,23 @@ export interface components {
             item: string;
             /** Required */
             required: boolean;
+        };
+        /** Coverage */
+        Coverage: {
+            /** Quoted Items */
+            quoted_items: number;
+            /** Rfq Items */
+            rfq_items: number;
+        };
+        /** DeadlineWrite */
+        DeadlineWrite: {
+            /**
+             * Quote Deadline
+             * Format: date-time
+             */
+            quote_deadline: string;
+            /** Version */
+            version: number;
         };
         /** Decision */
         Decision: {
@@ -1630,6 +2848,86 @@ export interface components {
             staff_note?: string | null;
             /** Version */
             version: number;
+        };
+        /** DeclineWrite */
+        DeclineWrite: {
+            /** Note */
+            note?: string | null;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "capacity" | "not_our_products" | "deadline_too_short" | "other";
+            /** Version */
+            version: number;
+        };
+        /** DirectoryCapability */
+        DirectoryCapability: {
+            /** Lead Days */
+            lead_days: number;
+            /** Materials */
+            materials: components["schemas"]["ValueRead"][];
+            /** Moq */
+            moq: number;
+            /** Moq Unit */
+            moq_unit: string;
+            packaging_type: components["schemas"]["ValueRead"] | null;
+            product_type: components["schemas"]["ValueRead"] | null;
+            /** Size Max Mm */
+            size_max_mm: number | null;
+            /** Size Min Mm */
+            size_min_mm: number | null;
+            /** Summary */
+            summary: string;
+        };
+        /** DirectoryCoverage */
+        DirectoryCoverage: {
+            /** All */
+            all: boolean;
+            /** Governorates */
+            governorates: components["schemas"]["ValueRead"][];
+        };
+        /**
+         * DirectoryEntry
+         * @description Exactly the public fields of FR-DIR-03 (S-09 checks this set).
+         */
+        DirectoryEntry: {
+            /** Capabilities */
+            capabilities: components["schemas"]["DirectoryCapability"][];
+            /** City */
+            city: string | null;
+            coverage: components["schemas"]["DirectoryCoverage"];
+            /** Description */
+            description: string | null;
+            /** Display Name */
+            display_name: string;
+            /** Established Year */
+            established_year: number | null;
+            governorate: components["schemas"]["ValueRead"] | null;
+            /** Name */
+            name: string;
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            /** Services */
+            services: components["schemas"]["ValueRead"][];
+            /**
+             * Verified
+             * @default true
+             * @constant
+             */
+            verified: true;
+            /** Workforce Band */
+            workforce_band: string | null;
+        };
+        /** DirectoryPage */
+        DirectoryPage: {
+            /** Items */
+            items: components["schemas"]["DirectoryEntry"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /** DocumentRead */
         DocumentRead: {
@@ -1670,6 +2968,8 @@ export interface components {
              */
             file_id: string;
         };
+        /** DuplicateWrite */
+        DuplicateWrite: Record<string, never>;
         /** EmailOTPRequest */
         EmailOTPRequest: {
             /**
@@ -1694,7 +2994,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "invitations" | "security" | "verification";
+            category: "invitations" | "security" | "verification" | "sourcing" | "orders";
             /** Editable */
             editable: boolean;
             /** Email Enabled */
@@ -1704,9 +3004,9 @@ export interface components {
         EmailPreferenceUpdate: {
             /**
              * Category
-             * @constant
+             * @enum {string}
              */
-            category: "invitations";
+            category: "invitations" | "sourcing";
             /** Email Enabled */
             email_enabled: boolean;
         };
@@ -1773,11 +3073,88 @@ export interface components {
             /** Workforce Band */
             workforce_band: string | null;
         };
+        /** FactoryInvitationRead */
+        FactoryInvitationRead: {
+            /** Buyer Name */
+            buyer_name: string;
+            /** Decline Note */
+            decline_note: string | null;
+            /** Decline Reason */
+            decline_reason: ("capacity" | "not_our_products" | "deadline_too_short" | "other") | null;
+            /**
+             * Effective Status
+             * @enum {string}
+             */
+            effective_status: "pending" | "accepted" | "declined" | "expired";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Invited At
+             * Format: date-time
+             */
+            invited_at: string;
+            quotation: components["schemas"]["QuotationSummary"] | null;
+            /** Responded At */
+            responded_at: string | null;
+            rfq: components["schemas"]["RfqRead"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "accepted" | "declined" | "revoked";
+            /** Version */
+            version: number;
+        };
         /**
          * FactoryKind
          * @enum {string}
          */
         FactoryKind: "factory" | "distributor";
+        /** FactoryQuotationRead */
+        FactoryQuotationRead: {
+            current_revision: components["schemas"]["RevisionRead"] | null;
+            draft: components["schemas"]["RevisionRead"] | null;
+            /** History */
+            history: components["schemas"]["RevisionRead"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "submitted" | "withdrawn";
+            /** Validity Before Deadline */
+            validity_before_deadline: boolean;
+            /** Version */
+            version: number;
+            /** Withdraw Note */
+            withdraw_note: string | null;
+            /** Withdraw Reason */
+            withdraw_reason: ("pricing_error" | "capacity" | "terms_changed" | "other") | null;
+        };
+        /** FactoryRef */
+        FactoryRef: {
+            /** Name */
+            name: string;
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            /** Verified */
+            verified: boolean;
+        };
         /** FactoryResponse */
         FactoryResponse: {
             /** Active */
@@ -1951,6 +3328,18 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** InvitationPage */
+        InvitationPage: {
+            /** Items */
+            items: components["schemas"]["InvitationSummary"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+        };
         /**
          * InvitationRead
          * @description A pending invitation as its organization's owners see it (O11).
@@ -1981,11 +3370,143 @@ export interface components {
              */
             status: "pending" | "expired";
         };
+        /** InvitationSummary */
+        InvitationSummary: {
+            /** Buyer Name */
+            buyer_name: string;
+            /**
+             * Effective Status
+             * @enum {string}
+             */
+            effective_status: "pending" | "accepted" | "declined" | "expired";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Invited At
+             * Format: date-time
+             */
+            invited_at: string;
+            /** Quotation Status */
+            quotation_status: ("draft" | "submitted" | "withdrawn") | null;
+            /** Quote Deadline */
+            quote_deadline: string | null;
+            /** Quote Deadline Cairo */
+            quote_deadline_cairo: string | null;
+            /**
+             * Rfq Effective Status
+             * @enum {string}
+             */
+            rfq_effective_status: "draft" | "published" | "closed" | "awarded" | "cancelled";
+            /**
+             * Rfq Id
+             * Format: uuid
+             */
+            rfq_id: string;
+            /** Rfq Number */
+            rfq_number: number;
+            /** Rfq Title */
+            rfq_title: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "accepted" | "declined" | "revoked";
+        };
+        /** InviteWrite */
+        InviteWrite: {
+            /** Factory Org Ids */
+            factory_org_ids: string[];
+        };
         /**
          * LeadTimeUnit
          * @enum {string}
          */
         LeadTimeUnit: "day" | "week";
+        /** LineRead */
+        LineRead: {
+            /** Deviates */
+            deviates: boolean;
+            /** Deviation Note */
+            deviation_note: string | null;
+            /** Lead Days */
+            lead_days: number;
+            /** Line Total */
+            line_total: string;
+            /** Moq */
+            moq: string | null;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes: string | null;
+            /** Offered Quantity */
+            offered_quantity: string;
+            /** Position */
+            position: number;
+            /** Quantity Differs */
+            quantity_differs: boolean;
+            /** Requested Quantity */
+            requested_quantity: string;
+            /** Requested Unit */
+            requested_unit: string;
+            /**
+             * Rfq Item Id
+             * Format: uuid
+             */
+            rfq_item_id: string;
+            /** Unit */
+            unit: string;
+            /** Unit Differs */
+            unit_differs: boolean;
+            /** Unit Price */
+            unit_price: string;
+        };
+        /** LineWrite */
+        LineWrite: {
+            /**
+             * Deviates
+             * @default false
+             */
+            deviates: boolean;
+            /** Deviation Note */
+            deviation_note?: string | null;
+            /** Lead Days */
+            lead_days: number;
+            /** Moq */
+            moq?: number | string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Offered Quantity */
+            offered_quantity: number | string;
+            /**
+             * Rfq Item Id
+             * Format: uuid
+             */
+            rfq_item_id: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "piece" | "sheet" | "kg" | "carton";
+            /** Unit Price */
+            unit_price: number | string;
+        };
+        /** ListingRead */
+        ListingRead: {
+            /** Listed */
+            listed: boolean;
+            /** Version */
+            version: number;
+        };
+        /** ListingWrite */
+        ListingWrite: {
+            /** Listed */
+            listed: boolean;
+            /** Version */
+            version: number;
+        };
         /** MapLegacy */
         MapLegacy: {
             /**
@@ -2178,9 +3699,15 @@ export interface components {
             invitation_id?: string | null;
             /** Kind */
             kind: string;
+            /** Order Id */
+            order_id?: string | null;
             organization: components["schemas"]["NotificationOrganization"] | null;
+            /** Quotation Id */
+            quotation_id?: string | null;
             /** Read At */
             read_at: string | null;
+            /** Rfq Id */
+            rfq_id?: string | null;
         };
         /** OTPRequestResponse */
         OTPRequestResponse: {
@@ -2231,6 +3758,339 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** OrderChargeRead */
+        OrderChargeRead: {
+            /** Amount */
+            amount: string;
+            /** Description */
+            description: string | null;
+            /** Kind */
+            kind: string;
+            /** Position */
+            position: number;
+        };
+        /** OrderDocumentRead */
+        OrderDocumentRead: {
+            /** Content Type */
+            content_type: string;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Filename */
+            filename: string;
+            /** Position */
+            position: number;
+            /** Size Bytes */
+            size_bytes: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "rfq" | "quotation";
+        };
+        /** OrderEventRead */
+        OrderEventRead: {
+            /** Actor Name */
+            actor_name: string | null;
+            /** Actor Side */
+            actor_side: ("buyer" | "factory") | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** From Status */
+            from_status: ("pending_confirmation" | "confirmed" | "in_progress" | "completed" | "cancelled" | "declined") | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "transition" | "completion_requested";
+            /** Note */
+            note: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Seq */
+            seq: number;
+            /**
+             * To Status
+             * @enum {string}
+             */
+            to_status: "pending_confirmation" | "confirmed" | "in_progress" | "completed" | "cancelled" | "declined";
+        };
+        /** OrderExcludedItemRead */
+        OrderExcludedItemRead: {
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            /** Quantity */
+            quantity: string;
+            /**
+             * Rfq Item Id
+             * Format: uuid
+             */
+            rfq_item_id: string;
+            /** Unit */
+            unit: string;
+        };
+        /** OrderItemRead */
+        OrderItemRead: {
+            /** Attributes */
+            attributes: {
+                [key: string]: string;
+            }[];
+            /** Colors Count */
+            colors_count: number | null;
+            /** Deviates */
+            deviates: boolean;
+            /** Deviation Note */
+            deviation_note: string | null;
+            /** Finish Labels */
+            finish_labels: string[];
+            /** Height Mm */
+            height_mm: number | null;
+            /** Item Notes */
+            item_notes: string | null;
+            /** Lead Days */
+            lead_days: number;
+            /** Length Mm */
+            length_mm: number | null;
+            /** Line Notes */
+            line_notes: string | null;
+            /** Line Total */
+            line_total: string;
+            /** Material Label */
+            material_label: string;
+            /** Moq */
+            moq: string | null;
+            /** Name */
+            name: string;
+            /** Offered Quantity */
+            offered_quantity: string;
+            /** Offered Unit */
+            offered_unit: string;
+            /** Packaging Type Label */
+            packaging_type_label: string;
+            /** Position */
+            position: number;
+            /** Printing Method Label */
+            printing_method_label: string | null;
+            /** Product Type Label */
+            product_type_label: string | null;
+            /** Quality Requirements */
+            quality_requirements: string | null;
+            /** Requested Quantity */
+            requested_quantity: string;
+            /** Requested Unit */
+            requested_unit: string;
+            /**
+             * Rfq Item Id
+             * Format: uuid
+             */
+            rfq_item_id: string;
+            /** Unit Price */
+            unit_price: string;
+            /** Width Mm */
+            width_mm: number | null;
+        };
+        /** OrderPage */
+        OrderPage: {
+            /** Items */
+            items: components["schemas"]["OrderSummary"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * OrderRead
+         * @description E35: the order for one of its parties, with the caller's side and the
+         *     transitions the caller may perform now (Step 5.4).
+         */
+        OrderRead: {
+            /** Actions */
+            actions: ("confirm" | "decline" | "start" | "complete" | "cancel" | "request_completion")[];
+            /** Buyer Name */
+            buyer_name: string;
+            /** Charges */
+            charges: components["schemas"]["OrderChargeRead"][];
+            /** Charges Total */
+            charges_total: string;
+            /** Commercial Notes */
+            commercial_notes: string;
+            /** Completed At */
+            completed_at: string | null;
+            /** Completion Requested At */
+            completion_requested_at: string | null;
+            /** Confirmed At */
+            confirmed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Delivery Address */
+            delivery_address: string | null;
+            /** Delivery Days */
+            delivery_days: number;
+            /** Delivery Governorate Label */
+            delivery_governorate_label: string;
+            /**
+             * Delivery Method
+             * @enum {string}
+             */
+            delivery_method: "delivered" | "ex_works";
+            /** Deposit Percent */
+            deposit_percent: string | null;
+            /** Documents */
+            documents: components["schemas"]["OrderDocumentRead"][];
+            /** End Note */
+            end_note: string | null;
+            /** End Reason */
+            end_reason: string | null;
+            /** Ended At */
+            ended_at: string | null;
+            /** Ended From */
+            ended_from: string | null;
+            /** Events */
+            events: components["schemas"]["OrderEventRead"][];
+            /** Excluded Items */
+            excluded_items: components["schemas"]["OrderExcludedItemRead"][];
+            /** Factory Name */
+            factory_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Items */
+            items: components["schemas"]["OrderItemRead"][];
+            /** Items Subtotal */
+            items_subtotal: string;
+            /** Net Days */
+            net_days: number | null;
+            /** Number */
+            number: number;
+            /** Payment Note */
+            payment_note: string | null;
+            /**
+             * Payment Terms
+             * @enum {string}
+             */
+            payment_terms: "advance" | "deposit_balance" | "on_delivery" | "net_days" | "other";
+            /** Rfq Id */
+            rfq_id: string | null;
+            /** Rfq Item Count */
+            rfq_item_count: number;
+            /** Rfq Number */
+            rfq_number: number;
+            /** Rfq Title */
+            rfq_title: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "buyer" | "factory";
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+            /** Snapshot Sha256 */
+            snapshot_sha256: string;
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending_confirmation" | "confirmed" | "in_progress" | "completed" | "cancelled" | "declined";
+            /**
+             * Target Delivery Date
+             * Format: date
+             */
+            target_delivery_date: string;
+            /** Tax Amount */
+            tax_amount: string;
+            /** Tax Rate Percent */
+            tax_rate_percent: string;
+            /** Total */
+            total: string;
+            /** Total Excluding Vat */
+            total_excluding_vat: string;
+            /**
+             * Valid Until
+             * Format: date
+             */
+            valid_until: string;
+            /**
+             * Vat Treatment
+             * @enum {string}
+             */
+            vat_treatment: "vat_added" | "no_vat";
+            /** Version */
+            version: number;
+        };
+        /** OrderSummary */
+        OrderSummary: {
+            /** Actions */
+            actions: ("confirm" | "decline" | "start" | "complete" | "cancel" | "request_completion")[];
+            /** Counterparty Name */
+            counterparty_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Excluded Count */
+            excluded_count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Item Count */
+            item_count: number;
+            /** Number */
+            number: number;
+            /** Rfq Number */
+            rfq_number: number;
+            /** Rfq Title */
+            rfq_title: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "buyer" | "factory";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending_confirmation" | "confirmed" | "in_progress" | "completed" | "cancelled" | "declined";
+            /** Total */
+            total: string;
+        };
+        /**
+         * OrderTransition
+         * @description The body of every order transition. ``reason`` is required for a
+         *     decline (a decline reason) and a cancellation (a cancellation reason);
+         *     ``note`` is required for ``other`` and for every cancellation after
+         *     confirmation, optional for a completion request, and refused elsewhere
+         *     (workflows section 6). Unknown fields are refused (422).
+         */
+        OrderTransition: {
+            /** Note */
+            note?: string | null;
+            /** Reason */
+            reason?: ("capacity" | "price_or_terms" | "specification" | "other") | ("buyer_changed_plans" | "factory_unable" | "payment_not_received" | "delivery_delayed" | "terms_dispute" | "duplicate" | "other") | null;
+            /** Version */
+            version: number;
         };
         /**
          * OrgType
@@ -2417,6 +4277,11 @@ export interface components {
             kind: components["schemas"]["FactoryKind"];
             /** Name */
             name: string;
+            /**
+             * Rfq Listing
+             * @default false
+             */
+            rfq_listing: boolean;
             /** Services */
             services: components["schemas"]["ValueRef"][];
             /**
@@ -2495,6 +4360,116 @@ export interface components {
             version: number;
         };
         /**
+         * QuotationDraftWrite
+         * @description A whole draft revision (all prices and charges exclude VAT).
+         */
+        QuotationDraftWrite: {
+            /** Attachments */
+            attachments?: components["schemas"]["QuotationFileWrite"][];
+            /** Charges */
+            charges?: components["schemas"]["ChargeWrite"][];
+            /**
+             * Commercial Notes
+             * @default
+             */
+            commercial_notes: string;
+            /**
+             * Currency
+             * @default EGP
+             */
+            currency: string;
+            /** Delivery Days */
+            delivery_days: number;
+            /**
+             * Delivery Method
+             * @enum {string}
+             */
+            delivery_method: "delivered" | "ex_works";
+            /** Deposit Percent */
+            deposit_percent?: number | string | null;
+            /** Lines */
+            lines?: components["schemas"]["LineWrite"][];
+            /** Net Days */
+            net_days?: number | null;
+            /** Payment Note */
+            payment_note?: string | null;
+            /**
+             * Payment Terms
+             * @enum {string}
+             */
+            payment_terms: "advance" | "deposit_balance" | "on_delivery" | "net_days" | "other";
+            /** Tax Rate Percent */
+            tax_rate_percent: number | string;
+            /**
+             * Valid Until
+             * Format: date
+             */
+            valid_until: string;
+            /**
+             * Vat Treatment
+             * @enum {string}
+             */
+            vat_treatment: "vat_added" | "no_vat";
+            /** Version */
+            version?: number | null;
+        };
+        /** QuotationFileRead */
+        QuotationFileRead: {
+            /** Content Type */
+            content_type: string;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Filename */
+            filename: string;
+            /** Position */
+            position: number;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /** QuotationFileWrite */
+        QuotationFileWrite: {
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+        };
+        /**
+         * QuotationSummary
+         * @description What the buyer's invitation list shows: never prices.
+         */
+        QuotationSummary: {
+            /** Current Revision No */
+            current_revision_no: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "submitted" | "withdrawn";
+            /** Submitted At */
+            submitted_at: string | null;
+        };
+        /** QuotationWithdrawWrite */
+        QuotationWithdrawWrite: {
+            /** Note */
+            note?: string | null;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "pricing_error" | "capacity" | "terms_changed" | "other";
+            /** Version */
+            version: number;
+        };
+        /**
          * RegisterRequest
          * @description Creates an account after the email OTP proves control of the address.
          */
@@ -2541,6 +4516,86 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** RevisionRead */
+        RevisionRead: {
+            /** Attachments */
+            attachments: components["schemas"]["QuotationFileRead"][];
+            /** Charges */
+            charges: components["schemas"]["ChargeRead"][];
+            /** Charges Total */
+            charges_total: string;
+            /** Commercial Notes */
+            commercial_notes: string;
+            /** Currency */
+            currency: string;
+            /** Delivery Days */
+            delivery_days: number;
+            /**
+             * Delivery Method
+             * @enum {string}
+             */
+            delivery_method: "delivered" | "ex_works";
+            /** Deposit Percent */
+            deposit_percent: string | null;
+            /** Expired */
+            expired: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Current */
+            is_current: boolean;
+            /** Items Subtotal */
+            items_subtotal: string;
+            /** Lines */
+            lines: components["schemas"]["LineRead"][];
+            /** Net Days */
+            net_days: number | null;
+            /** Not Quoted */
+            not_quoted: string[];
+            /**
+             * Offer State
+             * @enum {string}
+             */
+            offer_state: "draft" | "current" | "superseded" | "withdrawn";
+            /** Payment Note */
+            payment_note: string | null;
+            /**
+             * Payment Terms
+             * @enum {string}
+             */
+            payment_terms: "advance" | "deposit_balance" | "on_delivery" | "net_days" | "other";
+            /** Revision No */
+            revision_no: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "submitted" | "superseded";
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Superseded At */
+            superseded_at: string | null;
+            /** Tax Amount */
+            tax_amount: string;
+            /** Tax Rate Percent */
+            tax_rate_percent: string;
+            /** Total */
+            total: string;
+            /** Total Excluding Vat */
+            total_excluding_vat: string;
+            /**
+             * Valid Until
+             * Format: date
+             */
+            valid_until: string;
+            /**
+             * Vat Treatment
+             * @enum {string}
+             */
+            vat_treatment: "vat_added" | "no_vat";
+        };
         /** RevocationRead */
         RevocationRead: {
             /** Note */
@@ -2559,6 +4614,282 @@ export interface components {
             note?: string | null;
             /** Reason */
             reason: string;
+        };
+        /** RevokeWrite */
+        RevokeWrite: {
+            /** Note */
+            note?: string | null;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "factory_unsuitable" | "invited_by_mistake" | "requirements_changed" | "other";
+            /** Version */
+            version: number;
+        };
+        /** RfqAwardRef */
+        RfqAwardRef: {
+            /** Factory Name */
+            factory_name: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Order Number */
+            order_number: number;
+        };
+        /** RfqItemRead */
+        RfqItemRead: {
+            /** Attributes */
+            attributes: components["schemas"]["AttributeRead"][];
+            /** Colors Count */
+            colors_count: number | null;
+            /** Finishes */
+            finishes: components["schemas"]["ValueRead"][];
+            /** Height Mm */
+            height_mm: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Length Mm */
+            length_mm: number | null;
+            material: components["schemas"]["ValueRead"];
+            /** Name */
+            name: string;
+            /** Notes */
+            notes: string | null;
+            packaging_type: components["schemas"]["ValueRead"];
+            /** Position */
+            position: number;
+            printing_method: components["schemas"]["ValueRead"] | null;
+            product_type: components["schemas"]["ValueRead"] | null;
+            /** Quality Requirements */
+            quality_requirements: string | null;
+            /** Quantity */
+            quantity: string;
+            /** Unit */
+            unit: string;
+            /** Width Mm */
+            width_mm: number | null;
+        };
+        /** RfqItemWrite */
+        RfqItemWrite: {
+            /** Attributes */
+            attributes?: components["schemas"]["AttributeWrite"][];
+            /** Colors Count */
+            colors_count?: number | null;
+            /** Finish Ids */
+            finish_ids?: string[];
+            /** Height Mm */
+            height_mm?: number | null;
+            /** Length Mm */
+            length_mm?: number | null;
+            /**
+             * Material Id
+             * Format: uuid
+             */
+            material_id: string;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Packaging Type Id
+             * Format: uuid
+             */
+            packaging_type_id: string;
+            /** Printing Method Id */
+            printing_method_id?: string | null;
+            /** Product Type Id */
+            product_type_id?: string | null;
+            /** Quality Requirements */
+            quality_requirements?: string | null;
+            /** Quantity */
+            quantity: number | string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "piece" | "sheet" | "kg" | "carton";
+            /** Width Mm */
+            width_mm?: number | null;
+        };
+        /** RfqPage */
+        RfqPage: {
+            /** Items */
+            items: components["schemas"]["RfqSummary"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+        };
+        /** RfqRead */
+        RfqRead: {
+            /** Attachments */
+            attachments: components["schemas"]["AttachmentRead"][];
+            award?: components["schemas"]["RfqAwardRef"] | null;
+            /** Cancel Note */
+            cancel_note: string | null;
+            /** Cancel Reason */
+            cancel_reason: string | null;
+            /** Cancelled At */
+            cancelled_at: string | null;
+            /** Close Reason */
+            close_reason: string | null;
+            /** Closed At */
+            closed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Delivery Address */
+            delivery_address: string | null;
+            delivery_governorate: components["schemas"]["ValueRead"] | null;
+            /** Description */
+            description: string;
+            /**
+             * Effective Status
+             * @enum {string}
+             */
+            effective_status: "draft" | "published" | "closed" | "awarded" | "cancelled";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Items */
+            items: components["schemas"]["RfqItemRead"][];
+            /** Number */
+            number: number;
+            packaging_type: components["schemas"]["ValueRead"] | null;
+            /** Published At */
+            published_at: string | null;
+            /** Quote Deadline */
+            quote_deadline: string | null;
+            /** Quote Deadline Cairo */
+            quote_deadline_cairo: string | null;
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "published" | "closed" | "awarded" | "cancelled";
+            /** Target Delivery Date */
+            target_delivery_date: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** RfqReplace */
+        RfqReplace: {
+            /** Attachments */
+            attachments?: components["schemas"]["AttachmentWrite"][];
+            /** Delivery Address */
+            delivery_address?: string | null;
+            /** Delivery Governorate Id */
+            delivery_governorate_id?: string | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Items */
+            items?: components["schemas"]["RfqItemWrite"][];
+            /** Packaging Type Id */
+            packaging_type_id?: string | null;
+            /** Quote Deadline */
+            quote_deadline?: string | null;
+            /** Target Delivery Date */
+            target_delivery_date?: string | null;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+        };
+        /** RfqSummary */
+        RfqSummary: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Effective Status
+             * @enum {string}
+             */
+            effective_status: "draft" | "published" | "closed" | "awarded" | "cancelled";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Item Count */
+            item_count: number;
+            /** Number */
+            number: number;
+            /** Quote Deadline */
+            quote_deadline: string | null;
+            /** Quote Deadline Cairo */
+            quote_deadline_cairo: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "published" | "closed" | "awarded" | "cancelled";
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * RfqWrite
+         * @description The whole draft (E02 create, E04 replace). Publish fields may be
+         *     missing in a draft; publishing requires them (FR-RFQ-07).
+         */
+        RfqWrite: {
+            /** Attachments */
+            attachments?: components["schemas"]["AttachmentWrite"][];
+            /** Delivery Address */
+            delivery_address?: string | null;
+            /** Delivery Governorate Id */
+            delivery_governorate_id?: string | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Items */
+            items?: components["schemas"]["RfqItemWrite"][];
+            /** Packaging Type Id */
+            packaging_type_id?: string | null;
+            /** Quote Deadline */
+            quote_deadline?: string | null;
+            /** Target Delivery Date */
+            target_delivery_date?: string | null;
+            /** Title */
+            title: string;
         };
         /** StaffDocument */
         StaffDocument: {
@@ -2636,6 +4967,155 @@ export interface components {
              */
             submitted_at: string;
         };
+        /**
+         * StaffOrderRead
+         * @description E47 (Step 5.5, PD5-14): the order for staff support, read-only: no
+         *     side and no actions; ``rfq_id`` is the RFQ the order came from.
+         */
+        StaffOrderRead: {
+            /** Buyer Name */
+            buyer_name: string;
+            /** Charges */
+            charges: components["schemas"]["OrderChargeRead"][];
+            /** Charges Total */
+            charges_total: string;
+            /** Commercial Notes */
+            commercial_notes: string;
+            /** Completed At */
+            completed_at: string | null;
+            /** Completion Requested At */
+            completion_requested_at: string | null;
+            /** Confirmed At */
+            confirmed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Delivery Address */
+            delivery_address: string | null;
+            /** Delivery Days */
+            delivery_days: number;
+            /** Delivery Governorate Label */
+            delivery_governorate_label: string;
+            /**
+             * Delivery Method
+             * @enum {string}
+             */
+            delivery_method: "delivered" | "ex_works";
+            /** Deposit Percent */
+            deposit_percent: string | null;
+            /** Documents */
+            documents: components["schemas"]["OrderDocumentRead"][];
+            /** End Note */
+            end_note: string | null;
+            /** End Reason */
+            end_reason: string | null;
+            /** Ended At */
+            ended_at: string | null;
+            /** Ended From */
+            ended_from: string | null;
+            /** Events */
+            events: components["schemas"]["OrderEventRead"][];
+            /** Excluded Items */
+            excluded_items: components["schemas"]["OrderExcludedItemRead"][];
+            /** Factory Name */
+            factory_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Items */
+            items: components["schemas"]["OrderItemRead"][];
+            /** Items Subtotal */
+            items_subtotal: string;
+            /** Net Days */
+            net_days: number | null;
+            /** Number */
+            number: number;
+            /** Payment Note */
+            payment_note: string | null;
+            /**
+             * Payment Terms
+             * @enum {string}
+             */
+            payment_terms: "advance" | "deposit_balance" | "on_delivery" | "net_days" | "other";
+            /** Rfq Id */
+            rfq_id: string | null;
+            /** Rfq Item Count */
+            rfq_item_count: number;
+            /** Rfq Number */
+            rfq_number: number;
+            /** Rfq Title */
+            rfq_title: string;
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+            /** Snapshot Sha256 */
+            snapshot_sha256: string;
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending_confirmation" | "confirmed" | "in_progress" | "completed" | "cancelled" | "declined";
+            /**
+             * Target Delivery Date
+             * Format: date
+             */
+            target_delivery_date: string;
+            /** Tax Amount */
+            tax_amount: string;
+            /** Tax Rate Percent */
+            tax_rate_percent: string;
+            /** Total */
+            total: string;
+            /** Total Excluding Vat */
+            total_excluding_vat: string;
+            /**
+             * Valid Until
+             * Format: date
+             */
+            valid_until: string;
+            /**
+             * Vat Treatment
+             * @enum {string}
+             */
+            vat_treatment: "vat_added" | "no_vat";
+            /** Version */
+            version: number;
+        };
+        /** StaffOrderRef */
+        StaffOrderRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Number */
+            number: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending_confirmation" | "confirmed" | "in_progress" | "completed" | "cancelled" | "declined";
+        };
+        /** StaffOrgRef */
+        StaffOrgRef: {
+            /** Name */
+            name: string;
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+        };
         /** StaffOrganizationVerification */
         StaffOrganizationVerification: {
             /** Conflict Of Interest */
@@ -2657,6 +5137,34 @@ export interface components {
             state: string;
             /** Verified */
             verified: boolean;
+        };
+        /**
+         * StaffQuotationRead
+         * @description E46: the quotation as the buyer sees it: every submitted, superseded
+         *     and withdrawn revision with its contents; never a draft.
+         */
+        StaffQuotationRead: {
+            current_revision: components["schemas"]["RevisionRead"] | null;
+            factory: components["schemas"]["FactoryRef"];
+            /** History */
+            history: components["schemas"]["RevisionRead"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Rfq Id
+             * Format: uuid
+             */
+            rfq_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "submitted" | "withdrawn";
+            /** Withdraw Reason */
+            withdraw_reason: ("pricing_error" | "capacity" | "terms_changed" | "other") | null;
         };
         /** StaffRequest */
         StaffRequest: {
@@ -2709,6 +5217,95 @@ export interface components {
             submitted_by: string | null;
             /** Version */
             version: number;
+        };
+        /**
+         * StaffRfqRead
+         * @description E45: the RFQ as its buyer sees it, the buyer, every invitation with
+         *     its quotation status (never a draft), and the orders it led to.
+         */
+        StaffRfqRead: {
+            /** Attachments */
+            attachments: components["schemas"]["AttachmentRead"][];
+            award?: components["schemas"]["RfqAwardRef"] | null;
+            buyer: components["schemas"]["StaffOrgRef"];
+            /** Cancel Note */
+            cancel_note: string | null;
+            /** Cancel Reason */
+            cancel_reason: string | null;
+            /** Cancelled At */
+            cancelled_at: string | null;
+            /** Close Reason */
+            close_reason: string | null;
+            /** Closed At */
+            closed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Delivery Address */
+            delivery_address: string | null;
+            delivery_governorate: components["schemas"]["ValueRead"] | null;
+            /** Description */
+            description: string;
+            /**
+             * Effective Status
+             * @enum {string}
+             */
+            effective_status: "draft" | "published" | "closed" | "awarded" | "cancelled";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Invitations */
+            invitations: components["schemas"]["BuyerInvitationRead"][];
+            /** Items */
+            items: components["schemas"]["RfqItemRead"][];
+            /** Number */
+            number: number;
+            /** Orders */
+            orders: components["schemas"]["StaffOrderRef"][];
+            packaging_type: components["schemas"]["ValueRead"] | null;
+            /** Published At */
+            published_at: string | null;
+            /** Quote Deadline */
+            quote_deadline: string | null;
+            /** Quote Deadline Cairo */
+            quote_deadline_cairo: string | null;
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "published" | "closed" | "awarded" | "cancelled";
+            /** Target Delivery Date */
+            target_delivery_date: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * StaffSearchResult
+         * @description E44: the match for an exact number, or nulls (drafts never match).
+         */
+        StaffSearchResult: {
+            /** Order Id */
+            order_id: string | null;
+            /** Rfq Id */
+            rfq_id: string | null;
         };
         /** SubmitWrite */
         SubmitWrite: {
@@ -2781,6 +5378,20 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** ValueRead */
+        ValueRead: {
+            /** Active */
+            active: boolean;
+            /** Code */
+            code: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label Ar */
+            label_ar: string;
+        };
         /** ValueRef */
         ValueRef: {
             /** Active */
@@ -2810,6 +5421,11 @@ export interface components {
             /** Verified */
             verified: boolean;
         };
+        /** VersionWrite */
+        VersionWrite: {
+            /** Version */
+            version: number;
+        };
         /** VocabularyCreate */
         VocabularyCreate: {
             /** Aliases */
@@ -2834,6 +5450,11 @@ export interface components {
             active: boolean;
             /** Code */
             code: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /** Label Ar */
             label_ar: string;
             /** Label En */
@@ -5213,6 +7834,71 @@ export interface operations {
             };
         };
     };
+    search_directory_v1_organizations__org_id__factory_directory_get: {
+        parameters: {
+            query?: {
+                packaging_type_id?: string | null;
+                governorate_id?: string | null;
+                q?: string | null;
+                after?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryPage"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_capabilities_v1_organizations__org_id__factory_capabilities_get: {
         parameters: {
             query?: {
@@ -5554,6 +8240,74 @@ export interface operations {
             };
         };
     };
+    set_listing_v1_organizations__org_id__factory_rfq_listing_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListingWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListingRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required / currency_mismatch / moq_exceeds_quantity / unknown_item / deviation_required / vat_rate_invalid / charge_not_applicable / amount_too_large / file_purpose */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_verification_v1_organizations__org_id__factory_verification_get: {
         parameters: {
             query?: never;
@@ -5824,8 +8578,8 @@ export interface operations {
             header: {
                 /** @description The file's name, percent-encoded UTF-8. A header, not a query parameter, so proxy access logs do not record it. */
                 "x-file-name": string;
-                /** @description What the file is for (Phase 4): general (default), gallery (PNG or JPEG only) or verification. */
-                "x-file-purpose"?: "general" | "gallery" | "verification";
+                /** @description What the file is for (Phase 4): general (default), gallery (PNG or JPEG only) or verification; Phase 5: rfq, quotation. */
+                "x-file-purpose"?: "general" | "gallery" | "verification" | "rfq" | "quotation";
             };
             path: {
                 org_id: string;
@@ -6467,6 +9221,613 @@ export interface operations {
             };
         };
     };
+    list_orders_v1_organizations__org_id__orders_get: {
+        parameters: {
+            query?: {
+                status?: ("pending_confirmation" | "confirmed" | "in_progress" | "completed" | "cancelled" | "declined") | null;
+                after?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPage"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_order_v1_organizations__org_id__orders__order_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancel_order_v1_organizations__org_id__orders__order_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderTransition"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description order_state / version_mismatch / completion_already_requested */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    complete_order_v1_organizations__org_id__orders__order_id__complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderTransition"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description order_state / version_mismatch / completion_already_requested */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirm_order_v1_organizations__org_id__orders__order_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderTransition"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description order_state / version_mismatch / completion_already_requested */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    decline_order_v1_organizations__org_id__orders__order_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderTransition"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description order_state / version_mismatch / completion_already_requested */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    download_document_v1_organizations__org_id__orders__order_id__documents__file_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                file_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                    "image/jpeg": unknown;
+                    "image/png": unknown;
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    request_completion_v1_organizations__org_id__orders__order_id__request_completion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderTransition"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description order_state / version_mismatch / completion_already_requested */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    start_order_v1_organizations__org_id__orders__order_id__start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderTransition"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description order_state / version_mismatch / completion_already_requested */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     transfer_ownership_v1_organizations__org_id__ownership_transfers_post: {
         parameters: {
             query?: never;
@@ -6535,6 +9896,2435 @@ export interface operations {
             };
             /** @description service_unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_invitations_v1_organizations__org_id__rfq_invitations_get: {
+        parameters: {
+            query?: {
+                status?: ("pending" | "accepted" | "declined" | "expired") | null;
+                after?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationPage"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_invitation_v1_organizations__org_id__rfq_invitations__invitation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactoryInvitationRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    accept_invitation_v1_organizations__org_id__rfq_invitations__invitation_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactoryInvitationRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required / currency_mismatch / moq_exceeds_quantity / unknown_item / deviation_required / vat_rate_invalid / charge_not_applicable / amount_too_large / file_purpose */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    download_rfq_attachment_v1_organizations__org_id__rfq_invitations__invitation_id__attachments__file_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: string;
+                file_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The buyer's file, as an attachment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                    "image/jpeg": unknown;
+                    "image/png": unknown;
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    decline_invitation_v1_organizations__org_id__rfq_invitations__invitation_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeclineWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactoryInvitationRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required / currency_mismatch / moq_exceeds_quantity / unknown_item / deviation_required / vat_rate_invalid / charge_not_applicable / amount_too_large / file_purpose */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_quotation_v1_organizations__org_id__rfq_invitations__invitation_id__quotation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactoryQuotationRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    save_draft_v1_organizations__org_id__rfq_invitations__invitation_id__quotation_draft_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotationDraftWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactoryQuotationRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required / currency_mismatch / moq_exceeds_quantity / unknown_item / deviation_required / vat_rate_invalid / charge_not_applicable / amount_too_large / file_purpose */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    discard_draft_v1_organizations__org_id__rfq_invitations__invitation_id__quotation_draft_delete: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                invitation_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required / currency_mismatch / moq_exceeds_quantity / unknown_item / deviation_required / vat_rate_invalid / charge_not_applicable / amount_too_large / file_purpose */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    draft_from_current_v1_organizations__org_id__rfq_invitations__invitation_id__quotation_draft_from_current_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactoryQuotationRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required / currency_mismatch / moq_exceeds_quantity / unknown_item / deviation_required / vat_rate_invalid / charge_not_applicable / amount_too_large / file_purpose */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_revision_v1_organizations__org_id__rfq_invitations__invitation_id__quotation_revisions__revision_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: string;
+                revision_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    submit_quotation_v1_organizations__org_id__rfq_invitations__invitation_id__quotation_submit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactoryQuotationRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required / currency_mismatch / moq_exceeds_quantity / unknown_item / deviation_required / vat_rate_invalid / charge_not_applicable / amount_too_large / file_purpose */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    withdraw_quotation_v1_organizations__org_id__rfq_invitations__invitation_id__quotation_withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotationWithdrawWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactoryQuotationRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required / currency_mismatch / moq_exceeds_quantity / unknown_item / deviation_required / vat_rate_invalid / charge_not_applicable / amount_too_large / file_purpose */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_rfqs_v1_organizations__org_id__rfqs_get: {
+        parameters: {
+            query?: {
+                status?: ("draft" | "published" | "closed" | "awarded" | "cancelled") | null;
+                q?: string | null;
+                after?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RfqPage"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_rfq_v1_organizations__org_id__rfqs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RfqWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RfqRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rfq_not_editable / version_mismatch / rfq_incomplete / deadline_invalid / rfq_not_published / rfq_not_cancellable / file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required / file_purpose / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_rfq_v1_organizations__org_id__rfqs__rfq_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rfq_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RfqRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    replace_rfq_v1_organizations__org_id__rfqs__rfq_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rfq_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RfqReplace"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RfqRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rfq_not_editable / version_mismatch / rfq_incomplete / deadline_invalid / rfq_not_published / rfq_not_cancellable / file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required / file_purpose / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_rfq_v1_organizations__org_id__rfqs__rfq_id__delete: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                rfq_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rfq_not_editable / version_mismatch / rfq_incomplete / deadline_invalid / rfq_not_published / rfq_not_cancellable / file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required / file_purpose / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    download_attachment_v1_organizations__org_id__rfqs__rfq_id__attachments__file_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rfq_id: string;
+                file_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, as an attachment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                    "image/jpeg": unknown;
+                    "image/png": unknown;
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    award_rfq_v1_organizations__org_id__rfqs__rfq_id__award_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rfq_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AwardWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AwardRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rfq_not_closed / award_exists / rfq_not_awardable / version_mismatch / quotation_not_submitted / revision_superseded / quotation_expired / invitation_not_accepted / factory_not_verified / conflict_of_interest / quotation_already_awarded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancel_rfq_v1_organizations__org_id__rfqs__rfq_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rfq_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RfqRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rfq_not_editable / version_mismatch / rfq_incomplete / deadline_invalid / rfq_not_published / rfq_not_cancellable / file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required / file_purpose / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    close_rfq_v1_organizations__org_id__rfqs__rfq_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rfq_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RfqRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rfq_not_editable / version_mismatch / rfq_incomplete / deadline_invalid / rfq_not_published / rfq_not_cancellable / file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required / file_purpose / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_comparison_v1_organizations__org_id__rfqs__rfq_id__comparison_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rfq_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    extend_deadline_v1_organizations__org_id__rfqs__rfq_id__deadline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rfq_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeadlineWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RfqRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rfq_not_editable / version_mismatch / rfq_incomplete / deadline_invalid / rfq_not_published / rfq_not_cancellable / file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required / file_purpose / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    duplicate_rfq_v1_organizations__org_id__rfqs__rfq_id__duplicate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rfq_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RfqRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rfq_not_editable / version_mismatch / rfq_incomplete / deadline_invalid / rfq_not_published / rfq_not_cancellable / file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required / file_purpose / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_invitations_v1_organizations__org_id__rfqs__rfq_id__invitations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rfq_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyerInvitationRead"][];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    invite_factories_v1_organizations__org_id__rfqs__rfq_id__invitations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rfq_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyerInvitationRead"][];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rfq_not_published / factory_not_eligible / conflict_of_interest / invitation_exists / invitation_limit / invitation_has_quotation / invitation_not_active / version_mismatch */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revoke_invitation_v1_organizations__org_id__rfqs__rfq_id__invitations__invitation_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rfq_id: string;
+                invitation_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyerInvitationRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rfq_not_published / factory_not_eligible / conflict_of_interest / invitation_exists / invitation_limit / invitation_has_quotation / invitation_not_active / version_mismatch */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    publish_rfq_v1_organizations__org_id__rfqs__rfq_id__publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rfq_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RfqRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rfq_not_editable / version_mismatch / rfq_incomplete / deadline_invalid / rfq_not_published / rfq_not_cancellable / file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / reason_required / file_purpose / vocabulary_unknown / vocabulary_inactive / vocabulary_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_quotations_v1_organizations__org_id__rfqs__rfq_id__quotations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rfq_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyerQuotationSummary"][];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_quotation_v1_organizations__org_id__rfqs__rfq_id__quotations__quotation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rfq_id: string;
+                quotation_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyerQuotationRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_quotation_revision_v1_organizations__org_id__rfqs__rfq_id__quotations__quotation_id__revisions__revision_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rfq_id: string;
+                quotation_id: string;
+                revision_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    download_quotation_attachment_v1_organizations__org_id__rfqs__rfq_id__quotations__quotation_id__revisions__revision_id__attachments__file_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rfq_id: string;
+                quotation_id: string;
+                revision_id: string;
+                file_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                    "image/jpeg": unknown;
+                    "image/png": unknown;
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_order_v1_staff_sourcing_orders__order_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Why this read is needed: customer_request, incident, abuse_review or other (PD5-56). */
+                "x-support-reason"?: string | null;
+            };
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffOrderRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden (not staff) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description support_reason_required or validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_rfq_v1_staff_sourcing_rfqs__rfq_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Why this read is needed: customer_request, incident, abuse_review or other (PD5-56). */
+                "x-support-reason"?: string | null;
+            };
+            path: {
+                rfq_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffRfqRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden (not staff) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description support_reason_required or validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    download_file_v1_staff_sourcing_rfqs__rfq_id__files__file_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Why this read is needed: customer_request, incident, abuse_review or other (PD5-56). */
+                "x-support-reason"?: string | null;
+            };
+            path: {
+                rfq_id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                    "image/jpeg": unknown;
+                    "image/png": unknown;
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden (not staff) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description support_reason_required or validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_quotation_v1_staff_sourcing_rfqs__rfq_id__quotations__quotation_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Why this read is needed: customer_request, incident, abuse_review or other (PD5-56). */
+                "x-support-reason"?: string | null;
+            };
+            path: {
+                rfq_id: string;
+                quotation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffQuotationRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden (not staff) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description support_reason_required or validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    search_v1_staff_sourcing_search_get: {
+        parameters: {
+            query?: {
+                rfq_number?: number | null;
+                order_number?: number | null;
+            };
+            header?: {
+                /** @description Why this read is needed: customer_request, incident, abuse_review or other (PD5-56). */
+                "x-support-reason"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffSearchResult"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden (not staff) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description support_reason_required or validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

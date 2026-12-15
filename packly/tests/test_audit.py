@@ -65,6 +65,38 @@ SAMPLE: dict[str, dict[str, object]] = {
     "verification.rejected": {"kind": "re_review", "reasons": ["other"]},
     "verification.revoked": {"reason": "fraud", "source": "staff"},
     "verification.override_granted": {},
+    # Phase 5, Step 5.1 (M5.1).
+    "rfq.created": {},
+    "rfq.published": {},
+    "rfq.deadline_extended": {},
+    "rfq.closed": {"reason": "manual"},
+    "rfq.cancelled": {"reason": "budget"},
+    # Step 5.2 (M5.2).
+    "factory.rfq_listing_changed": {"listed": True},
+    "rfq.invitation_created": {},
+    "rfq.invitation_accepted": {},
+    "rfq.invitation_declined": {"reason": "capacity"},
+    "rfq.invitation_revoked": {"reason": "invited_by_mistake"},
+    "rfq.attachment_viewed": {},
+    "quotation.submitted": {"revision_no": "1"},
+    "quotation.withdrawn": {"reason": "pricing_error"},
+    # Step 5.3 (M5.3).
+    "award.created": {
+        "quotation_id": "00000000-0000-0000-0000-000000000001",
+        "revision_id": "00000000-0000-0000-0000-000000000002",
+        "order_id": "00000000-0000-0000-0000-000000000003",
+    },
+    "quotation.attachment_viewed": {},
+    "order.document_viewed": {},
+    # Step 5.4 (M5.4).
+    "order.confirmed": {},
+    "order.declined": {"reason": "capacity"},
+    "order.started": {},
+    "order.completed": {},
+    "order.cancelled": {"reason": "factory_unable", "from": "confirmed"},
+    "order.completion_requested": {},
+    "staff.sourcing_viewed": {"view": "rfq", "reason": "customer_request"},
+    "staff.sourcing_file_downloaded": {"reason": "incident"},
 }
 
 

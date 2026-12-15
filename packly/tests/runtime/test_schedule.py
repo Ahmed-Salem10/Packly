@@ -5,7 +5,8 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select, text
 
-import packly.runtime.jobs.maintenance  # noqa: F401  (registers the kinds)
+from packly.runtime.jobs import schedule as schedule_module
+from packly.runtime.jobs.kinds import load_all
 from packly.runtime.jobs.models import Jobs
 from packly.runtime.jobs.registry import REGISTRY
 from packly.runtime.jobs.schedule import SCHEDULES, Schedule, enqueue_due
@@ -15,7 +16,41 @@ from tests.runtime.test_jobs import job, run_until_idle, sessions_for
 
 engine = test_jobs.engine
 
+# Every scheduled kind must be registered for enqueue_due, whatever other test
+# modules ran before this one (before, only the maintenance kinds were
+# imported here, so this file failed when run alone: files.purge unknown).
+load_all()
+
 HOURLY = Schedule("t", "maintenance.purge_jobs", timedelta(hours=1))
+
+
+def mid_slot_now() -> datetime:
+    """A real current time half a slot away from the next boundary of the
+    shortest schedule (sourcing.close_due, 5 minutes since Phase 5). Every
+    longer period is a multiple of it on the same epoch, so ``now`` and
+    ``now + 1 s`` are in the same slot of every schedule. With
+    ``datetime.now()`` the two calls straddled a 5-minute boundary about once
+    in 300 runs and queued a second close_due slot (reproduced 2026-12-15 at
+    11:34:59.6 UTC: close_due twice), which is correct behaviour, not a
+    duplicate."""
+    shortest = min(SCHEDULES, key=lambda schedule: schedule.every)
+    # The premise: every period is a whole multiple of the shortest one.
+    assert all(
+        schedule.every % shortest.every == timedelta(0) for schedule in SCHEDULES
+    )
+    now = shortest.slot(datetime.now(UTC)) + shortest.every / 2
+    assert all(
+        schedule.slot(now) == schedule.slot(now + timedelta(seconds=1))
+        for schedule in SCHEDULES
+    )
+    return now
+
+
+def test_every_scheduled_kind_is_registered():
+    """``enqueue_due`` refuses an unknown kind, so each schedule's kind must be
+    registered by ``load_all`` (the worker and enqueue paths call it)."""
+    assert {schedule.kind for schedule in SCHEDULES} <= REGISTRY.keys()
+    assert all(REGISTRY[schedule.kind].queue == "maintenance" for schedule in SCHEDULES)
 
 
 def test_slots_are_stable_within_and_distinct_across_periods():
@@ -27,7 +62,7 @@ def test_slots_are_stable_within_and_distinct_across_periods():
 
 async def test_concurrent_schedulers_enqueue_each_slot_once(engine):
     sessions = sessions_for(engine)
-    now = datetime.now(UTC)
+    now = mid_slot_now()
     await asyncio.gather(*(enqueue_due(sessions, now) for _ in range(5)))
     await enqueue_due(sessions, now + timedelta(seconds=1))  # same slots
     async with sessions() as s:
@@ -110,22 +145,53 @@ async def test_sessions_cleanup_job_runs_the_session_service(engine):
     assert set(finished.result or {}) == {"sessions", "recoveries"}
 
 
-async def test_a_maintenance_worker_runs_the_scheduler(engine):
+async def test_a_maintenance_worker_runs_the_scheduler(engine, monkeypatch):
+    """The worker's scheduler queues one job per schedule and the worker runs
+    each to success.
+
+    The scheduler calls ``enqueue_due`` without ``now``, which reads
+    ``datetime.now(UTC)`` in the schedule module (its only runtime use of the
+    name). That one name is pinned here to a mid-slot time, so a real slot
+    boundary during the test cannot queue a second slot. The worker, the job
+    leases and the database clock keep real time."""
+    frozen = mid_slot_now()
+
+    class _FrozenClock(datetime):
+        @classmethod
+        def now(cls, tz=None):  # type: ignore[override]
+            # Same contract as datetime.now: aware in ``tz``, else naive local.
+            if tz is None:
+                return frozen.astimezone().replace(tzinfo=None)
+            return frozen.astimezone(tz)
+
+    monkeypatch.setattr(schedule_module, "datetime", _FrozenClock)
+    assert schedule_module.datetime.now(UTC) == frozen
+
+    async def all_jobs() -> list[tuple[str, str]]:
+        async with sessions_for(engine)() as s:
+            result = await s.execute(select(Jobs.kind, Jobs.status))
+            return [(kind, status) for kind, status in result]
+
+    # The ``engine`` fixture empties ``jobs`` before (and after) each test on
+    # the guarded ``*_test`` database; checked here, not assumed, so no
+    # earlier job can satisfy the checks below.
+    assert await all_jobs() == []
+
+    expected = sorted((schedule.kind, "succeeded") for schedule in SCHEDULES)
     w = _maintenance_worker(engine)
     w.schedule_interval_s = 0.05
     runner = asyncio.create_task(w.run())
     try:
+        # Wait (at most 10 s) until every job queued by the scheduler is one
+        # of its kinds, once each, and succeeded. A failing job stays queued or
+        # running for its retry, and a second slot would add a row: either
+        # keeps the rows from ever matching.
         for _ in range(200):
-            async with sessions_for(engine)() as s:
-                done = await s.scalar(
-                    select(func.count())
-                    .select_from(Jobs)
-                    .where(Jobs.status == "succeeded")
-                )
-            if done == len(SCHEDULES):
+            rows = sorted(await all_jobs())
+            if rows == expected:
                 break
             await asyncio.sleep(0.05)
-        assert done == len(SCHEDULES)
+        assert rows == expected
     finally:
         w.stop()
         await asyncio.wait_for(runner, 10)
@@ -162,7 +228,7 @@ async def test_concurrent_scheduler_processes_with_separate_engines(engine):
         for _ in range(4)
     ]
     try:
-        now = datetime.now(UTC)
+        now = mid_slot_now()
         await asyncio.gather(
             *(enqueue_due(sessions_for(e), now) for e in engines for _ in range(3))
         )

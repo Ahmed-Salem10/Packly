@@ -40,3 +40,57 @@ describe("unreadLabel", () => {
     expect(unreadLabel(100)).toBe("الإشعارات (99+ غير مقروء)");
   });
 });
+
+describe("sourcing and order notifications (Phase 5)", () => {
+  const org = { id: "o1", name: "Nile" };
+  it("opens the invitation on the factory side and the RFQ on the buyer side", () => {
+    expect(notificationText({ ...base, kind: "rfq.invited", organization: org }).to).toBe(
+      "/o/o1/rfq-invitations/i1",
+    );
+    expect(
+      notificationText({ ...base, kind: "rfq.quotation_submitted", organization: org, rfq_id: "r1" }).to,
+    ).toBe("/o/o1/rfqs/r1");
+  });
+
+  it("opens the new order for the winning factory (Step 5.3)", () => {
+    const n = { ...base, kind: "rfq.awarded", organization: org, invitation_id: null, order_id: "x1" };
+    expect(notificationText(n)).toEqual({
+      text: "تم اختيار عرضك، وصدر أمر شراء ينتظر تأكيدك.",
+      to: "/o/o1/orders/x1",
+    });
+    // Without the organization (the reader left it) there is no link.
+    expect(notificationText({ ...n, organization: null }).to).toBeNull();
+  });
+
+  it("opens the order for every order transition (Step 5.4)", () => {
+    for (const kind of [
+      "order.confirmed",
+      "order.declined",
+      "order.started",
+      "order.completion_requested",
+      "order.completed",
+      "order.cancelled",
+    ]) {
+      const n = { ...base, kind, organization: org, invitation_id: null, order_id: "x2" };
+      const result = notificationText(n);
+      expect(result.to).toBe("/o/o1/orders/x2");
+      expect(result.text).not.toBe("إشعار جديد.");
+    }
+  });
+
+  it("opens the invitation for a factory that was not selected (Step 5.4)", () => {
+    const n = { ...base, kind: "rfq.not_selected", organization: org, invitation_id: "i9", order_id: null };
+    expect(notificationText(n)).toEqual({
+      text: "اختار المشتري عرض مصنع آخر لطلب تسعير قدّمت عليه.",
+      to: "/o/o1/rfq-invitations/i9",
+    });
+  });
+
+  it("opens the invitation for a deadline reminder (Step 5.5)", () => {
+    const n = { ...base, kind: "rfq.deadline_reminder", organization: org, invitation_id: "i7", order_id: null };
+    expect(notificationText(n)).toEqual({
+      text: "يبقى أقل من 24 ساعة على آخر موعد لتقديم عرض سعر دُعيت إليه.",
+      to: "/o/o1/rfq-invitations/i7",
+    });
+  });
+});
