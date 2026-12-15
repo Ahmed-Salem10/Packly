@@ -13,8 +13,7 @@ hardening), 3 (platform runtime: jobs, email, notifications, files) and 4
 malware-scanned uploads and the verification workflow) are merged into
 `main` (Phase 3 through PR #15, merge commit `d49637a`; Phase 4 through PR
 #16, merge commit `67f2278`). Phase 5 (RFQs, quotations, award and orders)
-is **not merged**: its closure is in progress on branch
-`feat/phase-5-rfq-quotation-orders-sync`. Release stays blocked on the
+is merged through PR #18 (merge commit `99224c0`). Release stays blocked on the
 conditions P1–P8 of `docs/phase-4/phase-4-threat-model.md`, which include
 the Step 4.B scanner benchmark (not run: it needs a staging host). Progress
 and decisions are tracked in [`PROGRESS.md`](PROGRESS.md).
@@ -225,8 +224,8 @@ backend job runs every `e2e_db` concurrency module as its own step
 
 ## Current limitations
 
-- **Not production-ready.** Phase 5 is not merged (closure in progress);
-  see `PROGRESS.md`.
+- **Not production-ready.** Nothing is deployed and the external release
+  blockers remain open; see `PROGRESS.md`.
 - **Phase 4 release conditions P1–P8 are open** (`docs/phase-4/phase-4-threat-model.md`):
   no hosting or staging (P1), no backed-up file volume (P2), real Resend not
   exercised (P3), the Phase 3 TD1 limiter decision (P5), the clamd scanner

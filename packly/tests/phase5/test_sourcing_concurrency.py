@@ -17,9 +17,11 @@ import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import asyncpg  # type: ignore[import-untyped]
 import pytest
 import sqlalchemy as sa
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from packly.core.redis import redis_client
@@ -33,7 +35,7 @@ from packly.modules.identity.models import (
 )
 from packly.modules.identity.repository import UserRepository
 from packly.modules.identity.sessions import SessionService
-from packly.modules.sourcing import closing, quotation_service, rfq_service
+from packly.modules.sourcing import clock, closing, quotation_service, rfq_service
 from packly.modules.sourcing.deps import SideContext
 from packly.modules.sourcing.models import Rfq
 from packly.modules.verification.models import VerificationGrant
@@ -587,6 +589,212 @@ async def test_c03_submit_at_the_deadline_while_the_job_runs(rig):
             i=uuid.UUID(rfq["id"]),
         )
         assert late == 0
+        await _no_new_deadlocks(rig)
+    finally:
+        await _cleanup(w)
+
+
+# ─────────── the deadline passing between the check and the write ───────────
+
+
+class _Spy:
+    """Records every call of the submit-window predicate and its result."""
+
+    def __init__(self):
+        self.calls: list[tuple[IntegrityError, bool]] = []
+        self.real = quotation_service._is_submit_window_refusal
+
+    def __call__(self, error, rfq_id):
+        result = self.real(error, rfq_id)
+        self.calls.append((error, result))
+        return result
+
+
+async def _submit_after_the_deadline(
+    rig: Rig, w: World, rfq: dict, inv_id: str, version: int, monkeypatch
+) -> tuple[object, _Spy]:
+    """Submit while the service sees a clock before the deadline and the
+    database (the submit trigger's ``clock_timestamp()``) is past it.
+
+    Deterministic: the deadline is moved 5 s into the past, and only the
+    service's clock read (``clock.db_clock``, taken after the locks) is
+    replaced by one second before it. No sleeps, no timing luck."""
+    deadline = await _set_deadline(rig, rfq["id"], -5.0)
+
+    async def before_deadline(_session):
+        return deadline - timedelta(seconds=1)
+
+    spy = _Spy()
+    with monkeypatch.context() as patch:
+        patch.setattr(clock, "db_clock", before_deadline)
+        patch.setattr(quotation_service, "_is_submit_window_refusal", spy)
+        r = await rig.client.post(
+            f"{w.fac()}/{inv_id}/quotation/submit",
+            json={"version": version},
+            headers=w.key("f_owner"),
+        )
+    return r, spy
+
+
+def _assert_real_deadline_refusal(spy: _Spy) -> None:
+    """N3: the predicate saw the real driver error once and accepted it."""
+    assert len(spy.calls) == 1, spy.calls
+    error, result = spy.calls[0]
+    assert result is True
+    assert error.orig is not None
+    cause = error.orig.__cause__
+    assert isinstance(cause, asyncpg.exceptions.CheckViolationError)
+    assert cause.sqlstate == "23514"
+    assert cause.message.endswith("is not open for quotations")
+
+
+async def _quotation_state(rig: Rig, quotation_id: str):
+    async with rig.observer.connect() as conn:
+        q = (
+            await conn.execute(
+                sa.text(
+                    "SELECT status, version, current_revision_id FROM quotations"
+                    " WHERE id = :q"
+                ),
+                {"q": uuid.UUID(quotation_id)},
+            )
+        ).one()
+        revisions = {
+            str(row.id): (row.status, row.submitted_at, row.superseded_at)
+            for row in await conn.execute(
+                sa.text(
+                    "SELECT id, status, submitted_at, superseded_at"
+                    " FROM quotation_revisions WHERE quotation_id = :q"
+                ),
+                {"q": uuid.UUID(quotation_id)},
+            )
+        }
+        audits = await conn.scalar(
+            sa.text(
+                "SELECT count(*) FROM audit_events WHERE target_id = :q"
+                " AND action = 'quotation.submitted'"
+            ),
+            {"q": uuid.UUID(quotation_id)},
+        )
+        notices = await conn.scalar(
+            sa.text(
+                "SELECT count(*) FROM notifications WHERE kind IN"
+                " ('rfq.quotation_submitted', 'rfq.quotation_revised')"
+                " AND data->>'quotation_id' = :q"
+            ),
+            {"q": quotation_id},
+        )
+    return (q.status, q.version, q.current_revision_id), revisions, audits, notices
+
+
+async def test_c03b_deadline_passes_between_check_and_write(rig, monkeypatch):
+    """D1: the service check passes, the trigger refuses: 409
+    ``deadline_passed`` (never 500), and nothing of the submission remains."""
+    w = await _world(rig)
+    try:
+        rfq = await _published(rig, w)
+        inv_id, q = await _drafted(rig, w, rfq)
+        before = await _quotation_state(rig, q["id"])
+        r, spy = await _submit_after_the_deadline(
+            rig, w, rfq, inv_id, q["version"], monkeypatch
+        )
+        assert _outcome(r) == (409, "deadline_passed"), r.text
+        _assert_real_deadline_refusal(spy)
+        after = await _quotation_state(rig, q["id"])
+        assert after == before
+        (status, _, current), revisions, audits, notices = after
+        assert (status, current) == ("draft", None)
+        assert [s for s, _, _ in revisions.values()] == ["draft"]
+        assert all(submitted is None for _, submitted, _ in revisions.values())
+        assert (audits, notices) == (0, 0)
+        assert (
+            await _count(
+                rig, "SELECT status FROM rfqs WHERE id = :i", i=uuid.UUID(rfq["id"])
+            )
+            == "published"
+        )
+        await _no_new_deadlocks(rig)
+    finally:
+        await _cleanup(w)
+
+
+async def test_c03b_revision_after_the_deadline_keeps_the_previous_offer(
+    rig, monkeypatch
+):
+    """D1b: a revision refused this way leaves the previous submitted revision
+    current: its supersede (flushed earlier in the transaction) rolls back."""
+    w = await _world(rig)
+    try:
+        rfq = await _published(rig, w)
+        inv_id, q = await _submitted(rig, w, rfq)
+        previous = q["current_revision"]["id"]
+        draft = await _ok(
+            await rig.client.post(
+                f"{w.fac()}/{inv_id}/quotation/draft/from-current",
+                json={"version": q["version"]},
+                headers=w.h["f_member"],
+            )
+        )
+        new_revision = draft["draft"]["id"]
+        before = await _quotation_state(rig, q["id"])
+        r, spy = await _submit_after_the_deadline(
+            rig, w, rfq, inv_id, draft["version"], monkeypatch
+        )
+        assert _outcome(r) == (409, "deadline_passed"), r.text
+        _assert_real_deadline_refusal(spy)
+        after = await _quotation_state(rig, q["id"])
+        assert after == before
+        (status, _, current), revisions, audits, _notices = after
+        assert (status, str(current)) == ("submitted", previous)
+        assert revisions[previous][0] == "submitted"
+        assert revisions[previous][2] is None  # not superseded
+        assert revisions[new_revision][:2] == ("draft", None)
+        assert audits == 1  # the first submission only (notices: as before)
+        await _no_new_deadlocks(rig)
+    finally:
+        await _cleanup(w)
+
+
+async def test_c03b_other_submit_trigger_refusals_stay_internal_errors(
+    rig, monkeypatch
+):
+    """N1: the same trigger's other check violations are bugs, not a closed
+    window: the original error propagates unchanged (a 500)."""
+    w = await _world(rig)
+    try:
+        rfq = await _published(rig, w)
+        inv_id, q = await _drafted(rig, w, rfq)
+        draft_id = q["draft"]["id"]
+        async with rig.blocker.connect() as conn:
+            await conn.begin()
+            await conn.execute(
+                sa.text(
+                    # Every row constraint still holds (tax and total follow
+                    # the subtotal); only the trigger's line sum disagrees.
+                    "UPDATE quotation_revisions SET"
+                    " items_subtotal = items_subtotal + 1,"
+                    " tax_amount = round((items_subtotal + 1 + charges_total)"
+                    " * tax_rate_percent / 100, 2),"
+                    " total = items_subtotal + 1 + charges_total"
+                    " + round((items_subtotal + 1 + charges_total)"
+                    " * tax_rate_percent / 100, 2)"
+                    " WHERE id = :d"
+                ),
+                {"d": uuid.UUID(draft_id)},
+            )
+            await conn.commit()
+        spy = _Spy()
+        monkeypatch.setattr(quotation_service, "_is_submit_window_refusal", spy)
+        with pytest.raises(IntegrityError) as raised:
+            await rig.client.post(
+                f"{w.fac()}/{inv_id}/quotation/submit",
+                json={"version": q["version"]},
+                headers=w.key("f_owner"),
+            )
+        assert "sums do not match" in str(raised.value.orig)
+        assert len(spy.calls) == 1 and spy.calls[0][1] is False
+        assert spy.calls[0][0] is raised.value  # re-raised as is
+        assert (await _quotation_state(rig, q["id"]))[0][0] == "draft"
         await _no_new_deadlocks(rig)
     finally:
         await _cleanup(w)

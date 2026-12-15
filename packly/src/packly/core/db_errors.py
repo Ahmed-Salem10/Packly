@@ -31,6 +31,11 @@ def is_db_unavailable(error: BaseException) -> bool:
 TIMEOUT_SQLSTATES = frozenset({"57014", "55P03"})
 
 
+def sqlstate(error: "sa_exc.DBAPIError") -> str | None:
+    """The PostgreSQL SQLSTATE of a wrapped driver error, if it has one."""
+    return _sqlstate(error)
+
+
 def _sqlstate(error: "sa_exc.DBAPIError") -> str | None:
     original = error.orig
     for attribute in ("sqlstate", "pgcode"):

@@ -1,10 +1,8 @@
 # Packly — Progress
 
-Status: **pre-production. Not production-ready.** Phases 0B, 1, 2, 3 and 4
-are merged into `main` (PRs #3, #5–#10, #15, #16; see the table below).
-Phase 5 is **closure in progress** (branch
-`feat/phase-5-rfq-quotation-orders-sync`; not merged; section "Phase 5
-closure (in progress)"). Nothing is deployed; the external release blockers (hosting,
+Status: **pre-production. Not production-ready.** Phases 0B, 1, 2, 3, 4
+and 5 are merged into `main` (PRs #3, #5–#10, #15, #16, #18; see the table
+below and section "Phase 5 closure"). Nothing is deployed; the external release blockers (hosting,
 real Resend, the ClamAV benchmark, monitoring, backups) remain open, so no
 phase makes Packly production-ready (see Known limitations and each phase's
 release blockers).
@@ -19,6 +17,7 @@ release blockers).
 | 2 | Organizations, members, invitations, staff, production hardening (Steps 2.0–2.8); PRs #5, #6, #7, #8, #9, #10 | merges `c171bcc`, `498907d`, `4f45f9f`, `ff3c5bd`, `15a1651`, `fc19802` |
 | 3 | Platform runtime (jobs, email, notifications, limits, operations, files); PR #15 | merge `d49637a` |
 | 4 | Factory self-service (Stage 4B); PR #16 | merge `67f2278` |
+| 5 | RFQs, quotations, award and orders (Steps 5.1–5.5 and the closure); PR #18 | merge `99224c0` |
 
 ## Phase 0B — Production foundation (complete)
 
@@ -1623,7 +1622,7 @@ timeout above the scanner timeout; P7 alert rules wired to a monitoring
 backend; P8 a backup-restore rehearsal of the Phase 4 migrations on staging.
 
 
-## Phase 5 — RFQs, quotations and orders (closure in progress, not merged; Steps 5.1–5.5 plus the closure fixes; see "Phase 5 closure (in progress)" at the end)
+## Phase 5 — RFQs, quotations and orders (merged through PR #18, `99224c0`; Steps 5.1–5.5 plus the closure fixes; see "Phase 5 closure" at the end)
 
 Base: `a178c83` (Phase 4 branch head). Worktree `Packly-phase5`. Design
 documents: `docs/phase-5/`; founder decisions PD5-01–PD5-58 approved on
@@ -2119,7 +2118,7 @@ Decisions and deviations recorded during 5.5:
   completion, a lost lease or a release sent a second reminder), and the
   send took the invitation before the RFQ and re-checked on a stale
   snapshot. The fix (delivery ledger, lock order, fresh check) is in
-  "Phase 5 closure (in progress)" below.
+  "Phase 5 closure" below.
 - **A search without a match is audited against the staff user**
   (`target_type = 'user'`, the searching user): `audit_events.target_id`
   is NOT NULL and the searched number must not be stored.
@@ -2144,9 +2143,10 @@ Decisions and deviations recorded during 5.5:
   production deployment.
 
 
-## Phase 5 closure (in progress; 2026-12-15, branch `feat/phase-5-rfq-quotation-orders-sync`)
+## Phase 5 closure (2026-12-15; merged through PR #18, `99224c0`)
 
-Phase 5 is **not merged**. This section records the closure work on the
+Phase 5 was merged on 2026-12-15 (PR #18, merge commit `99224c0`, from
+branch `feat/phase-5-rfq-quotation-orders-sync`). This section records the closure work on the
 sync worktree, which holds every Phase 5 change of the original Phase 5
 worktree (backed up before any change: `tracked.diff` and an archive of the
 165 changed and new files, SHA-256 checked). Statuses below are kept apart:
@@ -2294,3 +2294,26 @@ Not production-ready. Still open, none verified here: the ClamAV PD-17
 scanner benchmark (Step 4.B, **not run**); hosting and deployment; email
 through the real Resend service (not verified against it in any phase);
 monitoring, alerting and backups in production. No deployment was made.
+
+### Post-merge CI (`main`, `99224c0`)
+
+- Dependency audit, run 49598060472: passed.
+- Packly CI, run 49598060518: **failed**. Frontend, Scanner and Production
+  image/TLS passed; Code Quality & Tests failed at step 20 (sourcing
+  concurrency, `packly_e2e`): 1 failed, 16 passed
+  (`test_c03_submit_at_the_deadline_while_the_job_runs`); the backend suite
+  and steps 12–19 before it passed; the three browser jobs were skipped. The
+  same tree had passed on the PR head.
+- Cause: a quotation submission whose service-level deadline check passed
+  (database clock read after the locks) reached the submit trigger
+  `quotation_revision_submit` after the deadline; the trigger refused it
+  (SQLSTATE 23514, "RFQ … is not open for quotations") and nothing translated
+  that refusal, so the request ended in 500 instead of 409
+  `deadline_passed`. No late submission was stored. The window is a few
+  milliseconds wide, so earlier runs passed.
+- Fix (hotfix branch `fix/phase-5-submit-deadline-race`): the submit write
+  translates exactly that refusal, for that RFQ, into 409
+  `deadline_passed`; every other integrity error stays an internal error. No
+  trigger or migration change. Deterministic regression tests
+  `test_c03b_*` in `tests/phase5/test_sourcing_concurrency.py` and
+  `tests/phase5/test_quotation_submit_window.py`.
