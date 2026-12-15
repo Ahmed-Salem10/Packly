@@ -88,7 +88,10 @@ async def test_any_signed_in_user_reads_the_vocabulary(client, actors):
     assert r.status_code == 200
     body = r.json()
     assert len(body["lists"]["governorate"]) == 27
+    # Phase 5 added "id" (additive; README API changes): RFQ items name
+    # vocabulary values by id.
     assert {
+        "id",
         "code",
         "label_ar",
         "label_en",

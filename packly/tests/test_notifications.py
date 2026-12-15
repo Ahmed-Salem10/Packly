@@ -262,6 +262,10 @@ async def test_preferences_default_update_and_security_is_fixed(
         {"category": "security", "email_enabled": True, "editable": False},
         # Phase 4, Step 4.5: decision emails are transactional (PD-11).
         {"category": "verification", "email_enabled": True, "editable": False},
+        # Phase 5, Step 5.2: sourcing emails may be turned off.
+        {"category": "sourcing", "email_enabled": True, "editable": True},
+        # Step 5.3: order emails are transactional.
+        {"category": "orders", "email_enabled": True, "editable": False},
     ]
     updated = await client.put(
         PREFS, json={"category": "invitations", "email_enabled": False}, headers=headers

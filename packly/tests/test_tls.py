@@ -225,6 +225,7 @@ EXPECTED_SETTINGS = [
     "redis_url",
     "resend_api_key",
     "resend_webhook_secret",  # Step 3.4: webhook off (404) unless set
+    "rfq_min_deadline_seconds",  # Phase 5: 3600, lower only in APP_ENV=test
     "scanner_backend",  # Step 4.3: "none" outside production
     "scanner_timeout_seconds",  # Step 4.3: a default, revisited by 4.B
     "session_absolute_days",

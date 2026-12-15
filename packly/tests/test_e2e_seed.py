@@ -75,6 +75,7 @@ def test_nothing_in_the_application_imports_the_seed_command():
         assert "seed_membership" not in text, path
         assert "seed_staff" not in text, path
         assert "seed_unmapped" not in text, path
+        assert "seed_verified_factory" not in text, path
         assert "e2e_server" not in text, path
 
 
@@ -109,8 +110,9 @@ def test_nothing_in_the_application_imports_the_seed_command():
         ["seed-staff", "--email", "a@example.com", "--role", "member"],
         ["seed-staff-owner", "--email", "a@example.com"],
         ["seed-unmapped", "--text", "x"],
+        ["seed-verified-factory", "--org-id", str(uuid.uuid4())],
     ],
-    ids=["membership", "staff", "staff-owner", "unmapped"],
+    ids=["membership", "staff", "staff-owner", "unmapped", "verified-factory"],
 )
 def test_seed_refuses_when_the_test_guard_fails(tmp_path, overrides, command):
     env = {k: v for k, v in _guard_env().items() if not k.startswith("TEST_")}
@@ -488,3 +490,72 @@ async def test_seed_unmapped_refuses_empty_text(prepared_e2e):
     assert "--text" in result.stderr
     assert "seeded" not in result.stderr
     assert await _snapshot() == before
+
+
+# ───────── seed-verified-factory (Phase 5, Step 5.2: invite a verified factory) ─────────
+def _seed_verified(org_id: str):
+    if os.environ.get("PACKLY_RUN_E2E_DB_TESTS") != "1":
+        pytest.fail("packly_e2e would be written: set PACKLY_RUN_E2E_DB_TESTS=1")
+    return _run(
+        ["seed-verified-factory", "--org-id", org_id], _guard_env(), PROJECT_ROOT
+    )
+
+
+async def _vf_sql(statement: str, **params):
+    engine = create_async_engine(E2E_URL, poolclass=NullPool)
+    try:
+        async with engine.begin() as conn:
+            result = await conn.execute(sa.text(statement), params)
+            return result.first() if result.returns_rows else None
+    finally:
+        await engine.dispose()
+
+
+async def _vf_org(kind: str, *, profile: bool) -> uuid.UUID:
+    org_id = uuid.uuid4()
+    await _vf_sql(
+        "INSERT INTO organizations (id, name, type) VALUES (:i, :n, :t)",
+        i=org_id,
+        n=f"Seed {org_id.hex[:6]}",
+        t=kind,
+    )
+    if profile:
+        await _vf_sql(
+            "INSERT INTO factories (id, org_id, name, wa_phone, kind)"
+            " VALUES (gen_random_uuid(), :o, 'Seeded', :p, 'factory')",
+            o=org_id,
+            p=f"+2010{org_id.int % 10**8:08d}",
+        )
+    return org_id
+
+
+@pytest.mark.e2e_db
+async def test_seed_verified_factory(prepared_e2e):
+    org_id = await _vf_org("factory", profile=True)
+    result = _seed_verified(str(org_id))
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == (
+        f"e2e_server: seed-verified-factory on {_where()}\n"
+        "e2e_server: 1 factory verified\n"
+    )
+    row = await _vf_sql(
+        "SELECT o.verified, g.kind, g.active, f.rfq_listing FROM organizations o"
+        " JOIN verification_grants g ON g.id = o.verification_grant_id"
+        " JOIN factories f ON f.org_id = o.id WHERE o.id = :o",
+        o=org_id,
+    )
+    assert tuple(row) == (True, "migrated", True, True)
+    again = _seed_verified(str(org_id))
+    assert again.returncode == 3 and "already verified" in again.stderr
+
+
+@pytest.mark.e2e_db
+@pytest.mark.parametrize(("kind", "profile"), [("buyer", False), ("factory", False)])
+async def test_seed_verified_factory_refuses(prepared_e2e, kind, profile):
+    org_id = await _vf_org(kind, profile=profile)
+    result = _seed_verified(str(org_id))
+    assert result.returncode == 3, result.stderr
+    assert "not a factory with a profile" in result.stderr
+    assert "verified\n" not in result.stderr
+    result = _seed_verified("not-a-uuid")
+    assert result.returncode == 3 and "--org-id" in result.stderr

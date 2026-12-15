@@ -904,3 +904,29 @@ def test_production_accepts_clamd():
 def test_scanner_timeout_is_bounded(value):
     with pytest.raises(ValueError):
         make(scanner_timeout_seconds=value)
+
+
+# ───────────── Short RFQ deadlines for browser tests (Phase 5, Step 5.5) ─────────────
+@pytest.mark.parametrize("env", ["development", "production"])
+def test_rfq_min_deadline_cannot_change_outside_test(env):
+    """Test plan section 9: only APP_ENV=test may shorten the one-hour minimum
+    (the e2e server's --rfq-min-deadline-seconds); production is unchanged."""
+    with pytest.raises(ConfigError, match="RFQ_MIN_DEADLINE_SECONDS"):
+        make(
+            app_env=env,
+            rfq_min_deadline_seconds=60,
+            auth_allowed_origins=DEV_ORIGIN if env == "development" else APP_ORIGIN,
+        )
+    assert (
+        make(
+            app_env=env,
+            auth_allowed_origins=DEV_ORIGIN if env == "development" else APP_ORIGIN,
+        ).rfq_min_deadline_seconds
+        == 3600
+    )
+
+
+def test_rfq_min_deadline_may_be_shortened_under_test():
+    assert (
+        make(app_env="test", rfq_min_deadline_seconds=60).rfq_min_deadline_seconds == 60
+    )

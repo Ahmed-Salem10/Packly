@@ -30,6 +30,17 @@ Access classes:
   membership with at least that role in the path organization AND that
   organization is a factory; non-members and non-factory orgs get 404, a
   role too low 403. Since Phase 4, Step 4.1.
+* buyer_org_viewer / buyer_org_member: ``BuyerOrgAccess`` (Phase 5), the
+  same rule for buyer organizations; owner-only actions check the owner role
+  in the router (403 ``owner_required``, PD5-53). Since Step 5.1.
+* party_org_viewer: a membership with at least the viewer role in the path
+  organization AND that organization is the order's buyer or factory
+  (``orders.router.party_access``); others get 404. Since Step 5.3.
+* party_org_side: party_org_viewer, and the path organization must be the
+  side that has the transition (``orders.router.SideParty``; the other side
+  gets 404, the matrix's "—"); roles are checked in the service (a viewer
+  403, a member on an owner-only transition 403 ``owner_required``).
+  Cancel is open to both sides. Since Step 5.4.
 
 Note: the framework documentation routes are listed because this inventory
 is built from the test app. Production does not register them (Step 2.8, H3:
@@ -187,6 +198,127 @@ ROUTES: dict[tuple[str, str], str] = {
         "DELETE",
         "/v1/organizations/{org_id}/factory/capabilities/{capability_id}",
     ): "factory_org_member",
+    # Phase 5, Step 5.1: the buyer's RFQs (E01-E11). Publish, close and
+    # cancel are owner-only (403 owner_required).
+    ("GET", "/v1/organizations/{org_id}/rfqs"): "buyer_org_viewer",
+    ("POST", "/v1/organizations/{org_id}/rfqs"): "buyer_org_member",
+    ("GET", "/v1/organizations/{org_id}/rfqs/{rfq_id}"): "buyer_org_viewer",
+    ("PUT", "/v1/organizations/{org_id}/rfqs/{rfq_id}"): "buyer_org_member",
+    ("DELETE", "/v1/organizations/{org_id}/rfqs/{rfq_id}"): "buyer_org_member",
+    ("POST", "/v1/organizations/{org_id}/rfqs/{rfq_id}/publish"): "buyer_org_member",
+    ("POST", "/v1/organizations/{org_id}/rfqs/{rfq_id}/deadline"): "buyer_org_member",
+    ("POST", "/v1/organizations/{org_id}/rfqs/{rfq_id}/close"): "buyer_org_member",
+    ("POST", "/v1/organizations/{org_id}/rfqs/{rfq_id}/cancel"): "buyer_org_member",
+    (
+        "POST",
+        "/v1/organizations/{org_id}/rfqs/{rfq_id}/duplicate",
+    ): "buyer_org_member",
+    (
+        "GET",
+        "/v1/organizations/{org_id}/rfqs/{rfq_id}/attachments/{file_id}/content",
+    ): "buyer_org_viewer",
+    # Step 5.2: directory, invitations, quotations (E12-E27, E42). Submit,
+    # withdraw and the listing are owner-only (403 owner_required).
+    ("GET", "/v1/organizations/{org_id}/factory-directory"): "buyer_org_member",
+    ("GET", "/v1/organizations/{org_id}/rfqs/{rfq_id}/invitations"): "buyer_org_viewer",
+    (
+        "POST",
+        "/v1/organizations/{org_id}/rfqs/{rfq_id}/invitations",
+    ): "buyer_org_member",
+    (
+        "POST",
+        "/v1/organizations/{org_id}/rfqs/{rfq_id}/invitations/{invitation_id}/revoke",
+    ): "buyer_org_member",
+    ("PUT", "/v1/organizations/{org_id}/factory/rfq-listing"): "factory_org_member",
+    ("GET", "/v1/organizations/{org_id}/rfq-invitations"): "factory_org_viewer",
+    (
+        "GET",
+        "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}",
+    ): "factory_org_viewer",
+    (
+        "POST",
+        "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/accept",
+    ): "factory_org_member",
+    (
+        "POST",
+        "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/decline",
+    ): "factory_org_member",
+    (
+        "GET",
+        "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/attachments/{file_id}/content",
+    ): "factory_org_viewer",
+    (
+        "GET",
+        "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/quotation",
+    ): "factory_org_viewer",
+    (
+        "PUT",
+        "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/quotation/draft",
+    ): "factory_org_member",
+    (
+        "DELETE",
+        "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/quotation/draft",
+    ): "factory_org_member",
+    (
+        "POST",
+        "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/quotation/draft/from-current",
+    ): "factory_org_member",
+    (
+        "POST",
+        "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/quotation/submit",
+    ): "factory_org_member",
+    (
+        "POST",
+        "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/quotation/withdraw",
+    ): "factory_org_member",
+    (
+        "GET",
+        "/v1/organizations/{org_id}/rfq-invitations/{invitation_id}/quotation/revisions/{revision_id}",
+    ): "factory_org_viewer",
+    # Step 5.3: the buyer's quotations, comparison and award (E28-E33; the
+    # award is owner-only, 403 owner_required), and orders (E34, E35, E41).
+    ("GET", "/v1/organizations/{org_id}/rfqs/{rfq_id}/quotations"): "buyer_org_viewer",
+    (
+        "GET",
+        "/v1/organizations/{org_id}/rfqs/{rfq_id}/quotations/{quotation_id}",
+    ): "buyer_org_viewer",
+    (
+        "GET",
+        "/v1/organizations/{org_id}/rfqs/{rfq_id}/quotations/{quotation_id}/revisions/{revision_id}",
+    ): "buyer_org_viewer",
+    (
+        "GET",
+        "/v1/organizations/{org_id}/rfqs/{rfq_id}/quotations/{quotation_id}/revisions/{revision_id}/attachments/{file_id}/content",
+    ): "buyer_org_viewer",
+    ("GET", "/v1/organizations/{org_id}/rfqs/{rfq_id}/comparison"): "buyer_org_viewer",
+    ("POST", "/v1/organizations/{org_id}/rfqs/{rfq_id}/award"): "buyer_org_member",
+    ("GET", "/v1/organizations/{org_id}/orders"): "party_org_viewer",
+    ("GET", "/v1/organizations/{org_id}/orders/{order_id}"): "party_org_viewer",
+    (
+        "GET",
+        "/v1/organizations/{org_id}/orders/{order_id}/documents/{file_id}/content",
+    ): "party_org_viewer",
+    # Step 5.4: order transitions (E36-E40, E43; workflows section 7).
+    ("POST", "/v1/organizations/{org_id}/orders/{order_id}/confirm"): "party_org_side",
+    ("POST", "/v1/organizations/{org_id}/orders/{order_id}/decline"): "party_org_side",
+    ("POST", "/v1/organizations/{org_id}/orders/{order_id}/start"): "party_org_side",
+    ("POST", "/v1/organizations/{org_id}/orders/{order_id}/complete"): "party_org_side",
+    ("POST", "/v1/organizations/{org_id}/orders/{order_id}/cancel"): "party_org_side",
+    (
+        "POST",
+        "/v1/organizations/{org_id}/orders/{order_id}/request-completion",
+    ): "party_org_side",
+    # Phase 5, Step 5.5: audited, read-only staff support (PD5-14, PD5-56):
+    # every staff role reads; no write route exists.
+    ("GET", "/v1/staff/sourcing/search"): "staff_viewer",
+    ("GET", "/v1/staff/sourcing/rfqs/{rfq_id}"): "staff_viewer",
+    ("GET", "/v1/staff/sourcing/rfqs/{rfq_id}/quotations/{quotation_id}"): (
+        "staff_viewer"
+    ),
+    ("GET", "/v1/staff/sourcing/orders/{order_id}"): "staff_viewer",
+    ("GET", "/v1/staff/sourcing/rfqs/{rfq_id}/files/{file_id}/content"): (
+        "staff_viewer"
+    ),
 }
 
 _ZERO_ID = "00000000-0000-0000-0000-000000000000"
