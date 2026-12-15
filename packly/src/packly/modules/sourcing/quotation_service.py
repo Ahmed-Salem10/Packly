@@ -13,13 +13,16 @@ submission; an item without a line is "not quoted", never zero. Prices and
 charges exclude VAT; VAT is the factory's declared treatment (PD5-42).
 """
 
+import re
 import uuid
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from packly.core import audit
+from packly.core.db_errors import sqlstate
 from packly.core.errors import AppError, NotFound
 from packly.modules.files import scanning
 from packly.modules.files.models import Files
@@ -96,6 +99,34 @@ async def _draft_of(db: AsyncSession, quotation: Quotation) -> QuotationRevision
             QuotationRevision.status == "draft",
         )
     )
+
+
+# The submit trigger's refusal of a submission at or after the deadline
+# (migration f2a6c8e4b1d7, ``quotation_revision_submit``). The trigger raises
+# several check violations; only this exact message, for this RFQ, is the
+# deadline. Everything else stays an internal error.
+_SUBMIT_WINDOW_REFUSAL = re.compile(
+    r"quotation_revisions: RFQ ([0-9a-f-]{36}) is not open for quotations"
+)
+_CHECK_VIOLATION = "23514"
+
+
+def _is_submit_window_refusal(error: IntegrityError, rfq_id: uuid.UUID) -> bool:
+    """True only for the submit trigger's deadline refusal of this RFQ.
+
+    The service checks the deadline after its locks, but the trigger reads
+    ``clock_timestamp()`` again when the revision is written, so a deadline
+    that passes in between is refused by the database (INV-21). The RFQ row
+    is share-locked for the whole submission, so its status cannot change:
+    the refusal can only mean that the deadline passed.
+    """
+    if sqlstate(error) != _CHECK_VIOLATION:
+        return False
+    message = getattr(getattr(error.orig, "__cause__", None), "message", None)
+    if not isinstance(message, str):
+        return False
+    match = _SUBMIT_WINDOW_REFUSAL.fullmatch(message)
+    return match is not None and match.group(1) == str(rfq_id)
 
 
 def _check_open(rfq: Rfq, now: datetime) -> None:
@@ -489,9 +520,18 @@ async def submit(
             previous.status = "superseded"
             previous.superseded_at = now
             await db.flush()  # one submitted revision at a time (INV-07)
+    rfq_id = rfq.id  # a failed flush expires every loaded instance
     draft.status = "submitted"
     draft.submitted_by = ctx.user_id
-    await db.flush()  # the trigger sets submitted_at from the database clock
+    try:
+        await db.flush()  # the trigger sets submitted_at from the database clock
+    except IntegrityError as exc:
+        # The deadline passed after the check above (the router rolls back).
+        if _is_submit_window_refusal(exc, rfq_id):
+            raise _error(
+                "deadline_passed", "The quotation deadline has passed."
+            ) from exc
+        raise
     quotation.status = "submitted"
     quotation.current_revision_id = draft.id
     quotation.withdrawn_at = None
