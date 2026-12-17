@@ -4,7 +4,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
-import { expect, request as playwrightRequest } from "@playwright/test";
+import { expect, request as playwrightRequest, test } from "@playwright/test";
+import { formatViolations, reportViolations } from "./axeReport";
 
 export const APP = "https://localhost:5443";
 export const SAME_SITE = "https://localhost:5444";
@@ -171,11 +172,22 @@ export async function openUserMenu(page: Page) {
   await page.getByRole("button", { name: "قائمة الحساب" }).click();
 }
 
-/** Fails on serious or critical axe violations (WCAG 2.0/2.1 A and AA rules). */
+/** Fails on serious or critical axe violations (WCAG 2.0/2.1 A and AA rules).
+ * On failure the message and an attached JSON name each offending element
+ * (selector, HTML, axe's summary; colours and ratio for color-contrast). */
 export async function expectAccessible(page: Page, label: string): Promise<void> {
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   const serious = result.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-  expect(serious.map((v) => `${v.id}: ${v.help}`), label).toEqual([]);
+  let message = label;
+  if (serious.length > 0) {
+    const reports = reportViolations(serious);
+    message = `${label} (${result.url})\n${formatViolations(reports)}`;
+    await test.info().attach(`axe-${label}.json`, {
+      body: JSON.stringify({ label, url: result.url, timestamp: result.timestamp, violations: reports }, null, 2),
+      contentType: "application/json",
+    });
+  }
+  expect(serious.map((v) => `${v.id}: ${v.help}`), message).toEqual([]);
 }
 
 /** Create an organization through the UI; returns its id (from the URL). */
