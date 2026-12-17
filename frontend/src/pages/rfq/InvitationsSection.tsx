@@ -17,6 +17,7 @@ import {
 import { messageFor } from "../../lib/messages";
 import { LoadError } from "../factory/common";
 import { FactoryPickerDialog } from "./FactoryPickerDialog";
+import { SuggestionsPanel } from "./SuggestionsPanel";
 
 /**
  * The buyer's invitations of a published (or later) RFQ: who was invited,
@@ -35,6 +36,9 @@ export function InvitationsSection({
   const queryClient = useQueryClient();
   const invitations = useBuyerInvitations(orgId, rfq.id);
   const [picking, setPicking] = useState(false);
+  // The directory picker starts unfiltered, or (from the suggestions' empty
+  // state) filtered by the RFQ's packaging type and delivery governorate.
+  const [pickerFiltered, setPickerFiltered] = useState(false);
   const [revoking, setRevoking] = useState<BuyerInvitation | null>(null);
   const [reason, setReason] = useState<RevokeReason>("requirements_changed");
   const [note, setNote] = useState("");
@@ -77,6 +81,7 @@ export function InvitationsSection({
             variant="secondary"
             onClick={() => {
               setDone(null);
+              setPickerFiltered(false);
               setPicking(true);
             }}
           >
@@ -85,6 +90,21 @@ export function InvitationsSection({
         )}
       </div>
       {done && <Notice tone="success">{done}</Notice>}
+      {canWrite && open && (
+        <SuggestionsPanel
+          orgId={orgId}
+          rfq={rfq}
+          onInvited={(created) => {
+            setDone(`أُرسلت ${String(created.length)} دعوة.`);
+            void queryClient.invalidateQueries({ queryKey: key });
+          }}
+          onBrowse={() => {
+            setDone(null);
+            setPickerFiltered(true);
+            setPicking(true);
+          }}
+        />
+      )}
       {invitations.isPending ? (
         <p role="status" className="text-body text-on-surface-variant">
           جارٍ تحميل الدعوات…
@@ -144,6 +164,9 @@ export function InvitationsSection({
       )}
 
       <FactoryPickerDialog
+        key={pickerFiltered ? "filtered" : "all"}
+        initialPackagingTypeId={pickerFiltered ? (rfq.packaging_type?.id ?? "") : ""}
+        initialGovernorateId={pickerFiltered ? (rfq.delivery_governorate?.id ?? "") : ""}
         open={picking}
         onOpenChange={setPicking}
         orgId={orgId}

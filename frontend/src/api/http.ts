@@ -70,6 +70,10 @@ export type RfqCancelReason = Schemas["CancelWrite"]["reason"];
 // Phase 5, Step 5.2: directory, invitations, quotations
 export type DirectoryEntry = Schemas["DirectoryEntry"];
 export type DirectoryPage = Schemas["DirectoryPage"];
+// Phase 6A.6: factory suggestions (read-only; inviting stays separate).
+export type SuggestionPage = Schemas["SuggestionPage"];
+export type Suggestion = Schemas["Suggestion"];
+export type SuggestionItem = Schemas["SuggestionItem"];
 export type BuyerInvitation = Schemas["BuyerInvitationRead"];
 export type RevokeReason = Schemas["RevokeWrite"]["reason"];
 export type DeclineReason = Schemas["DeclineWrite"]["reason"];
@@ -465,6 +469,10 @@ export const api = {
       authRequest<AwardResult>("POST", `${org(orgId)}/rfqs/${enc(id)}/award`, body, {
         "Idempotency-Key": key,
       }),
+    // Phase 6A.5: ranked factory suggestions for an open RFQ (feature flag:
+    // 404 when off). Read-only: inviting goes through `invite`.
+    suggestions: (orgId: string, id: string) =>
+      authRequest<SuggestionPage>("GET", `${org(orgId)}/rfqs/${enc(id)}/factory-suggestions`),
     // Step 5.2: invitations of one RFQ (E13–E15).
     invitations: (orgId: string, id: string) =>
       authRequest<BuyerInvitation[]>("GET", `${org(orgId)}/rfqs/${enc(id)}/invitations`),

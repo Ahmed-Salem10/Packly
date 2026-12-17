@@ -6,6 +6,7 @@ import type {
   RevokeReason,
   RfqCancelReason,
   RfqStatus,
+  SuggestionItem,
   WithdrawReason,
 } from "../../api/http";
 
@@ -113,3 +114,32 @@ export const labelOf = (
   list: { value: string; label: string }[],
   value: string | null | undefined,
 ) => list.find((x) => x.value === value)?.label ?? "—";
+
+// Phase 6A.6: how a suggested factory matches each RFQ item. Shown as text
+// with an icon; the colour only repeats what the text says.
+type Tone = { label: string; tone: BadgeTone };
+
+export const SUGGESTION_FIT: Record<SuggestionItem["fit"], Tone> = {
+  confirmed: { label: "مطابق", tone: "success" },
+  possible: { label: "مطابقة محتملة", tone: "primary" },
+  below_minimum: { label: "الكمية أقل من حدّه الأدنى", tone: "warning" },
+  none: { label: "لا يغطي هذا البند", tone: "neutral" },
+};
+
+export const SUGGESTION_PRODUCT_TYPE: Record<NonNullable<SuggestionItem["product_type"]>, string> = {
+  confirmed: "نوع المنتج مطابق",
+  not_stated_by_factory: "لم يحدد المصنع نوع المنتج",
+  not_applicable: "لا نوع منتج محدد في هذا البند",
+};
+
+export const SUGGESTION_MATERIAL: Record<NonNullable<SuggestionItem["material"]>, string> = {
+  confirmed: "الخامة مطابقة",
+  not_listed_by_factory: "الخامة ليست ضمن خامات المصنع المذكورة",
+  not_stated_by_factory: "لم يذكر المصنع خاماته",
+};
+
+export const SUGGESTION_MOQ: Record<NonNullable<SuggestionItem["moq"]>, string> = {
+  meets_stated_minimum: "الكمية تفي بالحد الأدنى المذكور",
+  below_stated_minimum: "الكمية أقل من الحد الأدنى المذكور",
+  unverified: "الحد الأدنى غير مؤكد",
+};

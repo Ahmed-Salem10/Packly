@@ -15,6 +15,13 @@ import { messageFor } from "../../lib/messages";
 import { useOrgDetail } from "../organizations/OrgLayout";
 import { FactoryOnly, isStale, LoadError, LoadingCard, PageTitle } from "./common";
 
+/**
+ * Phase 6A.6 (decision D6, A-9.12): why stating the product type helps. The
+ * field stays optional. The wording awaits the founder's review.
+ */
+export const PRODUCT_TYPE_NOTE =
+  "تحديد نوع المنتج يساعد على مطابقة منتجك مع طلبات المشترين بدقة. إن تركته فارغاً، تُعرض المطابقة على أنها «لم يحدد المصنع نوع المنتج»، وتأتي عادةً بعد المصانع التي حددته.";
+
 interface Form {
   offering: "product" | "service";
   packaging_type: string;
@@ -401,6 +408,7 @@ function CapabilityForm({
             </SelectField>
             <SelectField
               label="نوع المنتج (اختياري)"
+              hint={PRODUCT_TYPE_NOTE}
               value={form.product_type}
               disabled={!form.packaging_type}
               onChange={(e) => {

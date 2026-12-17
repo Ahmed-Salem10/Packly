@@ -40,6 +40,9 @@ export default defineConfig({
         `--access-ttl ${ACCESS_TTL}`,
         // Phase 5, Step 5.5 (B-D): a deadline the browser test can reach.
         "--rfq-min-deadline-seconds 60",
+        // Phase 6A.6: every browser test runs with the suggestions panel on
+        // (suggestions.spec.ts; the other specs must coexist with it).
+        "--factory-suggestions",
       ].join(" "),
       cwd: path.resolve(import.meta.dirname, "../packly"),
       url: `http://127.0.0.1:${API_PORT}/healthz`,

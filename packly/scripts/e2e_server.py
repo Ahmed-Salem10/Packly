@@ -536,6 +536,11 @@ def main(argv: list[str]) -> int:
     serve.add_argument("--log-file", required=True)
     serve.add_argument("--access-ttl", type=int, default=900)
     serve.add_argument("--rfq-min-deadline-seconds", type=int, default=3600)
+    serve.add_argument(
+        "--factory-suggestions",
+        action="store_true",
+        help="turn the Phase 6A factory suggestions flag on (packly_e2e only)",
+    )
     # Strings here: every value is validated after the guard (exit 3).
     seed = sub.add_parser("seed-membership")
     seed.add_argument("--org-id", required=True)
@@ -651,6 +656,11 @@ def main(argv: list[str]) -> int:
             # deadline in the browser. Settings refuse any value but 3600
             # outside APP_ENV=test.
             "RFQ_MIN_DEADLINE_SECONDS": str(args.rfq_min_deadline_seconds),
+            # Phase 6A.6: the suggestions panel in the browser tests. Off
+            # unless asked; never set outside this test server.
+            "PACKLY_FACTORY_SUGGESTIONS_ENABLED": (
+                "true" if args.factory_suggestions else "false"
+            ),
         },
     )
     import uvicorn

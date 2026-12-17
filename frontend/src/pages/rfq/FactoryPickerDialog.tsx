@@ -52,6 +52,8 @@ export function FactoryPickerDialog({
   rfqId,
   invitedIds,
   onInvited,
+  initialPackagingTypeId = "",
+  initialGovernorateId = "",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -59,11 +61,14 @@ export function FactoryPickerDialog({
   rfqId: string;
   invitedIds: Set<string>;
   onInvited: (created: BuyerInvitation[]) => void;
+  /** Filters to start from (the suggestions' empty state, Phase 6A.6). */
+  initialPackagingTypeId?: string;
+  initialGovernorateId?: string;
 }) {
   const vocabulary = useVocabulary();
   const [q, setQ] = useState("");
-  const [packagingTypeId, setPackagingTypeId] = useState("");
-  const [governorateId, setGovernorateId] = useState("");
+  const [packagingTypeId, setPackagingTypeId] = useState(initialPackagingTypeId);
+  const [governorateId, setGovernorateId] = useState(initialGovernorateId);
   const [selected, setSelected] = useState<DirectoryEntry[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
