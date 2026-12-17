@@ -92,9 +92,88 @@ reload and check the current state. Tombstones are never deleted.
 
 `rfq_write` 60/hour, `rfq_invite` 100/day, `factory_directory` 120/hour,
 `quotation_write` 60/hour, `award` 10/hour, `order_write` 30/hour,
-`cross_org_download` 200/hour, `staff_support_read` 300/hour. These are
-starting values, not measured. A 429 `quota_exceeded` carries
-`Retry-After`.
+`cross_org_download` 200/hour, `staff_support_read` 300/hour,
+`factory_suggestions` 60/hour (Phase 6A.5). These are starting values, not
+measured. A 429 `quota_exceeded` carries `Retry-After`.
+
+## Factory suggestions (Phase 6A)
+
+`GET /v1/organizations/{org_id}/rfqs/{rfq_id}/factory-suggestions` ranks
+listed factories for an open RFQ (decision record
+`docs/phase-6/phase-6a-decisions.md`, A-9). It only reads; inviting stays
+the buyer's separate action.
+
+**Flag.** `PACKLY_FACTORY_SUGGESTIONS_ENABLED` (default `false` in every
+environment). Off, the route answers 404 before authentication, exactly
+like an unknown path, and opens no database session. **Do not enable it in
+production** until G-Eval passes and the production capacity facts (O-3b:
+worker count W, the database's `max_connections`, the pool settings) are
+recorded and checked against the trigger below.
+
+**Admission, in order.** The flag; buyer membership (viewer 403, another
+organization 404); a free in-process slot (at most **L = 2** at once per
+process; otherwise 503 `suggestions_unavailable` with `Retry-After: 2` at
+once, no queueing, no quota used); the per-user quota (60/hour; Redis
+unavailable: 503 `service_unavailable`); then one REPEATABLE READ, READ ONLY
+transaction with `statement_timeout = 2000ms`. A timeout answers 503
+`suggestions_unavailable` with `Retry-After: 2`. An RFQ that is not open
+answers 409 `rfq_not_published`, as invite does.
+
+**Revisit trigger (E5).** The limit is per process; there is no global
+lease. With W processes, up to W × 2 connections run suggestions at once.
+If W × 2 exceeds 10% of `max_connections`, or W > 4, stop and re-decide (a
+global lease or a lower L) before enabling or scaling.
+
+**A cancelled request** (client gone) frees its slot and its pooled
+connection at once; the connection is discarded, not reused. Its query
+keeps running in PostgreSQL until it finishes or the 2 s statement timeout
+ends it, so a burst of cancellations can briefly hold up to W × 2 extra
+backends for at most about 2 s (A-9.11, proven by
+`tests/phase6/test_suggestions_lifecycle.py`).
+
+**Log event.** Each request logs `factory_suggestions` with `outcome`
+(`ok`, `busy`, `timeout`, `service_unavailable`, an error code such as
+`rfq_not_published` or `quota_exceeded`, `error`, or `cancelled`),
+`organization_id`, `rfq_id`, `limit`, `suggestions` (a count, never the
+factories) and `duration_ms`. The request rate per organization comes from
+these events; it is not stored in the database. Watch the share of `busy`
+and `timeout`.
+
+**Staff monitoring report** (documentation, not an endpoint; run read-only
+by staff with database access): the share of empty product types, the R4′
+pattern that ranking decision D4a (b) leaves in place, and RFQs cancelled
+without any invitation.
+
+```sql
+-- 1. Product capabilities with an empty product type (share).
+SELECT count(*) FILTER (WHERE c.product_type_id IS NULL) AS empty_product_type,
+       count(*) AS product_capabilities,
+       round(100.0 * count(*) FILTER (WHERE c.product_type_id IS NULL)
+             / nullif(count(*), 0), 1) AS empty_percent
+FROM capabilities c
+WHERE c.offering = 'product';
+-- 2. The R4' pattern: a factory with both an explicit and an empty product type
+--    under the same packaging type.
+SELECT f.org_id, c.packaging_type_id,
+       count(*) FILTER (WHERE c.product_type_id IS NOT NULL) AS explicit,
+       count(*) FILTER (WHERE c.product_type_id IS NULL) AS empty
+FROM capabilities c
+JOIN factories f ON f.id = c.factory_id
+WHERE c.offering = 'product'
+GROUP BY f.org_id, c.packaging_type_id
+HAVING count(*) FILTER (WHERE c.product_type_id IS NOT NULL) > 0
+   AND count(*) FILTER (WHERE c.product_type_id IS NULL) > 0
+ORDER BY f.org_id, c.packaging_type_id;
+-- 3. RFQs published and then cancelled without any invitation (last 90 days).
+SELECT r.id, r.buyer_org_id, r.published_at, r.cancelled_at, r.cancel_reason
+FROM rfqs r
+WHERE r.status = 'cancelled'
+  AND r.published_at IS NOT NULL
+  AND r.cancelled_at >= now() - interval '90 days'
+  AND NOT EXISTS (SELECT 1 FROM rfq_invitations i WHERE i.rfq_id = r.id)
+ORDER BY r.cancelled_at DESC
+LIMIT 100;
+```
 
 ## Time zone check after database image updates
 
