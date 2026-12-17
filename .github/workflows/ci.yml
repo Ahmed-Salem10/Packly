@@ -191,6 +191,35 @@ jobs:
           PACKLY_RUN_E2E_DB_TESTS: "1"
         run: uv run pytest -q tests/phase5/test_reminder_concurrency.py
 
+      # 20. Phase 6A.5: factory suggestions against a real database: oracle
+      #     parity, statement order, read-only snapshot, admission slots, the
+      #     2 s statement timeout and the L6 cancellation proof (slot and pool
+      #     freed, backend gone within the bound, no writes, no leaks), plus
+      #     the Phase 6A request lifecycle. Both modules are entirely e2e_db
+      #     (exit 5 without the opt-in, so this step cannot pass vacuously).
+      - name: Factory suggestions lifecycle tests (packly_e2e)
+        env:
+          PACKLY_RUN_E2E_DB_TESTS: "1"
+        run: uv run pytest -q tests/phase6/test_suggestions_lifecycle.py tests/phase6/test_request_lifecycle.py
+
+      # 21. Phase 6A.4: SQL matcher against the Python rules on 2,000 seeded
+      #     worlds (the minimum; PACKLY_PARITY_WORLDS can only raise it).
+      #     Entirely e2e_db (exit 5 without the opt-in).
+      - name: Matching parity worlds (packly_e2e)
+        env:
+          PACKLY_RUN_E2E_DB_TESTS: "1"
+        run: uv run pytest -q tests/phase6/test_matching_parity_worlds.py
+
+      # 22. Phase 6A.7: one small benchmark cell end to end on packly_e2e
+      #     (generator, writer, measured requests, EXPLAIN capture). The
+      #     module's other tests need no database and run in step 11; -m
+      #     selects only the e2e_db cell, and without the opt-in it is
+      #     deselected and pytest exits 5, so this step cannot pass vacuously.
+      - name: Benchmark harness end-to-end cell (packly_e2e)
+        env:
+          PACKLY_RUN_E2E_DB_TESTS: "1"
+        run: uv run pytest -q -m e2e_db tests/phase6/test_bench_harness.py
+
   # Phase 4, Step 4.3: the clamd client against a real ClamAV (T-7, T-16).
   # The pinned official image; the service is healthy only once its
   # signatures are loaded. PACKLY_REQUIRE_CLAMD makes a missing host a
