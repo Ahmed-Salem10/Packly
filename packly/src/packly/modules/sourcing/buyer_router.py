@@ -14,8 +14,10 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from packly.core import user_limits
+from packly.core.config import get_settings
 from packly.core.idempotency import IdemContext, idempotency
 from packly.core.protection import require_quota
 from packly.modules.files import router as files_router
@@ -29,6 +31,7 @@ from packly.modules.sourcing import (
     visibility,
 )
 from packly.modules.sourcing.deps import BuyerMember, BuyerViewer, Db, require_owner
+from packly.modules.sourcing.matching import service as suggestion_service
 from packly.modules.sourcing.schemas import (
     AwardRead,
     AwardWrite,
@@ -48,6 +51,7 @@ from packly.modules.sourcing.schemas import (
     RfqReplace,
     RfqStatus,
     RfqWrite,
+    SuggestionPage,
     VersionWrite,
 )
 
@@ -318,6 +322,42 @@ async def search_directory(
         after=after,
         limit=limit,
     )
+
+
+# ───────────── Phase 6A.5: factory suggestions (decision record A-9) ─────────────
+
+
+def _suggestions_enabled() -> None:
+    """E1 (A-9.3): off, the route answers exactly like an unknown path (404),
+    before authentication and without a database session."""
+    if not get_settings().factory_suggestions_enabled:
+        raise StarletteHTTPException(status_code=404)
+
+
+_SUGGESTIONS: Responses = {
+    **_COMMON,
+    409: {"description": "rfq_not_published"},
+    503: {"description": "suggestions_unavailable (Retry-After) / service_unavailable"},
+}
+
+
+@router.get(
+    "/{rfq_id}/factory-suggestions",
+    response_model=SuggestionPage,
+    responses=_SUGGESTIONS,
+    dependencies=[Depends(_suggestions_enabled)],
+)
+async def factory_suggestions(
+    rfq_id: uuid.UUID,
+    ctx: BuyerMember,
+    db: Db,
+    limit: Annotated[int, Query(ge=1, le=suggestion_service.MAX_LIMIT)] = (
+        suggestion_service.MAX_LIMIT
+    ),
+) -> SuggestionPage:
+    """Factories suited to an open RFQ, best first (plan v2 3.1). Read-only:
+    it never invites; inviting stays E14."""
+    return await suggestion_service.suggest(db, ctx, rfq_id, limit=limit)
 
 
 @router.get(

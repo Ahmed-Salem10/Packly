@@ -9919,6 +9919,184 @@
         "title": "SubmitWrite",
         "type": "object"
       },
+      "Suggestion": {
+        "properties": {
+          "factory": {
+            "$ref": "#/components/schemas/DirectoryEntry"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SuggestionItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SuggestionSummary"
+          }
+        },
+        "required": [
+          "factory",
+          "summary",
+          "items"
+        ],
+        "title": "Suggestion",
+        "type": "object"
+      },
+      "SuggestionItem": {
+        "description": "One RFQ item, in RFQ position order; the statuses are null when\n``fit`` is ``none``.",
+        "properties": {
+          "fit": {
+            "enum": [
+              "confirmed",
+              "possible",
+              "below_minimum",
+              "none"
+            ],
+            "title": "Fit",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "not_listed_by_factory",
+                  "not_stated_by_factory"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "moq": {
+            "anyOf": [
+              {
+                "enum": [
+                  "unverified",
+                  "meets_stated_minimum",
+                  "below_stated_minimum"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moq"
+          },
+          "product_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "not_stated_by_factory",
+                  "not_applicable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Type"
+          }
+        },
+        "required": [
+          "item_id",
+          "fit",
+          "product_type",
+          "material",
+          "moq"
+        ],
+        "title": "SuggestionItem",
+        "type": "object"
+      },
+      "SuggestionPage": {
+        "description": "Best first (DT-31). ``rfq_version`` and ``generated_at`` identify the\nsnapshot the suggestions were computed on.",
+        "properties": {
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "rfq_version": {
+            "title": "Rfq Version",
+            "type": "integer"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/Suggestion"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rfq_version",
+          "generated_at",
+          "suggestions"
+        ],
+        "title": "SuggestionPage",
+        "type": "object"
+      },
+      "SuggestionSummary": {
+        "description": "Counts over the RFQ's items (plan v1 3.1). ``specified_coverage``,\n``untyped_coverage`` and ``blank_coverage`` are K1, U and B of the\nranking (plan v2 3.2); ``covered`` is their sum.",
+        "properties": {
+          "below_minimum": {
+            "title": "Below Minimum",
+            "type": "integer"
+          },
+          "blank_coverage": {
+            "title": "Blank Coverage",
+            "type": "integer"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "integer"
+          },
+          "covered": {
+            "title": "Covered",
+            "type": "integer"
+          },
+          "not_matched": {
+            "title": "Not Matched",
+            "type": "integer"
+          },
+          "rfq_items": {
+            "title": "Rfq Items",
+            "type": "integer"
+          },
+          "specified_coverage": {
+            "title": "Specified Coverage",
+            "type": "integer"
+          },
+          "untyped_coverage": {
+            "title": "Untyped Coverage",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rfq_items",
+          "covered",
+          "specified_coverage",
+          "untyped_coverage",
+          "blank_coverage",
+          "confirmed",
+          "below_minimum",
+          "not_matched"
+        ],
+        "title": "SuggestionSummary",
+        "type": "object"
+      },
       "UnitItem": {
         "properties": {
           "code": {
@@ -17854,6 +18032,95 @@
           }
         ],
         "summary": "Duplicate Rfq",
+        "tags": [
+          "RFQs"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/rfqs/{rfq_id}/factory-suggestions": {
+      "get": {
+        "description": "Factories suited to an open RFQ, best first (plan v2 3.1). Read-only:\nit never invites; inviting stays E14.",
+        "operationId": "factory_suggestions_v1_organizations__org_id__rfqs__rfq_id__factory_suggestions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rfq_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rfq Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 30,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden / owner_required"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "409": {
+            "description": "rfq_not_published"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          },
+          "503": {
+            "description": "suggestions_unavailable (Retry-After) / service_unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Factory Suggestions",
         "tags": [
           "RFQs"
         ]

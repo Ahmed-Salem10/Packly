@@ -41,6 +41,11 @@ Access classes:
   gets 404, the matrix's "—"); roles are checked in the service (a viewer
   403, a member on an owner-only transition 403 ``owner_required``).
   Cancel is open to both sides. Since Step 5.4.
+* flagged_buyer_org_member: a feature flag first (off: 404 for everyone,
+  before authentication and without a database session, exactly like an
+  unknown path), then buyer_org_member. The anonymous checks below run these
+  routes with the flag on; ``tests/phase6/test_suggestions_api.py`` checks
+  the flag-off answer. Since Phase 6A.5 (E1, decision record A-9.3).
 
 Note: the framework documentation routes are listed because this inventory
 is built from the test app. Production does not register them (Step 2.8, H3:
@@ -54,6 +59,7 @@ from fastapi.routing import APIRoute
 from httpx import AsyncClient
 from starlette.routing import BaseRoute, Route
 
+from packly.core.config import get_settings
 from packly.main import app
 
 ROUTES: dict[tuple[str, str], str] = {
@@ -220,6 +226,11 @@ ROUTES: dict[tuple[str, str], str] = {
     # Step 5.2: directory, invitations, quotations (E12-E27, E42). Submit,
     # withdraw and the listing are owner-only (403 owner_required).
     ("GET", "/v1/organizations/{org_id}/factory-directory"): "buyer_org_member",
+    # Phase 6A.5: factory suggestions (E1 flag, then BuyerMember).
+    (
+        "GET",
+        "/v1/organizations/{org_id}/rfqs/{rfq_id}/factory-suggestions",
+    ): "flagged_buyer_org_member",
     ("GET", "/v1/organizations/{org_id}/rfqs/{rfq_id}/invitations"): "buyer_org_viewer",
     (
         "POST",
@@ -324,6 +335,12 @@ ROUTES: dict[tuple[str, str], str] = {
 _ZERO_ID = "00000000-0000-0000-0000-000000000000"
 
 
+def _flag_on_for(method: str, path: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Flagged routes are checked with their flag on (off they are 404)."""
+    if ROUTES[(method, path)].startswith("flagged_"):
+        monkeypatch.setattr(get_settings(), "factory_suggestions_enabled", True)
+
+
 def _walk(routes: list[BaseRoute], prefix: str = "") -> set[tuple[str, str]]:
     found: set[tuple[str, str]] = set()
     for route in routes:
@@ -379,8 +396,9 @@ def test_every_documented_operation_is_registered():
     sorted(key for key, access in ROUTES.items() if access != "public"),
 )
 async def test_protected_routes_reject_anonymous_requests(
-    client: AsyncClient, method: str, path: str
+    client: AsyncClient, method: str, path: str, monkeypatch: pytest.MonkeyPatch
 ):
+    _flag_on_for(method, path, monkeypatch)
     concrete = path.replace("{factory_id}", _ZERO_ID)
     concrete = concrete.replace("{capability_id}", _ZERO_ID)
     concrete = concrete.replace("{org_id}", _ZERO_ID)
@@ -400,10 +418,16 @@ async def test_protected_routes_reject_anonymous_requests(
     sorted(key for key, access in ROUTES.items() if access != "public"),
 )
 async def test_refresh_cookie_alone_never_authenticates(
-    client: AsyncClient, db_session, make_user, method: str, path: str
+    client: AsyncClient,
+    db_session,
+    make_user,
+    method: str,
+    path: str,
+    monkeypatch: pytest.MonkeyPatch,
 ):
     """T3 (P5): a valid refresh cookie without a bearer token gets 401 on
     every protected route, and so does the cookie with an invalid token."""
+    _flag_on_for(method, path, monkeypatch)
     from packly.modules.identity.sessions import SessionService
 
     user_id = (await make_user()).id

@@ -11,9 +11,11 @@ import pytest
 from sqlalchemy import func, select
 
 from packly.core import user_limits
+from packly.core.config import get_settings
 from packly.modules.orders import router as orders_router
 from packly.modules.orders.models import OrderEvent
 from packly.modules.sourcing import buyer_router, factory_router
+from packly.modules.sourcing.matching import service as suggestion_service
 from packly.modules.sourcing.models import Rfq
 from tests.phase5.conftest import base, draft_body, line, rfq_body
 from tests.phase5.test_orders import ordered
@@ -39,6 +41,9 @@ def _request(case: str, actors, vocab, w) -> tuple[str, str, dict, dict | None]:
             actors.h("b_member"),
             None,
         )
+    if case == "factory_suggestions":  # Phase 6A.5 (E3)
+        url = f"{base(actors)}/{rfq['id']}/factory-suggestions"
+        return "GET", url, actors.h("b_member"), None
     if case == "quotation_write":
         url = f"/v1/organizations/{f}/rfq-invitations/{w['inv']['f']}/quotation/draft"
         body = draft_body(rfq, lines=[line(rfq["items"][0])])
@@ -75,6 +80,7 @@ def _request(case: str, actors, vocab, w) -> tuple[str, str, dict, dict | None]:
 CASES = {
     "rfq_write": (buyer_router, "RFQ_WRITE"),
     "factory_directory": (buyer_router, "FACTORY_DIRECTORY"),
+    "factory_suggestions": (suggestion_service, "QUOTA"),
     "quotation_write": (factory_router, "QUOTATION_WRITE"),
     "award": (buyer_router, "AWARD"),
     "order_write": (orders_router, "ORDER_WRITE"),
@@ -91,6 +97,8 @@ async def test_each_quota_key_refuses_with_retry_after(
     w = await _setup(client, actors, vocab, db_session)
     module, name = CASES[case]
     monkeypatch.setattr(module, name, ZERO)
+    if case == "factory_suggestions":  # the route exists only with its flag on
+        monkeypatch.setattr(get_settings(), "factory_suggestions_enabled", True)
     rfqs = await db_session.scalar(select(func.count()).select_from(Rfq))
     events = await db_session.scalar(select(func.count()).select_from(OrderEvent))
 

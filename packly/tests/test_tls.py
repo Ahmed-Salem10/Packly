@@ -210,6 +210,7 @@ EXPECTED_SETTINGS = [
     "email_provider",
     "factory_max_capabilities",
     "factory_max_gallery_images",  # Phase 4 (PD-15)  # Phase 4 (PD-15): capabilities per factory
+    "factory_suggestions_enabled",  # Phase 6A.5 (E1): off everywhere by default
     "forwarded_allow_ips",
     "jwt_algorithm",
     "jwt_secret_key",

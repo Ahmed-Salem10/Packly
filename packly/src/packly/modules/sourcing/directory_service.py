@@ -17,8 +17,8 @@ from packly.core import audit
 from packly.core.errors import AppError
 from packly.modules.catalog import profile
 from packly.modules.catalog.models import Capability, Factory, FactoryValue
-from packly.modules.identity.models import Organizations, OrgType
-from packly.modules.sourcing import clock, locks
+from packly.modules.identity.models import Organizations
+from packly.modules.sourcing import clock, eligibility, locks
 from packly.modules.sourcing.deps import SideContext
 from packly.modules.sourcing.schemas import (
     DirectoryCapability,
@@ -106,12 +106,7 @@ async def search(
     query = (
         select(Organizations, Factory)
         .join(Factory, Factory.org_id == Organizations.id)
-        .where(
-            Organizations.type == OrgType.factory.value,
-            Organizations.verified.is_(True),
-            Factory.rfq_listing.is_(True),
-            Factory.active.is_(True),
-        )
+        .where(*eligibility.listed_conditions())
     )
     if packaging_type_id is not None:
         query = query.where(

@@ -329,6 +329,13 @@ class Settings(BaseSettings):
     # its quotation deadline. One hour; only APP_ENV=test may shorten it, so
     # browser tests can watch a deadline pass (Step 5.5).
     rfq_min_deadline_seconds: int = Field(default=3600, ge=1, le=3600)
+    # Phase 6A.5 (E1, A-9.3): factory suggestions. Off by default in every
+    # environment; when off the route answers 404 before authentication.
+    # Read only from PACKLY_FACTORY_SUGGESTIONS_ENABLED. Production stays off
+    # until G-Eval and the O-3b capacity facts (decision record A-9.10).
+    factory_suggestions_enabled: bool = Field(
+        default=False, validation_alias="PACKLY_FACTORY_SUGGESTIONS_ENABLED"
+    )
     # Step 3.3: the API's internal metrics port (unset = no metrics server).
     # Served by a separate listener, never by the public application, and
     # bound to loopback unless the deployment sets an internal interface.

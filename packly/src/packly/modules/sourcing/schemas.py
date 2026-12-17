@@ -317,6 +317,61 @@ class DirectoryPage(BaseModel):
     next_cursor: str | None
 
 
+# ───────────────── Phase 6A.5: factory suggestions (D2, A-9.1) ─────────────────
+# The factory is the directory's public entry (FR-DIR-03); per RFQ item only
+# the fit and the three statuses. Never a capability id or index, an echoed
+# capability value, an exclusion reason or count, ``offering`` or a legacy
+# reason. The values are those of ``sourcing/matching/constants.py``.
+
+SuggestionFit = Literal["confirmed", "possible", "below_minimum", "none"]
+SuggestionProductType = Literal["confirmed", "not_stated_by_factory", "not_applicable"]
+SuggestionMaterial = Literal[
+    "confirmed", "not_listed_by_factory", "not_stated_by_factory"
+]
+SuggestionMoq = Literal["unverified", "meets_stated_minimum", "below_stated_minimum"]
+
+
+class SuggestionSummary(BaseModel):
+    """Counts over the RFQ's items (plan v1 3.1). ``specified_coverage``,
+    ``untyped_coverage`` and ``blank_coverage`` are K1, U and B of the
+    ranking (plan v2 3.2); ``covered`` is their sum."""
+
+    rfq_items: int
+    covered: int
+    specified_coverage: int
+    untyped_coverage: int
+    blank_coverage: int
+    confirmed: int
+    below_minimum: int
+    not_matched: int
+
+
+class SuggestionItem(BaseModel):
+    """One RFQ item, in RFQ position order; the statuses are null when
+    ``fit`` is ``none``."""
+
+    item_id: uuid.UUID
+    fit: SuggestionFit
+    product_type: SuggestionProductType | None
+    material: SuggestionMaterial | None
+    moq: SuggestionMoq | None
+
+
+class Suggestion(BaseModel):
+    factory: DirectoryEntry
+    summary: SuggestionSummary
+    items: list[SuggestionItem]
+
+
+class SuggestionPage(BaseModel):
+    """Best first (DT-31). ``rfq_version`` and ``generated_at`` identify the
+    snapshot the suggestions were computed on."""
+
+    rfq_version: int
+    generated_at: datetime
+    suggestions: list[Suggestion]
+
+
 class InviteWrite(StrictIn):
     factory_org_ids: list[uuid.UUID] = Field(min_length=1, max_length=20)
 

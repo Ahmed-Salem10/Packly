@@ -24,8 +24,8 @@ from packly.core.errors import AppError, NotFound
 from packly.core.pagination import decode_cursor, encode_cursor
 from packly.modules.catalog.models import Factory
 from packly.modules.files.models import Files
-from packly.modules.identity.models import Memberships, Organizations, OrgType
-from packly.modules.sourcing import clock, locks, rfq_service
+from packly.modules.identity.models import Organizations
+from packly.modules.sourcing import clock, eligibility, locks, rfq_service
 from packly.modules.sourcing import notify as notices
 from packly.modules.sourcing.deps import SideContext
 from packly.modules.sourcing.models import (
@@ -45,7 +45,7 @@ from packly.modules.sourcing.schemas import (
 )
 
 MAX_ACTIVE = 30  # per RFQ (FR-INV-02)
-ACTIVE = ("pending", "accepted")
+ACTIVE = eligibility.ACTIVE_INVITATION_STATUSES
 
 
 def invitation_not_found() -> AppError:
@@ -122,13 +122,9 @@ async def invite(
     }
     refused: dict[str, str] = {}
     for fid in factory_ids:
-        org, factory = orgs.get(fid), profiles.get(fid)
-        if org is None or OrgType(org.type) != OrgType.factory or factory is None:
-            refused[str(fid)] = "unknown"
-        elif not org.verified:
-            refused[str(fid)] = "not_verified"
-        elif not factory.rfq_listing or not factory.active:
-            refused[str(fid)] = "not_listed"
+        reason = eligibility.refusal_reason(orgs.get(fid), profiles.get(fid))
+        if reason is not None:
+            refused[str(fid)] = reason
     if refused:
         raise AppError(
             "factory_not_eligible",
@@ -138,18 +134,10 @@ async def invite(
         )
 
     # PD5-35: a current member shared with the buyer organization.
-    buyer_members = select(Memberships.user_id).where(
-        Memberships.organization_id == ctx.org_id
-    )
     conflicted = sorted(
         str(org_id)
         for org_id in await db.scalars(
-            select(Memberships.organization_id)
-            .where(
-                Memberships.organization_id.in_(factory_ids),
-                Memberships.user_id.in_(buyer_members),
-            )
-            .distinct()
+            eligibility.conflicted_organizations(ctx.org_id, factory_ids)
         )
     )
     if conflicted:
@@ -163,11 +151,7 @@ async def invite(
     existing = sorted(
         str(org_id)
         for org_id in await db.scalars(
-            select(RfqInvitation.factory_org_id).where(
-                RfqInvitation.rfq_id == rfq.id,
-                RfqInvitation.factory_org_id.in_(factory_ids),
-                RfqInvitation.status.in_(ACTIVE),
-            )
+            eligibility.active_invitations(rfq.id, factory_ids)
         )
     )
     if existing:
