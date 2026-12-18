@@ -1,6 +1,6 @@
 # Phase 6A decision record
 
-**Status:** working record, uncommitted until the Phase 6 gate.
+**Status:** committed with the Phase 6A implementation (`f57fc98`, PR #20: open, not merged). Sections 2.4 to 2.6 record the closure events, the benchmark result and the founder's closure decisions (2026-12-17 and 2026-12-18).
 
 **Sources:**
 - Section 1 is copied **exactly** from the founder decision register (section 7 of the G-Design review, `phase-6a-g-design-review.md`, sha256 `1fc0b323f40f7b659dddbf659be150c326486e1800b036b08394d14b31a98463`). No entry has been moved between categories.
@@ -149,6 +149,57 @@ Still open after A-7 (unchanged): O-1, O-3 to O-10, O-12, E12 (collation), and e
 
 **Still open after A-9:** O-3b, O-4 (both before production enablement), O-1, O-5 to O-7, O-9, and the O-2 provenance mechanism (separate scope).
 
+### 2.4 Events at Phase 6A closure (2026-12-15 to 2026-12-18)
+
+**A-10.0 Correction: 6A.4 implementation authorization.** The founder's message of 2026-12-15 (20:35 UTC), after A-8, opens: "You have explicit founder authorization to: 1. Correct the single stale F1 docstring in `matching/rules.py`. 2. Begin Phase 6A.4 SQL matcher implementation under the previously approved A-8 decisions and scope checklist." The scope it listed (condensed; file names as listed): the F1 docstring correction in `matching/rules.py` only; annotation-only changes to `conflicted_organizations` and `active_invitations` in `eligibility.py`, with no change to query semantics; new `matching/query.py` and `matching/adapter.py`; new tests `test_eligibility_subquery.py`, `test_matching_sql.py` and `test_matching_parity_worlds.py`, and the R-3 oracle case added to `test_matching_rules.py`, with `rules.py` and `constants.py` not otherwise changed; gates T1 to T4 and the listed adversarial mutations. It excluded `directory_service.py`, `invitation_service.py`, `catalog/capabilities.py`, routes, schemas, OpenAPI, frontend, migrations, configuration, CI, Docker, dependencies and deployment files; the O-2 provenance migration and re-confirmation behaviour; and any change to the approved transaction lifecycle, API or frontend. The 2,000-world parity was to stay local-only initially, with no CI workflow step. It did not authorize a commit, push, PR, merge or deployment. Until this update, the 6A.4 row in section 3 still said "awaiting explicit implementation approval".
+
+| # | Event (founder-approved) | Limits |
+|---|---|---|
+| E-1 (2026-12-17) | CI coverage: three `e2e_db` steps added to `.github/workflows/ci.yml` only (suggestions and request lifecycle; parity worlds; benchmark harness cell), each with `PACKLY_RUN_E2E_DB_TESTS=1` so it cannot pass vacuously | Supersedes "No CI workflow change approved" (A-8.6) and the 6A.4 "local-only initially, no CI workflow step" instruction (A-10.0) for these three steps only |
+| E-2 (2026-12-17) | O-8b exact resources (A-9.14): container `packly-p6-bench-postgres`, volume `packly_p6_bench_pgdata`, image `pgvector/pgvector@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f`, bound only to `127.0.0.1:5436`, 4 CPUs, `--memory 3g --memory-swap 6g`, shm 256 MB, 256 PIDs, restart `no`; the cold-run restart for this container only | No other infrastructure; removal is not authorized (A-10.7) |
+| E-3 (2026-12-18) | Diagnostic C1: re-seed the normal 10,000 dataset in the E-2 container and run read-only plan-cache and timing probes | Completed; no other action |
+
+### 2.5 G-Perf benchmark result (A-9.13)
+
+**Result: 1,000 passed; 10,000 failed.**
+
+Benchmark-host evidence only, never a statement of production capacity. Host: Windows 11, 20 logical CPUs, 23.7 GiB RAM, Docker 29.7.2; PostgreSQL 16.16 in the E-2 container (`work_mem` 4 MB, `jit` on, `shared_buffers` 128 MB). Code `eed04b1`; schema at head `d6a4c8e2f5b1`; seed 6001; quota stubbed. Run 2026-12-17 22:50 to 2026-12-18 02:41 (local time), every step exit code 0. Server time; a target is met when the upper end of the p95 confidence interval is at or below it (warm, concurrency 1).
+
+| Listed | RFQ items | p50 | p95 | p95 upper | Max | Target | Result |
+|---|---|---|---|---|---|---|---|
+| 1,000 | 1 | 100 ms | 170 ms | 177 ms | 196 ms | 300 ms | pass |
+| 1,000 | 5 | 121 ms | 205 ms | 211 ms | 231 ms | 300 ms | pass |
+| 1,000 | 20 | 148 ms | 233 ms | 241 ms | 268 ms | 300 ms | pass |
+| 1,000 | 50 | 189 ms | 275 ms | 292 ms | 348 ms | 300 ms | pass |
+| 10,000 | 1 | 553 ms | 813 ms | 845 ms | 1,355 ms | 1 s | pass |
+| 10,000 | 5 | 1,325 ms | 1,632 ms | 2,714 ms | 3,498 ms | 1 s | **fail** |
+| 10,000 | 20 | 3,634 ms | 4,258 ms | 4,394 ms | 4,754 ms | 1 s | **fail** |
+| 10,000 | 50 | 2,302 ms | 3,019 ms | 3,259 ms | 3,714 ms | 1 s | **fail** |
+
+- **Worst case** (every factory serves every governorate; 50 items on the hottest packaging type): 1,000: p95 852 ms, max 1,771 ms, no statement timeout (**pass**). 10,000: 0 of 1,500 measured requests succeeded; PostgreSQL logged 1,376 statement timeouts (**fail**). The harness flag `worst_case_never_times_out` reads `False` for 1,000 at concurrency 4 only because it counts that cell's 250 designed busy refusals.
+- **Statement timeouts outside the worst case:** 2 at 10,000 (items50, concurrency 2; 2026-12-17 23:41:43.658 and 23:44:01.104 UTC; confirmed in the PostgreSQL log; the pairing to RFQs is inferred). None at 1,000. Every timeout released its slot.
+- **Report-only:** cold runs (10,000: p50 369 ms to 1,648 ms) and concurrency 2 and 4. CP@5 is not produced by the benchmark; it belongs to G-Eval.
+- **Measured causes:** matcher SQL cost grows with candidate volume (correlated `capability_values` probes, sorts spilling to disk, JIT); each suggestion embeds its factory's full directory entry, at most 30 × 200 capabilities (550 ms to 675 ms at that bound). Generic-plan switching occurs after five executions on a connection but changes matcher time by −21 ms to +72 ms (C1).
+- **Unexplained:** up to about 2 s per request in the warm 10,000 cells. It did not reproduce in C1. It is not classified as a measurement artifact.
+
+### 2.6 Founder decisions at Phase 6A closure (2026-12-18)
+
+**A-10.** The founder approved the following.
+
+| # | Decision | Approved behaviour (founder's wording, condensed) |
+|---|---|---|
+| A-10.1 | **G-Perf** | Recorded exactly as "1,000 passed; 10,000 failed". The 10,000 thresholds stay unchanged as future scale-readiness targets. No 10,000 optimization is authorized now |
+| A-10.2 | **Conditional 1,000 acceptance** | The approved 1,000-factory criteria pass, normal cells show zero errors and zero statement timeouts, and slots are released after timeouts. Strictly dependent on recording and verifying O-3b before production enablement. Does not authorize enabling the production flag |
+| A-10.3 | **6A.8b** | Simulation and claims deferred to the evaluation workstream. Does not block closing the implemented 6A scope. Dependencies E10, E14 and O-5 remain |
+| A-10.4 | **D6 wording** | **Not approved yet.** The current note (`FactoryProductsPage.tsx`, `PRODUCT_TYPE_NOTE`) awaits the founder's review and is not changed until the exact wording is approved |
+| A-10.5 | **This record** | Documentation-only update: status line, 6A.4 row, benchmark result, closure decisions |
+| A-10.6 | **Response contract** | Removing the embedded capabilities is deferred until O-3b real factory and capability counts exist. No API contract change now |
+| A-10.7 | **Evidence and benchmark infrastructure** | The benchmark container and volume remain preserved and must not be removed. No durable evidence destination or preservation procedure has been selected or approved: both await a proposal and explicit founder approval. Until then nothing is copied, uploaded or deleted, and no infrastructure is removed |
+| A-10.8 | **PR #20** | Stays open and unmerged |
+| A-10.9 | **Production enablement** | The flag stays off. Production blockers: G-Eval; O-3b; O-4; and the performance acceptance criteria. The conditional 1,000-factory criterion (A-10.2) applies only after O-3b is recorded and verified, including the E5 revisit check; the 10,000 scale-readiness targets remain unmet (A-10.1). The conditional 1,000-factory acceptance does not by itself establish production readiness |
+
+**Still open after A-10:** the D6 wording; O-1, O-3b, O-4, O-5 to O-7, O-9; the O-2 provenance mechanism; E10 and E14 (6A.8b); the response contract (A-10.6); the durable evidence destination and preservation procedure, both pending proposal and approval (A-10.7); the unexplained warm 10,000 latency gap.
+
 ---
 
 ## 3. Stage gates under A-6
@@ -159,10 +210,10 @@ Still open after A-7 (unchanged): O-1, O-3 to O-10, O-12, E12 (collation), and e
 | 6A.1 this record | Yes. Specification text that encodes recommendations waits | — |
 | 6A.2 shared eligibility (no behaviour change) | Yes, with parity evidence | — |
 | 6A.3 Python oracle | **Yes** (A-7, 2026-12-15) | — (was: D1, D4a final, D5, D7 and O-2, D12/D13/D14, E2; all decided by A-7) |
-| 6A.4 SQL matcher and parity | **No: awaiting explicit implementation approval** (design blockers decided by A-8) | Implementation approval only. Earlier entry (superseded by A-8.1 and A-8.5): "E12 or O-12 (tie order); the O-2 provenance mechanism (migration, separate approval) before 'legacy MOQ' is computed in SQL". The O-2 provenance mechanism is now a separate later scope and does not block 6A.4 |
+| 6A.4 SQL matcher and parity | **Yes**: implementation explicitly authorized 2026-12-15, after A-8 (A-10.0) | — (was: implementation approval. Earlier entry, superseded by A-8.1 and A-8.5: "E12 or O-12 (tie order); the O-2 provenance mechanism (migration, separate approval) before 'legacy MOQ' is computed in SQL". The O-2 provenance mechanism is a separate later scope and does not block 6A.4) |
 | 6A.5 API, service and controls | **Yes** (A-9, 2026-12-16) | — (was: D2, D3, E1, E3, E5, E6′, E7, E11; T-LIFE). L6 is conditional (A-9.11) |
 | 6A.6 frontend | **Yes, after 6A.5 passes** (A-9) | 6A.5 acceptance (D6 decided by A-9.12) |
-| 6A.7 benchmark | Preparation **yes**; timed runs **only on the approved container** | O-8b resource approval (A-9.14); 6A.5 and 6A.6 acceptance |
+| 6A.7 benchmark | **Done** on the approved container (E-2). G-Perf: **1,000 passed; 10,000 failed** (2.5, A-10.1) | — (was: O-8b resource approval; 6A.5 and 6A.6 acceptance) |
 | 6A.8a evaluation utilities | Yes, in plain Python, with no thresholds and CP@5 report-only | E4 only if numpy or scipy is wanted |
-| 6A.8b simulation and claims | **No** for claims | E10, E14, O-5 |
-| 6A.9 final gate | After the stages above | — |
+| 6A.8b simulation and claims | **Deferred** to the evaluation workstream (A-10.3); **no** claims | E10, E14, O-5 |
+| 6A.9 final gate | **Implemented Phase 6A scope:** closure decisions recorded (A-10); the D6 wording still awaits approval (A-10.4). **Production readiness: not reached.** Enablement stays blocked (A-10.9) | Production enablement: G-Eval, O-3b, O-4 and the performance acceptance criteria (A-10.9) |
