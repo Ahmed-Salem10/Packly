@@ -453,7 +453,9 @@ async def test_award_on_due_rfq_records_the_close_first(
         await db_session.scalars(
             select(AuditEvents.action)
             .where(AuditEvents.target_id == uuid.UUID(rfq["id"]))
-            .order_by(AuditEvents.occurred_at)
+            # occurred_at is now(), equal within one transaction: the uuid7
+            # id (monotonic per process) gives the recording order.
+            .order_by(AuditEvents.occurred_at, AuditEvents.id)
         )
     )
     assert actions.count("rfq.closed") == 1

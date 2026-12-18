@@ -1777,6 +1777,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{org_id}/rfqs/{rfq_id}/factory-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Factory Suggestions
+         * @description Factories suited to an open RFQ, best first (plan v2 3.1). Read-only:
+         *     it never invites; inviting stays E14.
+         */
+        get: operations["factory_suggestions_v1_organizations__org_id__rfqs__rfq_id__factory_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{org_id}/rfqs/{rfq_id}/invitations": {
         parameters: {
             query?: never;
@@ -5311,6 +5332,76 @@ export interface components {
         SubmitWrite: {
             /** Documents */
             documents: components["schemas"]["DocumentWrite"][];
+        };
+        /** Suggestion */
+        Suggestion: {
+            factory: components["schemas"]["DirectoryEntry"];
+            /** Items */
+            items: components["schemas"]["SuggestionItem"][];
+            summary: components["schemas"]["SuggestionSummary"];
+        };
+        /**
+         * SuggestionItem
+         * @description One RFQ item, in RFQ position order; the statuses are null when
+         *     ``fit`` is ``none``.
+         */
+        SuggestionItem: {
+            /**
+             * Fit
+             * @enum {string}
+             */
+            fit: "confirmed" | "possible" | "below_minimum" | "none";
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /** Material */
+            material: ("confirmed" | "not_listed_by_factory" | "not_stated_by_factory") | null;
+            /** Moq */
+            moq: ("unverified" | "meets_stated_minimum" | "below_stated_minimum") | null;
+            /** Product Type */
+            product_type: ("confirmed" | "not_stated_by_factory" | "not_applicable") | null;
+        };
+        /**
+         * SuggestionPage
+         * @description Best first (DT-31). ``rfq_version`` and ``generated_at`` identify the
+         *     snapshot the suggestions were computed on.
+         */
+        SuggestionPage: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Rfq Version */
+            rfq_version: number;
+            /** Suggestions */
+            suggestions: components["schemas"]["Suggestion"][];
+        };
+        /**
+         * SuggestionSummary
+         * @description Counts over the RFQ's items (plan v1 3.1). ``specified_coverage``,
+         *     ``untyped_coverage`` and ``blank_coverage`` are K1, U and B of the
+         *     ranking (plan v2 3.2); ``covered`` is their sum.
+         */
+        SuggestionSummary: {
+            /** Below Minimum */
+            below_minimum: number;
+            /** Blank Coverage */
+            blank_coverage: number;
+            /** Confirmed */
+            confirmed: number;
+            /** Covered */
+            covered: number;
+            /** Not Matched */
+            not_matched: number;
+            /** Rfq Items */
+            rfq_items: number;
+            /** Specified Coverage */
+            specified_coverage: number;
+            /** Untyped Coverage */
+            untyped_coverage: number;
         };
         /** UnitItem */
         UnitItem: {
@@ -11490,6 +11581,82 @@ export interface operations {
             };
             /** @description quota_exceeded */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    factory_suggestions_v1_organizations__org_id__rfqs__rfq_id__factory_suggestions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                rfq_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionPage"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rfq_not_published */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description suggestions_unavailable (Retry-After) / service_unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -463,7 +463,9 @@ async def test_event_chain(client, db_session, actors, vocab):
         await db_session.scalars(
             select(AuditEvents.action)
             .where(AuditEvents.target_id == uuid.UUID(order_id))
-            .order_by(AuditEvents.occurred_at)
+            # occurred_at is now(), equal within one transaction: the uuid7
+            # id (monotonic per process) gives the recording order.
+            .order_by(AuditEvents.occurred_at, AuditEvents.id)
         )
     )
     assert actions == [
