@@ -15,6 +15,10 @@ def is_db_unavailable(error: BaseException) -> bool:
         return True
     if isinstance(error, sa_exc.TimeoutError):  # connection pool exhausted
         return True
+    # A transaction conflict is not an outage. SQLAlchemy 2.1.10 wraps an
+    # asyncpg deadlock as OperationalError; check the SQLSTATE first.
+    if isinstance(error, sa_exc.DBAPIError) and _sqlstate(error) in CONFLICT_SQLSTATES:
+        return False
     if isinstance(error, (sa_exc.OperationalError, sa_exc.InterfaceError)):
         return True
     if isinstance(error, sa_exc.DBAPIError):
@@ -29,6 +33,10 @@ def is_db_unavailable(error: BaseException) -> bool:
 # 57014 query_canceled (statement_timeout), 55P03 lock_not_available
 # (lock_timeout).
 TIMEOUT_SQLSTATES = frozenset({"57014", "55P03"})
+
+# 40P01 deadlock_detected, 40001 serialization_failure: transaction
+# conflicts (one side rolls back), never "database unavailable".
+CONFLICT_SQLSTATES = frozenset({"40P01", "40001"})
 
 
 def sqlstate(error: "sa_exc.DBAPIError") -> str | None:
