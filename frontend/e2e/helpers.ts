@@ -176,6 +176,16 @@ export async function openUserMenu(page: Page) {
  * On failure the message and an attached JSON name each offending element
  * (selector, HTML, axe's summary; colours and ratio for color-contrast). */
 export async function expectAccessible(page: Page, label: string): Promise<void> {
+  // Audit the settled page. A colour transition in flight (e.g. a submit
+  // button easing from its disabled shade to its hover colour right after a
+  // click) shows intermediate colours no user reads; WebKit's axe sampled one
+  // (#5095cc = 40% from primary/50 to primary-hover). Infinite animations
+  // (spinners) are not awaited. Every rule still runs, on the final colours.
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
+  );
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   const serious = result.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
   let message = label;
