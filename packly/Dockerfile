@@ -18,7 +18,7 @@
 # with this image, e.g.:  docker run --rm <env> <image> alembic upgrade head
 
 # ───────────────────────── Builder ─────────────────────────
-FROM python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS builder
+FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS builder
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 /uv /bin/uv
 
@@ -84,7 +84,7 @@ RUN go mod download -json "github.com/restic/restic@v${RESTIC_VERSION}" > /tmp/r
 
 # The PostgreSQL apt repository's signing key, accepted only with this exact
 # fingerprint (the key published at https://www.postgresql.org/download/linux/debian/).
-FROM python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS pgdg-key
+FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS pgdg-key
 ARG PGDG_KEY_FINGERPRINT=B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
 ADD https://www.postgresql.org/media/keys/ACCC4CF8.asc /tmp/pgdg.asc
 RUN apt-get update \
@@ -94,7 +94,7 @@ RUN apt-get update \
     && grep -qx "$PGDG_KEY_FINGERPRINT" /tmp/fingerprints \
     && gpg --batch --dearmor --output /pgdg.gpg /tmp/pgdg.asc
 
-FROM python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS backup
+FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS backup
 # The client major version must equal the server's (PostgreSQL 16, FD-C1).
 # PGDG keeps only the newest 16.x, so the major version is pinned here and
 # the exact build is recorded by the image digest.
@@ -126,7 +126,7 @@ ENTRYPOINT ["python", "-m"]
 CMD ["packly.cli.backup", "--help"]
 
 # ───────────────────────── Runtime ─────────────────────────
-FROM python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS runtime
+FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS runtime
 
 # Unprivileged system account: fixed numeric IDs, no home, no login shell.
 # The base image's system pip is not needed at run time (the app runs from
