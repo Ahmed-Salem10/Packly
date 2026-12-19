@@ -80,7 +80,7 @@ from tests.phase6.test_matching_sql import (
     world,
     write_world,
 )
-from tests.test_e2e_lifecycle import E2E_URL, _prepare
+from tests.test_e2e_lifecycle import E2E_URL, GUARD, _prepare
 
 pytestmark = pytest.mark.e2e_db
 
@@ -380,6 +380,34 @@ async def rig() -> AsyncIterator[Rig]:
         await observer.dispose()
         assert sessionlocal.kw["bind"] is app_engine
         assert leftover == 0, "suggestion backends left connected"
+        # A closed backend can stay in pg_stat_activity briefly, and the next
+        # module's prepare refuses while any session is on packly_e2e (seen
+        # once in CI). Leave none: wait, bounded, over the maintenance db.
+        remaining = await _sessions_after_close()
+        assert remaining == [], f"sessions left on packly_e2e: {remaining}"
+
+
+async def _sessions_after_close() -> list[str]:
+    maint = create_async_engine(
+        GUARD.database_url, poolclass=NullPool, isolation_level="AUTOCOMMIT"
+    )
+    try:
+        names: list[str] = []
+        for _ in range(50):  # up to ~5 s
+            async with maint.connect() as conn:
+                rows = await conn.scalars(
+                    sa.text(
+                        "SELECT application_name FROM pg_stat_activity"
+                        " WHERE datname = 'packly_e2e'"
+                    )
+                )
+                names = list(rows)
+            if not names:
+                break
+            await asyncio.sleep(0.1)
+        return names
+    finally:
+        await maint.dispose()
 
 
 async def _clear_quota(users: dict[str, uuid.UUID]) -> None:
