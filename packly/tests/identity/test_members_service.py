@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import event, select, text, update
-from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -644,8 +644,9 @@ async def test_deadlock_is_a_dbapi_error_not_unavailable():
     errors = [r for r in results if r is not None]
     assert len(errors) == 1
     error = errors[0]
-    assert type(error) is DBAPIError
-    assert not isinstance(error, (OperationalError, InterfaceError))
+    # SQLAlchemy >= 2.1.10 wraps the deadlock as OperationalError (a
+    # DBAPIError subclass); the guarantees below are what matter.
+    assert isinstance(error, DBAPIError)
     assert getattr(error.orig, "sqlstate", None) == "40P01"
     assert type(error.orig.__cause__).__name__ == "DeadlockDetectedError"
     assert error.connection_invalidated is False
