@@ -69,8 +69,11 @@ It is idempotent and safe to run concurrently.
 
 ## Backups and recovery
 
-Back up `STORAGE_ROOT` together with the database. After a restore, rows
-whose bytes are missing answer 404 on download (logged as
-`file_object_missing`), and objects without rows are removed by the orphan
-sweep, so restore the volume from a snapshot taken **after** the database
-snapshot to avoid losing recent uploads.
+Back up `STORAGE_ROOT` together with the database using the Phase 7.1C-2
+tooling ([backup-restore.md](backup-restore.md)). It copies the objects of
+the files active in the database snapshot while holding lock B, so the purge
+deletes nothing during the copy. The database and the files therefore come
+from the same point in time. A row whose object is missing makes the backup
+a `findings` run, never a clean one. After a restore, the orphan sweep
+removes objects without rows; restored rows always have their objects
+(verified against the manifest).

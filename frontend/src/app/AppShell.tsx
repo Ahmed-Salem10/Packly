@@ -1,4 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
+import { Logo } from "../components/Logo";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from "react-router";
@@ -6,7 +7,6 @@ import { useAuth } from "../auth/AuthProvider";
 import type { Me } from "../api/http";
 import {
   BellIcon,
-  BoxIcon,
   BuildingIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -74,6 +74,7 @@ export function AppShell({ me }: { me: Me }) {
           >
             <MenuIcon />
           </button>
+          <Logo variant="mark" size="sm" className="lg:hidden" />
           <OrgSwitcher me={me} active={active} />
           <div className="flex-1" />
           <NotificationsLink />
@@ -102,11 +103,8 @@ function SidebarContent({
   const queue = useStaffQueue(Boolean(staff));
   return (
     <div className="flex h-full flex-col gap-6 p-4">
-      <div className="flex items-center gap-3 px-2 pt-1">
-        <span className="grid size-9 place-items-center rounded-control bg-primary text-on-primary">
-          <BoxIcon size={20} />
-        </span>
-        <span className="text-title font-bold">Packly</span>
+      <div className="flex items-center px-2 pt-1">
+        <Logo size="sm" />
       </div>
       {active && (
         <div className="flex flex-col gap-0.5 rounded-control bg-surface-low px-3 py-2.5">

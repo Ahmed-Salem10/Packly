@@ -1,0 +1,123 @@
+# Competition DEMO overlay for deploy/compose.prod.yml (single VM).
+# Adds PostgreSQL 16 + pgvector and Redis 7 with TLS as containers on an
+# INTERNAL network, instead of the managed services production uses.
+# Demo-grade: no restic backups, no managed failover. Never reuse its data
+# or secrets for production.
+#
+#   docker compose -f deploy/compose.prod.yml -f deploy/demo/compose.demo.yml \
+#     --env-file /opt/packly/secrets/packly.env up -d
+#
+# Images: api/web/clamav are built ON THE VM from the reviewed tree and
+# referenced by immutable image ID (sha256:...); pull_policy never stops
+# Compose from fetching anything else under those names.
+
+services:
+  postgres:
+    # deploy/demo/postgres/Dockerfile (pinned pgvector + Debian security updates),
+    # built on the VM by demo.sh and referenced by image ID.
+    image: ${PACKLY_DEMO_POSTGRES_IMAGE:?PACKLY_DEMO_POSTGRES_IMAGE (image ID) is required}
+    pull_policy: never
+    user: "999:999"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: packly
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PACKLY_DEMO_PG_SUPERUSER_PASSWORD:?required}
+      PACKLY_DB_APP_PASSWORD: ${PACKLY_DEMO_PG_APP_PASSWORD:?required}
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/tls/postgres.crt
+      - -c
+      - ssl_key_file=/tls/postgres.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.2
+      - -c
+      - hba_file=/etc/packly/pg_hba.conf
+      - -c
+      - password_encryption=scram-sha-256
+    tmpfs:
+      - /var/run/postgresql:uid=999,gid=999,mode=0775
+      - /tmp:uid=999,gid=999
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - /opt/packly/tls/postgres:/tls:ro
+      - ./demo/pg_hba.conf:/etc/packly/pg_hba.conf:ro
+      - ./demo/initdb:/docker-entrypoint-initdb.d:ro
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "packly", "-h", "/var/run/postgresql"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    logging: { driver: json-file, options: { max-size: "20m", max-file: "5" } }
+
+  redis:
+    # deploy/demo/redis/Dockerfile (pinned redis 7.4.12-alpine3.22 + Alpine security
+    # updates), built on the VM by demo.sh and referenced by image ID.
+    image: ${PACKLY_DEMO_REDIS_IMAGE:?PACKLY_DEMO_REDIS_IMAGE (image ID) is required}
+    pull_policy: never
+    user: "999:999"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${PACKLY_DEMO_REDIS_PASSWORD:?required}
+    command:
+      - sh
+      - -c
+      - >-
+        exec redis-server --port 0 --tls-port 6379
+        --tls-cert-file /tls/redis.crt --tls-key-file /tls/redis.key
+        --tls-ca-cert-file /tls/ca.pem --tls-auth-clients no
+        --requirepass "$$REDISCLI_AUTH" --appendonly yes --dir /data
+    volumes:
+      - redisdata:/data
+      - /opt/packly/tls/redis:/tls:ro
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --tls --cacert /tls/ca.pem -h 127.0.0.1 -p 6379 --sni redis ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    logging: { driver: json-file, options: { max-size: "20m", max-file: "5" } }
+
+  api:
+    pull_policy: never
+    environment:
+      REDIS_SSL_CA_CERTS: /run/packly/db-ca.pem
+    networks: [edge, backend, data]
+    depends_on:
+      clamav: { condition: service_started }
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  worker:
+    pull_policy: never
+    environment:
+      REDIS_SSL_CA_CERTS: /run/packly/db-ca.pem
+    networks: [backend, data]
+    depends_on:
+      clamav: { condition: service_started }
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  web:
+    pull_policy: never
+
+  clamav:
+    pull_policy: never
+
+networks:
+  data:
+    internal: true # no egress, no published ports: only api/worker reach the datastores
+
+volumes:
+  pgdata: {}
+  redisdata: {}

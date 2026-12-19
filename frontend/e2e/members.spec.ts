@@ -17,12 +17,30 @@ interface Actor {
 async function actor(browser: Browser, name: string): Promise<Actor> {
   const context = await browser.newContext();
   const page = await context.newPage();
+  trackAccessToken(page);
   const email = await signUp(page, name);
   return { page, email, close: () => context.close() };
 }
 
-/** The app's API module as Vite serves it: the instance holding the session. */
-const APP_HTTP_MODULE = "/src/api/http.ts";
+/**
+ * The access token the page's session currently holds: the latest one the
+ * server issued to this page (sign-in, refresh). Works against the Vite dev
+ * server and the production build alike (no source module is imported).
+ */
+const accessTokens = new WeakMap<Page, string>();
+function trackAccessToken(page: Page): void {
+  page.on("response", async (response) => {
+    if (!response.ok() || response.request().method() !== "POST") return;
+    if (!new URL(response.url()).pathname.startsWith("/v1/auth/")) return;
+    const body = (await response.json().catch(() => null)) as { access_token?: unknown } | null;
+    if (typeof body?.access_token === "string") accessTokens.set(page, body.access_token);
+  });
+}
+function tokenOf(page: Page): string {
+  const token = accessTokens.get(page);
+  if (token === undefined) throw new Error("this page has no session token yet");
+  return token;
+}
 const membersUrl = (orgId: string) => `/o/${orgId}/members`;
 const table = (page: Page) => page.getByRole("table", { name: "أعضاء المنشأة" });
 const row = (page: Page, name: string) => table(page).getByRole("row").filter({ hasText: name });
@@ -38,33 +56,45 @@ async function rowAction(page: Page, name: string, item: string): Promise<void> 
   await page.getByRole("menuitem", { name: item }).click();
 }
 
-/** Through the app's own API client (same module, same in-memory token). */
+/** From the page, with its own session token: the request the app's client sends. */
 async function changeRoleFromPage(page: Page, orgId: string, userId: string, role: string) {
   return page.evaluate(
-    async ([mod, org, user, next]) => {
-      const http = (await import(mod)) as typeof import("../src/api/http");
-      try {
-        await http.api.members.changeRole(org, user, next as "owner" | "member" | "viewer");
-        return { status: 200, code: null as string | null };
-      } catch (e) {
-        const err = e as { status?: number; code?: string };
-        return { status: err.status ?? 0, code: err.code ?? null };
-      }
+    async ([token, org, user, next]) => {
+      const response = await fetch(
+        `/v1/organizations/${encodeURIComponent(org)}/members/${encodeURIComponent(user)}`,
+        {
+          method: "PATCH",
+          mode: "cors",
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ role: next }),
+        },
+      );
+      if (response.ok) return { status: 200, code: null as string | null };
+      const body = (await response.json().catch(() => null)) as { code?: unknown } | null;
+      return { status: response.status, code: typeof body?.code === "string" ? body.code : null };
     },
-    [APP_HTTP_MODULE, orgId, userId, role] as const,
+    [tokenOf(page), orgId, userId, role] as const,
   );
 }
 
 async function userIdFromPage(page: Page, orgId: string, email: string): Promise<string> {
   return page.evaluate(
-    async ([mod, org, address]) => {
-      const http = (await import(mod)) as typeof import("../src/api/http");
-      const list = await http.api.members.list(org, null, 100);
+    async ([token, org, address]) => {
+      const response = await fetch(`/v1/organizations/${encodeURIComponent(org)}/members?limit=100`, {
+        mode: "cors",
+        credentials: "same-origin",
+          cache: "no-store",
+        headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new Error(`members list: HTTP ${String(response.status)}`);
+      const list = (await response.json()) as { items: { user: { id: string; email: string } }[] };
       const found = list.items.find((m) => m.user.email === address);
       if (!found) throw new Error("member not listed");
       return found.user.id;
     },
-    [APP_HTTP_MODULE, orgId, email] as const,
+    [tokenOf(page), orgId, email] as const,
   );
 }
 

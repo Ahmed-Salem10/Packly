@@ -8,3 +8,5 @@ blob-report/
 # Local end-to-end run state: self-signed certificate, OTP outbox, logs.
 e2e/.run/
 *.tsbuildinfo
+test-results-prod/
+playwright-report-prod/

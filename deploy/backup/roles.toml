@@ -1,0 +1,22 @@
+# Phase 7.1C-2: logical roles for backup, restore and verification.
+# NAMES ONLY: no password is ever stored here or in a backup.
+#
+# Today Packly has one role: the migrating login role owns every object and
+# no object carries a grant (least-privilege roles are designed in 7.2/7.3).
+# Every non-default ACL or database/role setting is therefore a backup
+# FINDING (SF-3, SF-4) until it is listed below with a recorded approval.
+
+# Non-default ACLs and pg_db_role_setting entries the backup accepts, in the
+# manifest's normalised form. None today.
+expected_settings = []
+expected_acls = []
+
+# Actual role name (source or target cluster) = logical name.
+[logical]
+packly = "owner"
+packly_owner = "owner"
+
+# Roles a restore creates on the target (bootstrap_roles.sql), if absent.
+[target]
+owner = "packly_owner"   # NOLOGIN; owns the restored database and its objects
+login = ["packly"]       # LOGIN, member of the owner; password set separately

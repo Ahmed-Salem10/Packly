@@ -1,0 +1,126 @@
+# Packly production topology (Phase 7.1B). A reference for the founder-
+# operated deployment: nothing here has been deployed, and no host, domain or
+# secret is configured. PostgreSQL and Redis are managed services reached
+# over TLS (docs/operations/production-datastores.md), not containers here.
+#
+#   docker compose -f deploy/compose.prod.yml --env-file /secure/path/packly.env up -d
+#
+# Rules (checked by packly/tests/test_deploy_config.py):
+# * only `web` publishes ports: host 80 -> 8080 and 443 -> 8443;
+# * every service: read-only root file system, cap_drop ALL,
+#   no-new-privileges, a non-root user;
+# * images are referenced by immutable digest (PACKLY_*_IMAGE must be
+#   "<registry>/<name>@sha256:..."), never a mutable tag;
+# * secrets come only from the env file at run time; none is in this file;
+# * the API trusts forwarding headers only from the web container's fixed
+#   address (FORWARDED_ALLOW_IPS);
+# * PACKLY_FACTORY_SUGGESTIONS_ENABLED is never set (off by default).
+
+name: packly
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+x-app-env: &app-env
+  APP_ENV: production
+  DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+  REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
+  JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
+  OTP_SECRET_KEY: ${OTP_SECRET_KEY:?OTP_SECRET_KEY is required}
+  DATABASE_SSL_ROOT_CERT: /run/packly/db-ca.pem
+  EMAIL_PROVIDER: resend
+  RESEND_API_KEY: ${RESEND_API_KEY:?RESEND_API_KEY is required}
+  EMAIL_FROM: ${EMAIL_FROM:?EMAIL_FROM is required}
+  RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:?RESEND_WEBHOOK_SECRET is required}
+  AUTH_ALLOWED_ORIGINS: https://${PACKLY_SITE_ADDRESS:?PACKLY_SITE_ADDRESS is required}
+  AUTH_COOKIE_SECURE: "true"
+  FORWARDED_ALLOW_IPS: 172.30.10.10
+  STORAGE_ROOT: /data/files
+  SCANNER_BACKEND: clamd
+  CLAMD_HOST: clamav
+  CLAMD_PORT: "3310"
+
+services:
+  web:
+    <<: *hardening
+    image: ${PACKLY_WEB_IMAGE:?PACKLY_WEB_IMAGE (by digest) is required}
+    user: "10002:10002"
+    environment:
+      PACKLY_SITE_ADDRESS: ${PACKLY_SITE_ADDRESS}
+      PACKLY_TLS_ISSUER: ${PACKLY_ACME_EMAIL:?PACKLY_ACME_EMAIL is required}
+      PACKLY_API_UPSTREAM: api:8000
+      PACKLY_HSTS_MAX_AGE: ${PACKLY_HSTS_MAX_AGE:-300}
+    ports:
+      - "80:8080"
+      - "443:8443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      edge:
+        ipv4_address: 172.30.10.10
+    depends_on: [api]
+
+  api:
+    <<: *hardening
+    image: ${PACKLY_API_IMAGE:?PACKLY_API_IMAGE (by digest) is required}
+    user: "10001:10001"
+    environment: *app-env
+    tmpfs: [/tmp]
+    volumes:
+      - files:/data/files
+      - ${PACKLY_DB_CA_FILE:?PACKLY_DB_CA_FILE is required}:/run/packly/db-ca.pem:ro
+    networks: [edge, backend]
+    depends_on: [clamav]
+
+  worker:
+    <<: *hardening
+    image: ${PACKLY_API_IMAGE}
+    user: "10001:10001"
+    command: ["python", "-m", "packly.worker"]
+    environment:
+      <<: *app-env
+      METRICS_PORT: "9101"
+    tmpfs: [/tmp]
+    volumes:
+      - files:/data/files
+      - ${PACKLY_DB_CA_FILE}:/run/packly/db-ca.pem:ro
+    networks: [backend]
+    depends_on: [clamav]
+
+  clamav:
+    # Documented exception to the hardening rules (test_deploy_config.py):
+    # the official image starts as root to prepare its directories, then runs
+    # freshclam and clamd as its own unprivileged user, and writes logs and
+    # runtime files outside its volume. A read-only root file system is NOT
+    # verified for it: check in staging before adding read_only.
+    # deploy/clamav/Dockerfile: the pinned official image plus Alpine
+    # security updates (Phase 7.1D-1), deployed by digest like api and web.
+    image: ${PACKLY_CLAMAV_IMAGE:?PACKLY_CLAMAV_IMAGE (by digest) is required}
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID, DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    volumes:
+      - clamav_db:/var/lib/clamav
+    networks: [backend]
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.10.0/24
+  backend:
+    internal: false # the API and worker need egress: Resend, ACME, managed datastores
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}
+  files: {}
+  clamav_db: {}

@@ -1,3 +1,5 @@
+import "./cspNonce";
+import "./zodConfig";
 import { DirectionProvider } from "@radix-ui/react-direction";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";

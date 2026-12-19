@@ -19,6 +19,22 @@ library only. Usage (see .github/workflows/dependency-audit.yml)::
         --requirements req.txt --pip-report pip-audit.json --pip-exit 1 \\
         --npm-report npm-audit.json --npm-exit 0 \\
         --ignores ../security/vulnerability-ignores.toml
+
+Container images (Phase 7.1D-1), one call for every image of a build: the
+Grype JSON report and Grype's exit code per image (Grype runs WITHOUT
+``--fail-on``, so any non-zero exit is a scanner error, never "findings")::
+
+    python scripts/check_vulnerabilities.py image \\
+        --report api=grype-api.json --exit api=0 \\
+        --report web=grype-web.json --exit web=0 \\
+        --ignores ../security/vulnerability-ignores.toml
+
+Image threshold (FD-D3, pending founder confirmation): a High or Critical
+finding fails when the vulnerability has a fix available; unfixed ones are
+listed, not failed, unless ``--fail-unfixed`` is given. A finding whose
+severity is unknown counts as High. Ignores use ``ecosystem = "image"`` and
+the package name as Grype reports it; the same expiry, approver and
+staleness rules apply. Each mode checks only its own ecosystems' ignores.
 """
 
 import argparse
@@ -38,8 +54,18 @@ from typing import Any
 OSV_URL = "https://api.osv.dev/v1/vulns/{}"
 MAX_IGNORE_DAYS = 90
 FAILING = {"HIGH", "CRITICAL"}
-KNOWN_SEVERITIES = {"LOW", "MODERATE", "MEDIUM", "HIGH", "CRITICAL"}
-_RANK = {"LOW": 1, "MODERATE": 2, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
+KNOWN_SEVERITIES = {"NEGLIGIBLE", "LOW", "MODERATE", "MEDIUM", "HIGH", "CRITICAL"}
+_RANK = {
+    "NEGLIGIBLE": 0,
+    "LOW": 1,
+    "MODERATE": 2,
+    "MEDIUM": 2,
+    "HIGH": 3,
+    "CRITICAL": 4,
+}
+ECOSYSTEMS = ("pypi", "npm", "image")
+DEPENDENCY_ECOSYSTEMS = {"pypi", "npm"}
+IMAGE_NAME = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
 ID_PATTERN = re.compile(
     r"^(GHSA(-[23456789cfghjmpqrvwx]{4}){3}|PYSEC-\d{4}-\d+|CVE-\d{4}-\d{4,})$"
 )
@@ -56,13 +82,16 @@ class PolicyError(Exception):
 
 @dataclass
 class Finding:
-    ecosystem: str  # "pypi" | "npm"
+    ecosystem: str  # "pypi" | "npm" | "image"
     package: str
     version: str
     ids: set[str]
-    severity: str  # LOW | MODERATE | HIGH | CRITICAL | UNKNOWN
+    severity: str  # NEGLIGIBLE | LOW | MODERATE | HIGH | CRITICAL | UNKNOWN
     primary: str
     ignored_by: str | None = None
+    # Images only: a fixed version exists. Dependency findings always count.
+    fixable: bool = True
+    where: str = ""  # images only: which image
 
     @property
     def effective_severity(self) -> str:
@@ -70,7 +99,11 @@ class Finding:
 
     @property
     def fails(self) -> bool:
-        return self.ignored_by is None and self.effective_severity in FAILING
+        return (
+            self.ignored_by is None
+            and self.effective_severity in FAILING
+            and self.fixable
+        )
 
 
 @dataclass
@@ -126,8 +159,8 @@ def load_ignores(path: Path, today: datetime.date) -> list[Ignore]:
                 raise PolicyError(f"{where}: '{name}' must be a non-empty string")
         if not ID_PATTERN.match(entry["id"]):
             raise PolicyError(f"{where}: 'id' must be one exact GHSA, PYSEC or CVE id")
-        if entry["ecosystem"] not in ("pypi", "npm"):
-            raise PolicyError(f"{where}: 'ecosystem' must be 'pypi' or 'npm'")
+        if entry["ecosystem"] not in ECOSYSTEMS:
+            raise PolicyError(f"{where}: 'ecosystem' must be 'pypi', 'npm' or 'image'")
         if any(c in entry["package"] for c in "*?[]"):
             raise PolicyError(
                 f"{where}: 'package' must be one exact name, no wildcards"
@@ -447,6 +480,141 @@ def npm_findings(report_path: Path, exit_code: int) -> list[Finding]:
     return list(findings.values())
 
 
+def image_findings(
+    image: str, report_path: Path, exit_code: int, *, fail_unfixed: bool = False
+) -> list[Finding]:
+    """Findings of one Grype JSON report (``grype -o json``, no ``--fail-on``)."""
+    if exit_code != 0:
+        raise AuditError(f"grype exited with {exit_code} for image {image} (an error)")
+    report = _load_json(report_path, f"grype ({image})")
+    descriptor = report.get("descriptor") if isinstance(report, dict) else None
+    matches = report.get("matches") if isinstance(report, dict) else None
+    if (
+        not isinstance(descriptor, dict)
+        or descriptor.get("name") != "grype"
+        or not isinstance(matches, list)
+    ):
+        raise AuditError(f"grype report for image {image} is not the expected shape")
+    source = report.get("source")
+    if not isinstance(source, dict) or source.get("type") != "image":
+        raise AuditError(f"grype report for image {image} did not scan an image")
+    findings: dict[tuple[str, str, str], Finding] = {}
+    for match in matches:
+        vuln = match.get("vulnerability") if isinstance(match, dict) else None
+        artifact = match.get("artifact") if isinstance(match, dict) else None
+        if not isinstance(vuln, dict) or not isinstance(artifact, dict):
+            raise AuditError(f"grype report for image {image} has a malformed match")
+        identifier, name = vuln.get("id"), artifact.get("name")
+        version, severity = artifact.get("version"), vuln.get("severity")
+        fix = vuln.get("fix")
+        if not all(isinstance(x, str) and x for x in (identifier, name)) or not (
+            isinstance(version, str) and isinstance(severity, str)
+        ):
+            raise AuditError(f"grype report for image {image} has a malformed match")
+        if not isinstance(fix, dict) or not isinstance(fix.get("state"), str):
+            raise AuditError(f"grype report for image {image} has no fix state")
+        related = match.get("relatedVulnerabilities", [])
+        if not isinstance(related, list):
+            raise AuditError(f"grype report for image {image} has malformed aliases")
+        ids = {identifier} | {
+            r["id"]
+            for r in related
+            if isinstance(r, dict) and isinstance(r.get("id"), str)
+        }
+        severity = severity.upper()
+        key = (normalize("image", name), version, identifier)
+        finding = findings.get(key)
+        fixable = fail_unfixed or fix["state"] == "fixed"
+        if finding is None:
+            findings[key] = Finding(
+                "image",
+                key[0],
+                version,
+                ids,
+                severity if severity in KNOWN_SEVERITIES else "UNKNOWN",
+                identifier,
+                fixable=fixable,
+                where=image,
+            )
+        else:  # the same vulnerability found by several matchers
+            finding.ids |= ids
+            finding.fixable = finding.fixable or fixable
+    return list(findings.values())
+
+
+def _pairs(values: list[str], what: str) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for value in values:
+        name, sep, rest = value.partition("=")
+        if not sep or not IMAGE_NAME.match(name) or not rest:
+            raise AuditError(f"{what} must be NAME=VALUE with a short lowercase name")
+        if name in result:
+            raise AuditError(f"{what} given twice for image {name}")
+        result[name] = rest
+    return result
+
+
+def image_main(argv: list[str], today: datetime.date | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Container image scan gate")
+    parser.add_argument("--report", action="append", default=[], required=True)
+    parser.add_argument("--exit", action="append", default=[], required=True)
+    parser.add_argument("--ignores", type=Path, required=True)
+    parser.add_argument("--fail-unfixed", action="store_true")
+    parser.add_argument("--summary", type=Path)
+    args = parser.parse_args(argv)
+    today = today or datetime.datetime.now(datetime.UTC).date()
+    try:
+        ignores = [
+            i for i in load_ignores(args.ignores, today) if i.ecosystem == "image"
+        ]
+    except PolicyError as exc:
+        print(f"POLICY FAILURE: {exc}")
+        return 1
+    try:
+        reports, exits = _pairs(args.report, "--report"), _pairs(args.exit, "--exit")
+        if set(reports) != set(exits):
+            raise AuditError("every image needs exactly one --report and one --exit")
+        findings: list[Finding] = []
+        for image in sorted(reports):
+            try:
+                code = int(exits[image])
+            except ValueError:
+                raise AuditError(f"--exit for image {image} is not a number") from None
+            findings += image_findings(
+                image, Path(reports[image]), code, fail_unfixed=args.fail_unfixed
+            )
+    except AuditError as exc:
+        print(f"AUDIT ERROR (not a clean result): {exc}")
+        return 2
+    code, lines = evaluate(findings, ignores)
+    rule = "High/Critical" + ("" if args.fail_unfixed else " with a fix available")
+    header = (
+        f"PASS: no {rule} finding"
+        if code == 0
+        else f"FAIL: {rule} finding or ignore problem"
+    )
+    unfixed = sum(
+        1
+        for f in findings
+        if f.ignored_by is None and f.effective_severity in FAILING and not f.fixable
+    )
+    output = "\n".join(
+        [
+            header,
+            (
+                f"{len(findings)} finding(s) in {len(reports)} image(s); "
+                f"{unfixed} High/Critical without a fix (listed, not failed)"
+            ),
+            *lines,
+        ]
+    )
+    print(output)
+    if args.summary:
+        with args.summary.open("a", encoding="utf-8") as summary:
+            summary.write("## Image scan\n\n```\n" + output + "\n```\n")
+    return code
+
+
 # ───────────────────────── Decision ─────────────────────────
 def apply_ignores(findings: list[Finding], ignores: list[Ignore]) -> list[Ignore]:
     for finding in findings:
@@ -473,9 +641,10 @@ def evaluate(findings: list[Finding], ignores: list[Ignore]) -> tuple[int, list[
             else ("FAIL" if f.fails else "listed")
         )
         shown = f.severity if f.severity != "UNKNOWN" else "UNKNOWN (treated as HIGH)"
-        lines.append(
-            f"{f.ecosystem} {f.package} {f.version} {f.primary} {shown}: {state}"
-        )
+        if f.ecosystem == "image" and not f.fixable:
+            shown += ", no fix available"
+        scope = f"image {f.where}" if f.where else f.ecosystem
+        lines.append(f"{scope} {f.package} {f.version} {f.primary} {shown}: {state}")
     for ignore in stale:
         lines.append(
             f"stale ignore: {ignore.id} for {ignore.ecosystem} {ignore.package} matches no finding"
@@ -503,6 +672,8 @@ def main(
             return 2
         Path(argv[2]).write_text(prepared, encoding="utf-8")
         return 0
+    if argv[:1] == ["image"]:
+        return image_main(argv[1:], today)
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--requirements", type=Path, required=True)
     parser.add_argument("--pip-report", type=Path, required=True)
@@ -514,7 +685,11 @@ def main(
     args = parser.parse_args(argv)
     today = today or datetime.datetime.now(datetime.UTC).date()
     try:
-        ignores = load_ignores(args.ignores, today)
+        ignores = [
+            i
+            for i in load_ignores(args.ignores, today)
+            if i.ecosystem in DEPENDENCY_ECOSYSTEMS
+        ]
     except PolicyError as exc:
         print(f"POLICY FAILURE: {exc}")
         return 1

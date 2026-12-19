@@ -42,6 +42,10 @@ from packly.modules.identity.utils.otp import (
 )
 from tests.identity.auth_helpers import SET_RE, cookie_value
 
+# Phase 7.2: injected provider failures must not open the shared breaker
+# for the next test.
+pytestmark = pytest.mark.usefixtures("reset_email_breaker")
+
 REQUEST = "/v1/auth/email/otp/request"
 VERIFY = "/v1/auth/email/otp/verify"
 REGISTER = "/v1/auth/register"

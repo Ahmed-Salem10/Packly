@@ -1,0 +1,20 @@
+# Allowlist for frontend/Dockerfile (build context: the repository root).
+# Everything else (.env files, node_modules, test output, the backend, .git)
+# never enters the context.
+*
+
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/vite.config.ts
+!frontend/tsconfig.json
+!frontend/tsconfig.app.json
+!frontend/tsconfig.node.json
+!frontend/public
+!frontend/src
+!deploy/caddy/Caddyfile
+!deploy/caddy/build/go.mod
+!deploy/caddy/build/go.sum
+
+# The build type-checks src/ exactly as CI does (tests included).
+**/node_modules

@@ -48,6 +48,11 @@ _PLACEHOLDER_MARKERS = (
 )
 
 
+# Phase 7.2: sender domains production refuses (the documented placeholder
+# and Resend's shared testing domain, which only reaches the account owner).
+PLACEHOLDER_SENDER_DOMAINS = frozenset({"your-domain", "resend.dev"})
+
+
 class ConfigError(Exception):
     """Invalid configuration. The message names the variable, never its value."""
 
@@ -513,6 +518,35 @@ class Settings(BaseSettings):
             raise ConfigError(
                 "EMAIL_FROM must be a sender address (for example "
                 "'Packly <no-reply@your-domain>') when EMAIL_PROVIDER=resend."
+            )
+        if self.is_production:
+            self._validate_production_email(key, sender)
+
+    def _validate_production_email(self, key: str, sender: str) -> None:
+        """Phase 7.2: refuse configurations that cannot deliver, or that would
+        silently lose bounce and complaint handling. Error messages never
+        contain the key."""
+        from email.utils import parseaddr
+
+        if not key.startswith("re_"):
+            raise ConfigError("RESEND_API_KEY does not look like a Resend API key.")
+        if any(c in sender for c in ("\r", "\n", "\x00")):
+            raise ConfigError("EMAIL_FROM must be a single line.")
+        _, address = parseaddr(sender)
+        local, _, domain = address.rpartition("@")
+        domain = domain.lower()
+        if domain in PLACEHOLDER_SENDER_DOMAINS or domain.endswith(".resend.dev"):
+            raise ConfigError(
+                "EMAIL_FROM uses a placeholder or shared testing domain; use the "
+                "verified sending domain."
+            )
+        if not local or "." not in domain.strip(".") or " " in address:
+            raise ConfigError("EMAIL_FROM must contain one valid sender address.")
+        if self.resend_webhook_secret is None:
+            raise ConfigError(
+                "RESEND_WEBHOOK_SECRET is required in production: without the "
+                "signed delivery webhook, bounces and complaints are never "
+                "recorded and suppressed addresses keep receiving mail."
             )
 
     def _validate_production(self, proxies: str) -> None:

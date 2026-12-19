@@ -9,6 +9,7 @@ retry). Error codes are short fixed identifiers, never provider text.
 import asyncio
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass
 from typing import Protocol
@@ -16,6 +17,7 @@ from typing import Protocol
 import httpx
 
 from packly.core.metrics import PROVIDER_CALLS, PROVIDER_DURATION
+from packly.core.protection import CircuitBreaker
 from packly.modules.identity.utils.email import mask_email
 
 logger = logging.getLogger(__name__)
@@ -24,6 +26,33 @@ RESEND_API_URL = "https://api.resend.com/emails"
 _TIMEOUT = httpx.Timeout(10.0, connect=3.0)
 _TOTAL_TIMEOUT_S = 15.0
 
+# One breaker for the provider, shared by every process and by both senders
+# (sign-in codes and business email): 5 consecutive transient failures open it
+# for 60 s, then one probe is let through.
+EMAIL_BREAKER = CircuitBreaker("email", threshold=5, cooldown_s=60.0)
+
+# Email tags (Phase 7.2): ASCII letters, digits, ``_`` and ``-`` only. The
+# delivery webhook echoes them, so an event finds its message by id even if it
+# arrives before the send handler has recorded the provider's message id.
+TAG_MESSAGE = "packly_message"
+TAG_KIND = "packly_kind"
+_TAG_VALUE = re.compile(r"^[A-Za-z0-9_-]{1,256}$")
+
+
+def tag_value(text: str) -> str:
+    """A tag-safe form of an identifier (``order.updated`` -> ``order_updated``)."""
+    return re.sub(r"[^A-Za-z0-9_-]", "_", text)[:256] or "_"
+
+
+def classify_status(status: int) -> str:
+    """``transient`` (retry later) or ``permanent`` (never retry as is).
+
+    429 and 5xx are transient; every other non-2xx (400, 401, 403, 404, 409
+    except a concurrent idempotent request, 422) is permanent: retrying the
+    identical request cannot succeed. 401/403 mean the configuration is wrong.
+    """
+    return "transient" if status == 429 or status >= 500 else "permanent"
+
 
 @dataclass(frozen=True)
 class OutgoingEmail:
@@ -31,6 +60,12 @@ class OutgoingEmail:
     subject: str
     text: str
     idempotency_key: str
+    tags: tuple[tuple[str, str], ...] = ()
+
+    def __post_init__(self) -> None:
+        for name, value in self.tags:
+            if not (_TAG_VALUE.match(name) and _TAG_VALUE.match(value)):
+                raise ValueError("email tags allow only [A-Za-z0-9_-]")
 
 
 class TransientEmailError(Exception):
@@ -87,6 +122,17 @@ class ResendEmailProvider:
     def __repr__(self) -> str:  # never show the key
         return "ResendEmailProvider()"
 
+    def payload(self, message: OutgoingEmail) -> dict:
+        body: dict = {
+            "from": self._sender,
+            "to": [message.to],
+            "subject": message.subject,
+            "text": message.text,
+        }
+        if message.tags:
+            body["tags"] = [{"name": n, "value": v} for n, v in message.tags]
+        return body
+
     async def send(self, message: OutgoingEmail) -> str:
         started = time.perf_counter()
         outcome = "error"
@@ -112,12 +158,7 @@ class ResendEmailProvider:
                 ) as client:
                     response = await client.post(
                         RESEND_API_URL,
-                        json={
-                            "from": self._sender,
-                            "to": [message.to],
-                            "subject": message.subject,
-                            "text": message.text,
-                        },
+                        json=self.payload(message),
                         headers={
                             "Authorization": f"Bearer {self._api_key}",
                             "Idempotency-Key": message.idempotency_key,
@@ -137,9 +178,7 @@ class ResendEmailProvider:
             if not isinstance(message_id, str) or not 1 <= len(message_id) <= 128:
                 raise PermanentEmailError("provider_bad_response")
             return message_id
-        if status == 429:
-            raise TransientEmailError("provider_429", _retry_after(response))
-        if status >= 500:
+        if classify_status(status) == "transient":
             raise TransientEmailError(f"provider_{status}", _retry_after(response))
         if status == 409:
             # Only the error NAME is read, compared to fixed values, never logged.

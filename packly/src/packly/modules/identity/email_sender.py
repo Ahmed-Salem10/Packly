@@ -13,6 +13,25 @@ provider, and tests can inject a fake without network access:
 No retries happen inside a request: on failure the caller discards the code
 and the client may ask for a new one (rate limits still apply). Errors never
 contain the API key, the code or the provider's response body.
+
+Phase 7.2:
+
+* the provider's shared circuit breaker (also used by business email) is
+  checked first: while it is open the request fails at once with 503 instead
+  of waiting for a provider that is known to be down; every outcome is
+  recorded in the breaker;
+* each failure is classified ``transient`` (timeout, connection error, 429,
+  5xx) or ``permanent`` (any other 4xx: wrong key, unverified sender, invalid
+  recipient) in the log and the ``email_otp_failures_total`` metric, so an
+  operator can tell an outage from a configuration error;
+* every request carries a fresh ``Idempotency-Key`` (``otp:<uuid4>``): a new
+  code is a new message, never a replay of an older one;
+* the message is tagged ``packly_kind=otp`` so delivery events (bounces,
+  complaints) are attributable without storing the address.
+
+A code is stored only after the provider accepted the message (see the
+route), and an accepted request is NOT proof of delivery: bounces and
+complaints arrive later through the signed webhook.
 """
 
 import asyncio
@@ -20,13 +39,15 @@ import hashlib
 import logging
 import os
 import time
+import uuid
 from pathlib import Path
 from typing import Protocol
 
 import httpx
 
 from packly.core.config import get_settings
-from packly.core.metrics import EMAIL_SEND
+from packly.core.metrics import EMAIL_OTP_FAILURES, EMAIL_SEND
+from packly.core.protection import CircuitOpen
 from packly.modules.identity.utils.email import mask_email
 
 logger = logging.getLogger(__name__)
@@ -109,21 +130,58 @@ class ResendEmailSender:
         return "ResendEmailSender()"
 
     async def send_otp(self, to: str, code: str, ttl_seconds: int) -> None:
+        # Imported here: the runtime email package imports identity models.
+        from packly.runtime.email.provider import (
+            EMAIL_BREAKER,
+            TAG_KIND,
+            classify_status,
+        )
+
         payload = {
             "from": self._sender,
             "to": [to],
             "subject": "Your Packly sign-in code",
             "text": _otp_text(code, ttl_seconds),
+            "tags": [{"name": TAG_KIND, "value": "otp"}],
         }
+        try:
+            await EMAIL_BREAKER.before_call()
+        except CircuitOpen:
+            EMAIL_SEND.inc(kind="otp", outcome="deferred")
+            EMAIL_OTP_FAILURES.inc(classification="circuit_open")
+            raise EmailDeliveryError("email provider circuit open") from None
+        try:
+            response = await self._post(payload)
+        except EmailDeliveryError:
+            await EMAIL_BREAKER.record(transient_failure=True)
+            EMAIL_OTP_FAILURES.inc(classification="transient")
+            raise
+        if not response.is_success:
+            classification = classify_status(response.status_code)
+            await EMAIL_BREAKER.record(transient_failure=classification == "transient")
+            EMAIL_SEND.inc(kind="otp", outcome="failed")
+            EMAIL_OTP_FAILURES.inc(classification=classification)
+            # The body is not included: it is provider-controlled text.
+            raise EmailDeliveryError(
+                f"email provider returned HTTP {response.status_code} ({classification})"
+            )
+        await EMAIL_BREAKER.record(transient_failure=False)
+        EMAIL_SEND.inc(kind="otp", outcome="sent")
+        logger.info("Sign-in code handed to Resend for %s", mask_email(to))
+
+    async def _post(self, payload: dict) -> httpx.Response:
         try:
             async with asyncio.timeout(RESEND_TOTAL_TIMEOUT_SECONDS):
                 async with httpx.AsyncClient(
                     timeout=RESEND_TIMEOUT, transport=self._transport
                 ) as client:
-                    response = await client.post(
+                    return await client.post(
                         RESEND_API_URL,
                         json=payload,
-                        headers={"Authorization": f"Bearer {self._api_key}"},
+                        headers={
+                            "Authorization": f"Bearer {self._api_key}",
+                            "Idempotency-Key": f"otp:{uuid.uuid4()}",
+                        },
                     )
         except TimeoutError:
             EMAIL_SEND.inc(kind="otp", outcome="failed")
@@ -136,15 +194,6 @@ class ResendEmailSender:
             raise EmailDeliveryError(
                 f"email provider request failed ({type(exc).__name__})"
             ) from None
-
-        if not response.is_success:
-            EMAIL_SEND.inc(kind="otp", outcome="failed")
-            # The body is not included: it is provider-controlled text.
-            raise EmailDeliveryError(
-                f"email provider returned HTTP {response.status_code}"
-            )
-        EMAIL_SEND.inc(kind="otp", outcome="sent")
-        logger.info("Sign-in code handed to Resend for %s", mask_email(to))
 
 
 def get_email_sender() -> EmailSender:

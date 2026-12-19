@@ -1,0 +1,179 @@
+# .github/workflows/publish.yml
+#
+# Phase 7.1D-2: publish the api, web, backup and clamav images to GHCR, by digest,
+# with provenance and SBOM attestations. INERT until separately authorized:
+# three independent gates must ALL be opened by a person, none of which this
+# repository change creates:
+#
+#   1. the only trigger is a manual workflow_dispatch;
+#   2. the job runs only if the repository VARIABLE PACKLY_PUBLISH_ENABLED is
+#      exactly 'true' (it does not exist). This gate is essential: GitHub
+#      creates an UNPROTECTED environment automatically the first time a
+#      workflow names one, so the environment alone would not stop a run;
+#   3. the job uses the `ghcr-publish` environment, which is meant to carry
+#      required reviewers (it does not exist either).
+#
+# The commit to publish must be on main and have a successful CI run. Images
+# are scanned BEFORE anything is pushed; tags are `sha-<commit>` only. This
+# workflow creates no releases or git tags, deploys nothing and never changes
+# package visibility. Write scopes exist only at job level, only these three.
+# tests/test_ci_workflow.py enforces all of the above.
+
+name: Publish images (inert until enabled)
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full 40-character commit SHA on main with a green CI run
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packly-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build, scan, push by digest and attest
+    if: vars.PACKLY_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: ghcr-publish
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      COMMIT: ${{ inputs.commit }}
+    steps:
+      - name: Validate the commit input
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "commit must be a full 40-character SHA" >&2; exit 1; }
+
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The commit is on main
+        run: |
+          git merge-base --is-ancestor "$COMMIT" origin/main
+          git checkout --detach "$COMMIT"
+
+      - name: The commit has a successful CI run on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          green=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$COMMIT&branch=main&event=push&status=success" --jq .total_count)
+          [ "${green:-0}" -ge 1 ] || { echo "no successful CI run on main for $COMMIT" >&2; exit 1; }
+
+      - name: Build the api, web, backup and clamav images
+        run: |
+          docker build --tag packly-api:candidate packly
+          docker build --file frontend/Dockerfile --tag packly-web:candidate .
+          docker build --target backup --tag packly-backup:candidate packly
+          docker build --tag packly-clamav:candidate deploy/clamav
+
+      - name: Scan before pushing (vulnerability gate)
+        run: packly/scripts/scan_images.sh "$RUNNER_TEMP/scan" api=packly-api:candidate web=packly-web:candidate backup=packly-backup:candidate clamav=packly-clamav:candidate
+
+      - name: Push sha-tagged images and record their digests
+        id: push
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for name in api web backup clamav; do
+            ref="ghcr.io/$owner/packly-$name"
+            docker tag "packly-$name:candidate" "$ref:sha-$COMMIT"
+            docker push "$ref:sha-$COMMIT"
+            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$ref:sha-$COMMIT")
+            echo "${name}_name=$ref" >> "$GITHUB_OUTPUT"
+            echo "${name}_digest=${digest#*@}" >> "$GITHUB_OUTPUT"
+          done
+          docker logout ghcr.io
+
+      - name: Provenance (api)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.api_name }}
+          subject-digest: ${{ steps.push.outputs.api_digest }}
+          push-to-registry: true
+          # A storage record would need a fourth write scope (artifact-metadata).
+          create-storage-record: false
+
+      - name: Provenance (web)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.web_name }}
+          subject-digest: ${{ steps.push.outputs.web_digest }}
+          push-to-registry: true
+          # A storage record would need a fourth write scope (artifact-metadata).
+          create-storage-record: false
+
+      - name: Provenance (backup)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.backup_name }}
+          subject-digest: ${{ steps.push.outputs.backup_digest }}
+          push-to-registry: true
+          # A storage record would need a fourth write scope (artifact-metadata).
+          create-storage-record: false
+
+      - name: Provenance (clamav)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.clamav_name }}
+          subject-digest: ${{ steps.push.outputs.clamav_digest }}
+          push-to-registry: true
+          # A storage record would need a fourth write scope (artifact-metadata).
+          create-storage-record: false
+
+      - name: SBOM attestation (api)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.api_name }}
+          subject-digest: ${{ steps.push.outputs.api_digest }}
+          sbom-path: ${{ runner.temp }}/scan/sbom-api.spdx.json
+          push-to-registry: true
+          # A storage record would need a fourth write scope (artifact-metadata).
+          create-storage-record: false
+
+      - name: SBOM attestation (web)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.web_name }}
+          subject-digest: ${{ steps.push.outputs.web_digest }}
+          sbom-path: ${{ runner.temp }}/scan/sbom-web.spdx.json
+          push-to-registry: true
+          # A storage record would need a fourth write scope (artifact-metadata).
+          create-storage-record: false
+
+      - name: SBOM attestation (backup)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.backup_name }}
+          subject-digest: ${{ steps.push.outputs.backup_digest }}
+          sbom-path: ${{ runner.temp }}/scan/sbom-backup.spdx.json
+          push-to-registry: true
+          # A storage record would need a fourth write scope (artifact-metadata).
+          create-storage-record: false
+
+      - name: SBOM attestation (clamav)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.clamav_name }}
+          subject-digest: ${{ steps.push.outputs.clamav_digest }}
+          sbom-path: ${{ runner.temp }}/scan/sbom-clamav.spdx.json
+          push-to-registry: true
+          # A storage record would need a fourth write scope (artifact-metadata).
+          create-storage-record: false

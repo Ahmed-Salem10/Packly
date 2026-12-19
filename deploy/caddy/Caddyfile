@@ -1,0 +1,131 @@
+# Packly edge (Phase 7.1B): TLS, the single-page app, and a same-origin
+# reverse proxy to the API. Nothing secret is configured here.
+#
+# Environment (set by compose.prod.yml or the test harness):
+#   PACKLY_SITE_ADDRESS  public host name, e.g. app.<your domain> (no scheme)
+#   PACKLY_TLS_ISSUER    the ACME contact e-mail (production) or "internal"
+#                        (local and CI: Caddy's own CA, never a public CA)
+#   PACKLY_API_UPSTREAM  host:port of the API, e.g. api:8000
+#   PACKLY_HTTP_PORT / PACKLY_HTTPS_PORT  listening ports (default 8080/8443;
+#                        the host maps 80 -> 8080 and 443 -> 8443)
+#   PACKLY_CSP_EXTRA     TEST ONLY, empty in production: the production-build
+#                        browser run appends "; report-uri /csp-report" so any
+#                        policy violation appears in the access log
+#   PACKLY_HSTS_MAX_AGE  HSTS max-age (default 300; the FD-B3 ramp)
+#
+# Routing (first match wins; Caddy matches the CLEANED path: case-insensitive,
+# dot-segments resolved, slashes merged, percent-decoded):
+#   @blocked  internal endpoints, never public              -> 404
+#   @api      /v1, /v1/*, /healthz                         -> API (original path)
+#   assets    /assets/*, /favicon.svg                       -> files (404 if absent)
+#   app       GET/HEAD anything else                       -> index.html (SPA)
+#   other     any other method                             -> 405
+{
+	admin off
+	persist_config off
+	# Never touch a trust store (read-only container; "internal" is for
+	# local and CI runs only).
+	skip_install_trust
+	http_port {$PACKLY_HTTP_PORT:8080}
+	https_port {$PACKLY_HTTPS_PORT:8443}
+	# HTTP -> HTTPS is the explicit site below: its Location never carries
+	# the internal port.
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+		strict_sni_host on
+		timeouts {
+			read_header 10s
+			read_body 2m
+			write 3m
+			idle 2m
+		}
+	}
+}
+
+http://{$PACKLY_SITE_ADDRESS} {
+	redir https://{host}{uri} 308
+}
+
+https://{$PACKLY_SITE_ADDRESS} {
+	tls {$PACKLY_TLS_ISSUER}
+
+	log {
+		output stdout
+		format json
+	}
+
+	# No server banner on any response (static or proxied).
+	header -Server
+
+	@blocked path /readyz /readyz/* /metrics /metrics/* /docs /docs/* /redoc /redoc/* /openapi.json /openapi.json/*
+	handle @blocked {
+		respond 404
+	}
+
+	@api path /v1 /v1/* /healthz
+	handle @api {
+		# The API enforces the exact upload limit (10 MiB); this only stops
+		# obviously oversized bodies at the edge.
+		request_body {
+			max_size 11MB
+		}
+		reverse_proxy {$PACKLY_API_UPSTREAM} {
+			# Host and Origin reach the API unchanged (the auth CSRF check
+			# compares them). Caddy replaces any client X-Forwarded-For with
+			# the real peer: no trusted_proxies, so spoofed values are dropped.
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 2m
+			}
+		}
+	}
+
+	handle {
+		root * /srv
+		header {
+			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'nonce-{http.request.uuid}'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'{$PACKLY_CSP_EXTRA:}"
+			X-Content-Type-Options nosniff
+			Referrer-Policy no-referrer
+			Cross-Origin-Opener-Policy same-origin
+			Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+			X-Frame-Options DENY
+			# HSTS ramp (FD-B3): start short; raise to a year after staging.
+			# Never "preload" without a separate decision.
+			Strict-Transport-Security "max-age={$PACKLY_HSTS_MAX_AGE:300}"
+		}
+
+		# Content-hashed build output: cache forever. A missing file is a 404,
+		# never the app shell.
+		@assets path /assets/*
+		handle @assets {
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+
+		@favicon path /favicon.svg
+		handle @favicon {
+			header Cache-Control "public, max-age=86400"
+			file_server
+		}
+
+		@app method GET HEAD
+		handle @app {
+			header Cache-Control "no-cache"
+			try_files {path} /index.html
+			# Per-response style nonce: index.html carries the request's UUID
+			# (the same value as 'nonce-...' in the policy above) and the app
+			# hands it to the libraries that inject <style> elements (Radix
+			# scroll locking). Only HTML is evaluated; nothing else changes.
+			templates {
+				mime text/html
+			}
+			file_server
+		}
+
+		handle {
+			header Allow "GET, HEAD"
+			respond 405
+		}
+	}
+}

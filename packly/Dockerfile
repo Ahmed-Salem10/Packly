@@ -45,13 +45,100 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable
 
+# ───────────────────────── Backup (Phase 7.1C-2) ─────────────────────────
+# `docker build --target backup`: the backup, restore and verification CLIs
+# (python -m packly.cli.backup | restore | verify_restore) with pg_dump,
+# pg_restore and psql 16 and restic. These stages come BEFORE `runtime`, so
+# a plain `docker build .` still produces the API image, unchanged.
+#
+# restic: v0.20.0 built from its verified module source (Phase 7.1D-1),
+# like the official release (tags selfupdate,disable_grpc_modules, CGO off,
+# -ldflags "-s -w") but with Go 1.27.5 and the fixed modules pinned in
+# build/restic/go.mod and go.sum (golang.org/x/net, github.com/pkg/sftp).
+# The official 0.20.0 binary was built with Go 1.27.4 and x/net 0.62.0
+# (GO-2026-7051 and others). The source archive must match its pinned hash
+# (checked here and against sum.golang.org); every dependency hash is pinned
+# by go.sum. Return to the official binary once a release ships these fixes.
+FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS restic-build
+ARG RESTIC_VERSION=0.20.0
+ARG RESTIC_SOURCE_SUM=h1:/we4oKsRB6mK5+0dfyjTFEWIYBIXvV1bvuR4dVPXN5w=
+ENV GOTOOLCHAIN=local \
+    GOFLAGS=-mod=readonly \
+    GOPROXY=https://proxy.golang.org \
+    GOSUMDB=sum.golang.org \
+    CGO_ENABLED=0 \
+    GOOS=linux \
+    GOARCH=amd64
+COPY build/restic/go.mod build/restic/go.sum /overlay/
+RUN go mod download -json "github.com/restic/restic@v${RESTIC_VERSION}" > /tmp/restic.json \
+    && grep -q "\"Sum\": \"${RESTIC_SOURCE_SUM}\"" /tmp/restic.json \
+    && cp -r "$(go env GOMODCACHE)/github.com/restic/restic@v${RESTIC_VERSION}" /src \
+    && chmod -R u+w /src \
+    && cp /overlay/go.mod /overlay/go.sum /src/ \
+    && cd /src \
+    && go mod download \
+    && go mod verify \
+    && go build -tags selfupdate,disable_grpc_modules -ldflags="-s -w" -o /restic ./cmd/restic \
+    && /restic version | grep -q "^restic ${RESTIC_VERSION} compiled with go1.27.5 " \
+    && go version -m /restic | grep -q 'golang.org/x/net[[:space:]]*v0.64.0'
+
+# The PostgreSQL apt repository's signing key, accepted only with this exact
+# fingerprint (the key published at https://www.postgresql.org/download/linux/debian/).
+FROM python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS pgdg-key
+ARG PGDG_KEY_FINGERPRINT=B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+ADD https://www.postgresql.org/media/keys/ACCC4CF8.asc /tmp/pgdg.asc
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gnupg \
+    && gpg --batch --show-keys --with-colons /tmp/pgdg.asc \
+       | awk -F: '$1 == "fpr" {print $10}' > /tmp/fingerprints \
+    && grep -qx "$PGDG_KEY_FINGERPRINT" /tmp/fingerprints \
+    && gpg --batch --dearmor --output /pgdg.gpg /tmp/pgdg.asc
+
+FROM python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS backup
+# The client major version must equal the server's (PostgreSQL 16, FD-C1).
+# PGDG keeps only the newest 16.x, so the major version is pinned here and
+# the exact build is recorded by the image digest.
+COPY --from=pgdg-key /pgdg.gpg /usr/share/keyrings/pgdg.gpg
+RUN echo "deb [signed-by=/usr/share/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main" \
+       > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends postgresql-client-16 \
+    && rm -rf /var/lib/apt/lists/* \
+    && pg_dump --version | grep -q " 16\." \
+    && groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --no-create-home \
+       --home-dir /nonexistent --shell /usr/sbin/nologin app \
+    && python -m pip uninstall --yes --no-input pip
+COPY --from=restic-build /restic /usr/local/bin/restic
+WORKDIR /app
+COPY --from=builder /app/.venv /app/.venv
+COPY alembic.ini ./
+COPY migrations ./migrations
+ENV PATH="/usr/lib/postgresql/16/bin:/app/.venv/bin:${PATH}" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+# Mount the file volume READ-ONLY at STORAGE_ROOT; the staging directory
+# (--work-dir) is the only writable path. No secret is baked in: the database
+# password and restic's credentials come from the environment at run time.
+USER 10001:10001
+ENTRYPOINT ["python", "-m"]
+CMD ["packly.cli.backup", "--help"]
+
 # ───────────────────────── Runtime ─────────────────────────
 FROM python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS runtime
 
 # Unprivileged system account: fixed numeric IDs, no home, no login shell.
 # The base image's system pip is not needed at run time (the app runs from
 # /app/.venv), so the package installer is removed from the final image.
-RUN groupadd --system --gid 10001 app \
+# Debian security updates published after the pinned base digest (Phase
+# 7.1D-1: the image scan found High findings already fixed in trixie, such
+# as libc6, OpenSSL and passwd). The base stays digest-pinned; this layer
+# only moves installed packages to their current trixie security versions.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --no-create-home \
        --home-dir /nonexistent --shell /usr/sbin/nologin app \
     && python -m pip uninstall --yes --no-input pip     && install -d -o 10001 -g 10001 -m 0700 /data/files

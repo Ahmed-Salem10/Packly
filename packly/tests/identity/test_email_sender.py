@@ -19,6 +19,10 @@ from packly.modules.identity.email_sender import (
     outbox_file_name,
 )
 
+# Phase 7.2: injected provider failures must not open the shared breaker
+# for the next test.
+pytestmark = pytest.mark.usefixtures("reset_email_breaker")
+
 API_KEY = "re_FAKEkey_sentinel_0123456789"  # fake, never sent anywhere
 SENDER = "Packly <no-reply@example.invalid>"
 

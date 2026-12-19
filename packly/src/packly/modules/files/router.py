@@ -13,12 +13,14 @@ checked membership, so another tenant's file id answers the same 404 as an
 unknown one.
 """
 
+import hashlib
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import datetime
 from typing import Annotated, Any, Literal
 from urllib.parse import quote, unquote
 
+import anyio
 import structlog
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import StreamingResponse
@@ -26,13 +28,22 @@ from pydantic import BaseModel
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from packly.core import audit, user_limits
+from packly.core import advisory_locks, audit, user_limits
 from packly.core.config import get_settings
 from packly.core.db import get_db
 from packly.core.errors import AppError
 from packly.core.pagination import decode_cursor, encode_cursor
 from packly.core.protection import require_quota
-from packly.core.storage import ObjectTooLarge, StorageError, get_storage, object_key
+from packly.core.storage import (
+    FileStorage,
+    ObjectMissing,
+    ObjectTooLarge,
+    StorageError,
+    StoredObject,
+    TargetExists,
+    get_storage,
+    object_key,
+)
 from packly.modules.files import scanning, validation
 from packly.modules.files.models import Files
 from packly.modules.files.scanning import get_scanner
@@ -52,6 +63,8 @@ _COMMON: Responses = {
 }
 UPLOAD_PATH_PATTERN = r"^/v1/organizations/[^/]+/files$"
 FILE_UPLOAD = (user_limits.Window("day", 500, 86_400),)
+# Bound for the shielded rollback and cleanup of a failed upload.
+CLEANUP_TIMEOUT_S = 30.0
 _UPLOAD_LOCK = text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))")
 
 
@@ -242,7 +255,15 @@ async def upload_file(
         raise AppError(
             "payload_too_large", "Request body too large", status=413
         ) from None
-    promoted = False
+    # Cleanup state (Phase 7.1C): what this request may remove if it fails.
+    # ``rename_attempted``: the rename was started. It is set BEFORE the await:
+    # a cancellation can arrive after the file moved but before the await
+    # returns, so whether it moved is decided by the ownership check below.
+    # ``commit_attempted``: COMMIT was sent; its outcome may be unknown, so the
+    # final object is never removed after that (a committed row may point at
+    # it; if the commit really failed, the locked orphan sweep removes it).
+    rename_attempted = False
+    commit_attempted = False
     try:
         if stored.size == 0:
             raise validation.invalid("file_empty", "The file is empty.")
@@ -258,7 +279,10 @@ async def upload_file(
                 422,
             )
         malware = get_scanner()
-        result = await malware.scan(storage.open(quarantine))
+        try:
+            result = await malware.scan(storage.open(quarantine))
+        except ObjectMissing:
+            raise _upload_interrupted() from None
         if isinstance(result, scanning.Infected):
             log.warning("file_scan_rejected", signature=result.signature)
             audit.record(
@@ -282,8 +306,19 @@ async def upload_file(
                 "Uploads are temporarily unavailable; try again shortly.",
                 503,
             )
-        await storage.rename(quarantine, key)
-        promoted = True
+        # F (Phase 7.1C): held from before the rename until the commit, so the
+        # orphan sweep never removes the final object while its row is being
+        # written. Lock order: F, then the organization lock.
+        await db.execute(
+            advisory_locks.XACT_LOCK, {"k": advisory_locks.file_object(file_id)}
+        )
+        rename_attempted = True
+        try:
+            await storage.rename(quarantine, key)
+        except ObjectMissing:
+            # The quarantine object vanished (e.g. removed by the orphan sweep
+            # after an upload slower than its grace period): nothing was moved.
+            raise _upload_interrupted() from None
         # Serialize uploads per organization so the quota check is exact.
         await db.execute(_UPLOAD_LOCK, {"k": f"files:{ctx.org_id}"})
         if (
@@ -313,15 +348,88 @@ async def upload_file(
             organization_id=ctx.org_id,
             metadata={"type": validation.extension(name)},
         )
+        # Constraint errors surface here, BEFORE the commit is attempted, so
+        # the final object can still be removed safely.
+        await db.flush()
+        commit_attempted = True
         await db.commit()
-    except BaseException:
-        await db.rollback()
-        # nothing is left behind for a refused upload
-        await storage.delete(key if promoted else quarantine)
+    except BaseException as error:
+        # Shielded and bounded: a cancelled request (client gone, shutdown)
+        # keeps re-delivering cancellation to every await, which would skip
+        # the cleanup and leave the objects behind.
+        with anyio.move_on_after(CLEANUP_TIMEOUT_S, shield=True):
+            try:
+                await db.rollback()
+            except Exception as rollback_error:  # noqa: BLE001
+                # The cleanup below still runs; the ORIGINAL error is re-raised.
+                log.warning(
+                    "file_upload_rollback_failed", error=type(rollback_error).__name__
+                )
+            await _cleanup_failed_upload(
+                storage,
+                quarantine=quarantine,
+                key=key,
+                stored=stored,
+                rename_attempted=rename_attempted,
+                commit_attempted=commit_attempted,
+                target_existed=isinstance(error, TargetExists),
+            )
         raise
     await db.refresh(record)
     log.info("file_uploaded", file_id=str(file_id), size_bytes=stored.size)
     return _read(record)
+
+
+def _upload_interrupted() -> AppError:
+    return AppError(
+        "upload_interrupted",
+        "The upload was interrupted; send the file again.",
+        503,
+    )
+
+
+async def _owned(storage: FileStorage, key: str, stored: StoredObject) -> bool:
+    """True if the object at ``key`` is byte-for-byte this request's upload."""
+    digest, size = hashlib.sha256(), 0
+    try:
+        async for chunk in storage.open(key):
+            digest.update(chunk)
+            size += len(chunk)
+    except StorageError:
+        return False
+    return size == stored.size and digest.hexdigest() == stored.sha256
+
+
+async def _cleanup_failed_upload(
+    storage: FileStorage,
+    *,
+    quarantine: str,
+    key: str,
+    stored: StoredObject,
+    rename_attempted: bool,
+    commit_attempted: bool,
+    target_existed: bool,
+) -> None:
+    """Remove what a failed upload left behind, and nothing else.
+
+    * The quarantine key is always this request's own (a fresh uuid4 never
+      given to anyone): removed (a no-op once renamed).
+    * The final key is removed only if no commit was attempted, the rename
+      did not find something already there, and the object there is
+      byte-identical to this upload. Anything else is left to the locked
+      orphan sweep, which re-checks the row under the F lock.
+    """
+    try:
+        await storage.delete(quarantine)
+        if (
+            rename_attempted
+            and not commit_attempted
+            and not target_existed
+            and await _owned(storage, key, stored)
+        ):
+            await storage.delete(key)
+    except Exception as error:  # noqa: BLE001 - the original error matters more
+        log.warning("file_upload_cleanup_failed", error=type(error).__name__)
 
 
 @router.get("", response_model=FilePage, responses=_COMMON)

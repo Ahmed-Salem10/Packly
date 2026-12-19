@@ -219,6 +219,14 @@ jobs:
         env:
           PACKLY_RUN_E2E_DB_TESTS: "1"
         run: uv run pytest -q -m e2e_db tests/phase6/test_bench_harness.py
+      # 23. Phase 7.1C: uploads, the orphan sweep and the purge lock protocol
+      #     (B -> P -> F) under real commits: UP-1..14, PC-1..9, OR-1..6.
+      #     Entirely e2e_db (exit 5 without the opt-in, so it cannot pass
+      #     vacuously).
+      - name: File upload and purge concurrency tests (packly_e2e)
+        env:
+          PACKLY_RUN_E2E_DB_TESTS: "1"
+        run: uv run pytest -q tests/test_files_concurrency.py
 
   # Phase 4, Step 4.3: the clamd client against a real ClamAV (T-7, T-16).
   # The pinned official image; the service is healthy only once its
@@ -253,7 +261,7 @@ jobs:
       PACKLY_REQUIRE_CLAMD: "1"
     steps:
       - name: Checkout repository
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -405,6 +413,112 @@ jobs:
           path: frontend/test-results
           retention-days: 7
 
+  # Phase 7.1B: the production frontend, served exactly as deployed. Builds
+  # the API and web images, runs the edge tests (EB-1..EB-12: routing, blocked
+  # internal endpoints, redirects, headers, capabilities, body limit) against
+  # throwaway containers, then the full Chromium suite against the production
+  # build behind Caddy. The run fails on any unexpected Content-Security-Policy
+  # violation (e2e/web-container-teardown.mjs). Caddy uses its internal CA
+  # only; no secrets, no registry, nothing is published.
+  production-edge:
+    name: Production build behind Caddy (edge tests, Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [quality-and-tests, frontend]
+    services:
+      postgres-test:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: packly_test
+          POSTGRES_PASSWORD: packly_test_only
+          POSTGRES_DB: packly_test
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -U packly_test -d packly_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis-test:
+        image: redis:7-alpine
+        ports:
+          - 6380:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      APP_ENV: test
+      TEST_DATABASE_URL: postgresql+asyncpg://packly_test:packly_test_only@localhost:5434/packly_test
+      TEST_REDIS_URL: redis://localhost:6380/0
+      JWT_SECRET_KEY: ci-jwt-secret
+      OTP_SECRET_KEY: ci-otp-secret
+      PACKLY_IMAGE: packly:ci
+      PACKLY_WEB_IMAGE: packly-web:ci
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.6"
+          enable-cache: true
+
+      - name: Setup Python
+        run: uv python install 3.13
+
+      - name: Install backend dependencies
+        working-directory: ./packly
+        run: uv sync --locked --all-groups
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies and Chromium
+        working-directory: ./frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Build the API and web images
+        run: |
+          docker build --tag packly:ci packly
+          docker build --file frontend/Dockerfile --tag packly-web:ci .
+
+      # Entirely `docker`-marked: without the opt-in every item is deselected
+      # and pytest exits 5, so this step cannot pass vacuously.
+      - name: Edge tests EB-1..EB-12
+        working-directory: ./packly
+        env:
+          PACKLY_RUN_DOCKER_TESTS: "1"
+        run: uv run pytest -q tests/test_edge_caddy.py
+
+      - name: Browser tests against the production build (Chromium)
+        working-directory: ./frontend
+        run: node e2e/prepare.mjs && npx playwright test -c playwright.prod.config.ts --project=chromium
+
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-production-edge
+          path: frontend/playwright-report-prod
+          retention-days: 7
+
+      - name: Upload failure traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces-production-edge
+          path: frontend/test-results-prod
+          retention-days: 7
+
   # Step 2.8 (H1, H2, H9): the production image and real TLS, on Linux.
   # Builds the image, runs the Docker tests (real PostgreSQL and Redis over
   # TLS; CA checks as UID 10001 on a root-owned read-only volume) and the full
@@ -455,3 +569,55 @@ jobs:
       - name: Image verification (verify-image.ps1, PowerShell 7)
         shell: pwsh
         run: ./scripts/verify-image.ps1 -Image packly:ci
+
+  # Phase 7.1C-2: backup -> restore -> verify, inside a throwaway container
+  # (PostgreSQL 16 + pgvector, pg_dump 16, restic pinned by SHA-256). Every
+  # test is `backup`-marked: with the opt-in missing all are deselected and
+  # pytest exits 5, so the step cannot pass vacuously. No secret, no network
+  # storage: the restic repository is a temporary local directory.
+  backup-rehearsal:
+    name: Backup and restore rehearsal
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [quality-and-tests]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Backup, restore, watchdog and concurrency tests
+        run: packly/tests/backup_rehearsal/run.sh
+
+  # Phase 7.1D-1: build every image, write SBOMs and scan them, READ-ONLY:
+  # nothing is pushed, signed or attested, and the job has no write scope.
+  # Scanners are digest-pinned containers (packly/scripts/scan_images.sh);
+  # the threshold and the reviewed ignores are applied by
+  # check_vulnerabilities.py (`image` mode), failing closed on scanner errors.
+  release-dry-run:
+    name: Release dry run (image scan and SBOM, nothing published)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [quality-and-tests, frontend]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build the api, web, backup and clamav images
+        run: |
+          docker build --tag packly-api:ci packly
+          docker build --file frontend/Dockerfile --tag packly-web:ci .
+          docker build --target backup --tag packly-backup:ci packly
+          docker build --tag packly-clamav:ci deploy/clamav
+
+      - name: Scan images and apply the vulnerability gate
+        run: packly/scripts/scan_images.sh "$RUNNER_TEMP/release-scan" api=packly-api:ci web=packly-web:ci backup=packly-backup:ci clamav=packly-clamav:ci
+
+      - name: Upload SBOMs and scan reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-dry-run-sbom
+          path: |
+            ${{ runner.temp }}/release-scan/sbom-*.spdx.json
+            ${{ runner.temp }}/release-scan/grype-*.json
+          retention-days: 7
+          if-no-files-found: warn

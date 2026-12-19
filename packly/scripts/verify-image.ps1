@@ -99,7 +99,8 @@ function Find-Leak([string]$Text, [string[]]$Secrets, [string[]]$Markers) {
 
 $EnvNames = @('APP_ENV', 'DATABASE_URL', 'REDIS_URL', 'JWT_SECRET_KEY', 'OTP_SECRET_KEY', 'FORWARDED_ALLOW_IPS',
     'EMAIL_PROVIDER', 'RESEND_API_KEY', 'EMAIL_FROM', 'AUTH_ALLOWED_ORIGINS', 'AUTH_COOKIE_SECURE',
-    'DATABASE_SSL_ROOT_CERT', 'REDIS_SSL_CA_CERTS', 'IS_PRODUCTION', 'LLM_KEY', 'SCANNER_BACKEND', 'CLAMD_HOST')
+    'DATABASE_SSL_ROOT_CERT', 'REDIS_SSL_CA_CERTS', 'IS_PRODUCTION', 'LLM_KEY', 'SCANNER_BACKEND', 'CLAMD_HOST',
+    'RESEND_WEBHOOK_SECRET')
 $SavedEnv = @{}
 foreach ($n in $EnvNames) { $SavedEnv[$n] = [Environment]::GetEnvironmentVariable($n, 'Process') }
 
@@ -120,6 +121,8 @@ function Set-ProductionEnv {
     # is never contacted here (/healthz does not depend on it).
     $env:SCANNER_BACKEND = 'clamd'
     $env:CLAMD_HOST = $BlackHole
+    # Phase 7.2: production requires the signed delivery webhook's secret.
+    $env:RESEND_WEBHOOK_SECRET = $script:WebhookSecret
     foreach ($n in @('IS_PRODUCTION', 'LLM_KEY', 'REDIS_SSL_CA_CERTS')) { Remove-Item "Env:$n" -ErrorAction SilentlyContinue }
 }
 
@@ -127,11 +130,15 @@ $script:Jwt = New-Secret
 $script:Otp = New-Secret
 $script:DummyPw = New-Secret
 $script:ResendKey = New-Secret
-$Secrets = @($script:Jwt, $script:Otp, $script:DummyPw, $script:ResendKey)
+# A throwaway 'whsec_' + base64 signing secret, fresh for every run.
+$whBytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($whBytes)
+$script:WebhookSecret = 'whsec_' + [Convert]::ToBase64String($whBytes)
+$Secrets = @($script:Jwt, $script:Otp, $script:DummyPw, $script:ResendKey, $script:WebhookSecret)
 $EnvArgs = @('-e', 'APP_ENV', '-e', 'DATABASE_URL', '-e', 'REDIS_URL', '-e', 'JWT_SECRET_KEY',
     '-e', 'OTP_SECRET_KEY', '-e', 'FORWARDED_ALLOW_IPS', '-e', 'EMAIL_PROVIDER', '-e', 'RESEND_API_KEY',
     '-e', 'EMAIL_FROM', '-e', 'AUTH_ALLOWED_ORIGINS', '-e', 'AUTH_COOKIE_SECURE', '-e', 'DATABASE_SSL_ROOT_CERT',
-    '-e', 'SCANNER_BACKEND', '-e', 'CLAMD_HOST')
+    '-e', 'SCANNER_BACKEND', '-e', 'CLAMD_HOST', '-e', 'RESEND_WEBHOOK_SECRET')
 
 $Handler = New-Object System.Net.Http.HttpClientHandler
 $Handler.UseProxy = $false
