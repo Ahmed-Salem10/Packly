@@ -247,6 +247,19 @@ WORKER_HEARTBEAT_AGE = gauge(
     (),
 )
 EMAIL_SEND = counter("email_send_total", "Email send attempts.", ("kind", "outcome"))
+# Phase 7.2: sign-in code failures by class (transient, permanent,
+# circuit_open). A permanent spike means configuration (key, sender domain).
+EMAIL_OTP_FAILURES = counter(
+    "email_otp_failures_total",
+    "Sign-in code emails not handed to the provider, by classification.",
+    ("classification",),
+)
+# Delivery webhook events processed, by event type and result.
+EMAIL_WEBHOOK_EVENTS = counter(
+    "email_webhook_events_total",
+    "Signed delivery webhook events, by type and result.",
+    ("event_type", "result"),
+)
 PROVIDER_CALLS = counter(
     "provider_calls_total", "External provider calls.", ("provider", "outcome")
 )

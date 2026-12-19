@@ -46,6 +46,24 @@ _PURGE_HEARTBEATS = text(
 )
 
 
+# Phase 7.2: a message whose send job ended without closing it (the job died
+# by lease expiry or timeout on its last attempt, or was cancelled) or no
+# longer exists would stay ``queued`` forever, never purged below. Close it as
+# ``failed`` so it is visible and eventually removed. A message whose job is
+# still alive is left alone (the handler's staleness guard closes it).
+_CLOSE_ORPHANED_EMAILS = text(
+    """
+    UPDATE email_messages m
+    SET status = 'failed', last_error_code = 'send_job_ended', updated_at = now()
+    WHERE m.status = 'queued'
+      AND m.created_at < now() - interval '1 hour'
+      AND NOT EXISTS (
+        SELECT 1 FROM jobs j
+        WHERE j.kind = 'email.send' AND j.dedupe_key = 'email:' || m.id::text
+          AND j.status IN ('queued', 'running'))
+    """
+)
+
 # Email messages: finished ones only (a queued message is still owed a send).
 _PURGE_EMAILS = text(
     "DELETE FROM email_messages WHERE status <> 'queued' "
@@ -87,6 +105,7 @@ async def purge_jobs(ctx: JobContext, _payload: NoPayload) -> dict[str, Any]:
             break
     async with ctx.sessions() as session, session.begin():
         workers = (await session.execute(_PURGE_HEARTBEATS)).rowcount  # type: ignore[attr-defined]
+        orphaned = (await session.execute(_CLOSE_ORPHANED_EMAILS)).rowcount  # type: ignore[attr-defined]
         emails = (await session.execute(_PURGE_EMAILS)).rowcount  # type: ignore[attr-defined]
         events = (await session.execute(_PURGE_WEBHOOK_EVENTS)).rowcount  # type: ignore[attr-defined]
         notes = (await session.execute(_PURGE_NOTIFICATIONS)).rowcount  # type: ignore[attr-defined]
@@ -94,6 +113,7 @@ async def purge_jobs(ctx: JobContext, _payload: NoPayload) -> dict[str, Any]:
         "jobs_purged",
         jobs=deleted,
         heartbeats=workers,
+        orphaned_emails=orphaned,
         emails=emails,
         webhook_events=events,
         notifications=notes,
@@ -101,6 +121,7 @@ async def purge_jobs(ctx: JobContext, _payload: NoPayload) -> dict[str, Any]:
     return {
         "jobs": deleted,
         "heartbeats": workers,
+        "orphaned_emails": orphaned,
         "emails": emails,
         "webhook_events": events,
         "notifications": notes,

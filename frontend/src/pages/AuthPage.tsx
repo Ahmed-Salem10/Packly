@@ -1,7 +1,8 @@
+import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { SignInFlow } from "../auth/SignInFlow";
+import { AuthLayout, type AuthAside } from "../auth/AuthLayout";
+import { SignInFlow, type SignInStep } from "../auth/SignInFlow";
 import { useAuth } from "../auth/AuthProvider";
-import { BoxIcon } from "../components/icons";
 import { Navigate } from "react-router";
 
 /** Only same-app paths are accepted as a return target (no open redirect). */
@@ -10,52 +11,90 @@ export function safeNext(raw: string | null): string {
   return raw;
 }
 
+/** The blue panel's copy for each screen of the email-code flow. */
+const ASIDE: Record<"login" | "register" | "code" | "profile", AuthAside> = {
+  login: {
+    headline: "اطلب تغليفك من أنسب المصانع في مصر",
+    text: "ابعت طلب واحد، وخلي المصانع المناسبة تتنافس على تقديم أفضل العروض.",
+    benefits: [
+      "طلب واحد يوصل لأكثر من مصنع.",
+      "قارن الأسعار والمواصفات بسهولة.",
+      "وفر وقت البحث والتواصل مع المصانع.",
+    ],
+  },
+  register: {
+    headline: "ابدأ أول طلب تغليف في دقائق",
+    text: "أنشئ حسابك ببريد العمل، وبعدها اختار تشتغل كمشتري بيطلب عروض أو كمصنع بيقدّمها.",
+    benefits: [
+      "التسجيل مجاني ومن غير كلمة مرور.",
+      "طلب واحد يوصل لأكثر من مصنع.",
+      "قارن الأسعار والمواصفات بسهولة.",
+    ],
+  },
+  code: {
+    headline: "خطوة واحدة وتكمل",
+    text: "الدخول لـ Packly بكود يوصلك على بريدك، فمش محتاج تفتكر كلمة مرور.",
+    benefits: [
+      "الكود بيوصل على البريد اللي كتبته.",
+      "لو طلبت كود جديد، القديم بيتلغي.",
+      "مفيش كلمة مرور تحتاج تحفظها.",
+    ],
+  },
+  profile: {
+    headline: "أهلاً بيك في Packly",
+    text: "كمّل اسمك، وبعدها تنشئ منشأتك وتبدأ تطلب أو تستقبل عروض التغليف.",
+    benefits: [
+      "طلب واحد يوصل لأكثر من مصنع.",
+      "قارن الأسعار والمواصفات بسهولة.",
+      "وفر وقت البحث والتواصل مع المصانع.",
+    ],
+  },
+};
+
 export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const { status, signedIn } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const [step, setStep] = useState<SignInStep>("email");
   const next = safeNext(params.get("next"));
   if (status === "signed_in") return <Navigate to={next} replace />;
   return (
-    <main className="grid min-h-dvh place-items-center px-4 py-10">
-      <div className="flex w-full max-w-[26rem] flex-col gap-6">
-        <div className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-control bg-primary text-on-primary">
-            <BoxIcon size={22} />
-          </span>
-          <div className="flex flex-col leading-tight">
-            <span className="text-title font-bold">Packly</span>
-            <span className="text-body-sm text-on-surface-variant">مصادر التغليف والطباعة للمنشآت في مصر</span>
-          </div>
-        </div>
-        <div className="rounded-card border border-outline-variant bg-surface-lowest p-6 shadow-[var(--shadow-raised)] sm:p-8">
-          <h1 className="sr-only">{mode === "register" ? "إنشاء حساب" : "تسجيل الدخول"}</h1>
-          <SignInFlow
-            mode={mode}
-            onDone={() => {
-              signedIn();
-              void navigate(next, { replace: true });
-            }}
-          />
-        </div>
-        <p className="text-center text-body-sm text-on-surface-variant">
-          {mode === "register" ? (
-            <>
-              لديك حساب؟{" "}
-              <Link to={{ pathname: "/login", search: params.toString() }} className="font-semibold text-primary hover:underline">
-                سجّل الدخول
-              </Link>
-            </>
-          ) : (
-            <>
-              أول مرة في Packly؟{" "}
-              <Link to={{ pathname: "/register", search: params.toString() }} className="font-semibold text-primary hover:underline">
-                أنشئ حساباً
-              </Link>
-            </>
-          )}
-        </p>
-      </div>
-    </main>
+    <AuthLayout
+      aside={ASIDE[step === "email" ? mode : step]}
+      footer={
+        <>
+          <p>
+            {mode === "register" ? (
+              <>
+                لديك حساب؟{" "}
+                <Link to={{ pathname: "/login", search: params.toString() }} className="font-semibold text-primary hover:underline">
+                  سجّل الدخول
+                </Link>
+              </>
+            ) : (
+              <>
+                أول مرة في Packly؟{" "}
+                <Link to={{ pathname: "/register", search: params.toString() }} className="font-semibold text-primary hover:underline">
+                  أنشئ حساباً
+                </Link>
+              </>
+            )}
+          </p>
+          <Link to="/" className="font-semibold text-on-surface-variant hover:text-on-surface hover:underline">
+            العودة إلى الصفحة الرئيسية
+          </Link>
+        </>
+      }
+    >
+      <h1 className="sr-only">{mode === "register" ? "إنشاء حساب" : "تسجيل الدخول"}</h1>
+      <SignInFlow
+        mode={mode}
+        onStepChange={setStep}
+        onDone={() => {
+          signedIn();
+          void navigate(next, { replace: true });
+        }}
+      />
+    </AuthLayout>
   );
 }

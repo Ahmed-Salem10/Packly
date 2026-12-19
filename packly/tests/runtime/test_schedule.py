@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select, text
 
 from packly.runtime.jobs import schedule as schedule_module
+from packly.runtime.jobs.enqueue import enqueue
 from packly.runtime.jobs.kinds import load_all
 from packly.runtime.jobs.models import Jobs
 from packly.runtime.jobs.registry import REGISTRY
@@ -125,6 +126,7 @@ async def test_retention_purges_only_expired_jobs(engine):
     assert purge is not None and purge.status == "succeeded"
     assert purge.result == {
         "jobs": 3,
+        "orphaned_emails": 0,
         "heartbeats": 1,
         "emails": 0,
         "webhook_events": 0,
@@ -267,6 +269,7 @@ async def test_maintenance_jobs_are_idempotent(engine):
     assert first["jobs"] == 1
     assert second == {
         "jobs": 0,
+        "orphaned_emails": 0,
         "heartbeats": 0,
         "emails": 0,
         "webhook_events": 0,
@@ -282,8 +285,16 @@ async def test_email_and_webhook_retention(engine):
                 "INSERT INTO email_messages (id, kind, status, created_at) VALUES"
                 " (gen_random_uuid(), 'r.old_sent', 'sent', now() - interval '181 days'),"
                 " (gen_random_uuid(), 'r.new_sent', 'sent', now() - interval '179 days'),"
-                " (gen_random_uuid(), 'r.old_queued', 'queued', now() - interval '181 days')"
+                " (gen_random_uuid(), 'r.old_queued', 'queued', now() - interval '181 days'),"
+                " (gen_random_uuid(), 'r.orphan_queued', 'queued', now() - interval '2 hours')"
             )
+        )
+        # r.old_queued still has a live send job; r.orphan_queued has none.
+        owed = await s.scalar(
+            text("SELECT id FROM email_messages WHERE kind = 'r.old_queued'")
+        )
+        await enqueue(
+            s, "email.send", {"message_id": str(owed)}, dedupe_key=f"email:{owed}"
         )
         await s.execute(
             text(
@@ -309,9 +320,32 @@ async def test_email_and_webhook_retention(engine):
                     )
                 ).all()
             )
-        assert kinds == {"r.new_sent", "r.old_queued"}  # a queued message is still owed
+        # A queued message with a live job is still owed; one whose job is gone
+        # is closed as failed (Phase 7.2), visible until its own retention.
+        assert kinds == {"r.new_sent", "r.old_queued", "r.orphan_queued"}
         assert events == {"new"}
+        async with sessions() as s:
+            closed = (
+                await s.execute(
+                    text(
+                        "SELECT kind, status, last_error_code FROM email_messages"
+                        " WHERE kind IN ('r.old_queued', 'r.orphan_queued')"
+                        " ORDER BY kind"
+                    )
+                )
+            ).all()
+        assert [tuple(r) for r in closed] == [
+            ("r.old_queued", "queued", None),
+            ("r.orphan_queued", "failed", "send_job_ended"),
+        ]
     finally:
         async with sessions() as s, s.begin():
+            await s.execute(
+                text(
+                    "DELETE FROM jobs WHERE kind = 'email.send' AND dedupe_key IN"
+                    " (SELECT 'email:' || id::text FROM email_messages"
+                    " WHERE kind LIKE 'r.%')"
+                )
+            )
             await s.execute(text("DELETE FROM email_messages WHERE kind LIKE 'r.%'"))
             await s.execute(text("DELETE FROM webhook_events WHERE provider = 'r'"))

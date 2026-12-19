@@ -248,6 +248,8 @@ def production_env(
         "-e",
         "EMAIL_FROM=Packly <no-reply@example.invalid>",
         "-e",
+        "RESEND_WEBHOOK_SECRET=whsec_MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        "-e",
         "AUTH_ALLOWED_ORIGINS=https://app.example.invalid",
         "-e",
         "AUTH_COOKIE_SECURE=true",

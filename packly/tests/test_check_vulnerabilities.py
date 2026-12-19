@@ -395,7 +395,7 @@ def test_stale_ignore_fails(ws, capsys):
         (ignore_entry(added="2026-12-08", expires="2027-01-01"), "in the future"),
         (ignore_entry(id_="GHSA-*"), "exact GHSA"),
         (ignore_entry(package="id*"), "no wildcards"),
-        (ignore_entry(ecosystem="maven"), "'pypi' or 'npm'"),
+        (ignore_entry(ecosystem="maven"), "'pypi', 'npm' or 'image'"),
         (
             ignore_entry().replace(
                 'reason = "Not reachable: evidence in PR #1"', 'reason = ""'
@@ -537,3 +537,237 @@ def test_an_unrecognized_marker_line_fails_closed():
 def test_an_export_with_no_pins_fails_preparation():
     with pytest.raises(cv.AuditError):
         cv.strip_markers("# empty" + NL)
+
+
+# ───────────────────────── Container images (Phase 7.1D-1) ─────────────────────────
+CVE_A = "CVE-2026-1111"
+CVE_B = "CVE-2026-2222"
+
+
+def grype_match(
+    identifier=CVE_A,
+    *,
+    package="openssl",
+    version="3.0.1-1",
+    severity="High",
+    fix_state="fixed",
+    related=(),
+):
+    """One entry of ``grype -o json`` (the fields the gate reads)."""
+    return {
+        "vulnerability": {
+            "id": identifier,
+            "severity": severity,
+            "fix": {
+                "state": fix_state,
+                "versions": ["3.0.2-1"] if fix_state == "fixed" else [],
+            },
+        },
+        "relatedVulnerabilities": [{"id": r} for r in related],
+        "artifact": {"name": package, "version": version, "type": "deb"},
+    }
+
+
+def grype_report(*matches, source_type="image"):
+    return {
+        "matches": list(matches),
+        "source": {"type": source_type, "target": {"userInput": "packly-api:ci"}},
+        "descriptor": {"name": "grype", "version": "0.104.0"},
+    }
+
+
+class Images:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.reports: dict[str, object] = {}
+        self.exits: dict[str, int] = {}
+        (root / "ignores.toml").write_text("", encoding="utf-8")
+
+    def image(self, name, report, exit_code=0) -> None:
+        self.reports[name] = report
+        self.exits[name] = exit_code
+
+    def ignores(self, text: str) -> None:
+        (self.root / "ignores.toml").write_text(text, encoding="utf-8")
+
+    def run(self, *extra: str) -> int:
+        args = ["image", "--ignores", str(self.root / "ignores.toml"), *extra]
+        for name, report in self.reports.items():
+            path = self.root / f"grype-{name}.json"
+            path.write_text(
+                report if isinstance(report, str) else json.dumps(report),
+                encoding="utf-8",
+            )
+            args += [
+                "--report",
+                f"{name}={path}",
+                "--exit",
+                f"{name}={self.exits[name]}",
+            ]
+        return cv.main(args, today=TODAY)
+
+
+@pytest.fixture
+def images(tmp_path):
+    return Images(tmp_path)
+
+
+def test_image_clean_scan_passes(images, capsys):
+    images.image("api", grype_report())
+    images.image("web", grype_report(grype_match(severity="Medium")))
+    assert images.run() == 0
+    assert (
+        "PASS: no High/Critical with a fix available finding" in capsys.readouterr().out
+    )
+
+
+@pytest.mark.parametrize("severity", ["High", "Critical", "Unknown"])
+def test_image_high_or_critical_with_a_fix_fails(images, capsys, severity):
+    images.image("api", grype_report(grype_match(severity=severity)))
+    assert images.run() == 1
+    out = capsys.readouterr().out
+    assert "image api openssl 3.0.1-1 CVE-2026-1111" in out and "FAIL" in out
+
+
+def test_image_high_without_a_fix_is_listed_not_failed(images, capsys):
+    images.image("api", grype_report(grype_match(fix_state="not-fixed")))
+    assert images.run() == 0
+    out = capsys.readouterr().out
+    assert "1 High/Critical without a fix (listed, not failed)" in out
+    assert "no fix available: listed" in out
+
+
+def test_image_fail_unfixed_makes_every_high_fail(images):
+    images.image("api", grype_report(grype_match(fix_state="wont-fix")))
+    assert images.run("--fail-unfixed") == 1
+
+
+def test_image_one_failing_image_fails_the_build(images):
+    images.image("api", grype_report())
+    images.image("backup", grype_report(grype_match(severity="Critical")))
+    assert images.run() == 1
+
+
+def test_image_duplicate_matches_count_once_and_keep_the_fix(images, capsys):
+    images.image(
+        "api",
+        grype_report(
+            grype_match(fix_state="not-fixed"),
+            grype_match(fix_state="fixed", related=[CVE_B]),
+        ),
+    )
+    assert images.run() == 1
+    assert "1 finding(s) in 1 image(s)" in capsys.readouterr().out
+
+
+def test_image_ignore_applies_through_a_related_id(images):
+    images.image(
+        "api", grype_report(grype_match("GHSA-cfgh-jmpq-rvwx", related=[CVE_A]))
+    )
+    images.ignores(ignore_entry(id_=CVE_A, package="openssl", ecosystem="image"))
+    assert images.run() == 0
+
+
+def test_image_ignore_for_another_package_does_not_apply_and_is_stale(images, capsys):
+    images.image("api", grype_report(grype_match()))
+    images.ignores(ignore_entry(id_=CVE_A, package="zlib", ecosystem="image"))
+    assert images.run() == 1
+    assert "stale ignore" in capsys.readouterr().out
+
+
+def test_image_ignores_and_dependency_ignores_never_meet(images, ws):
+    """Each mode stale-checks only its own ecosystems' ignores."""
+    both = (
+        ignore_entry(id_=CVE_A, package="openssl", ecosystem="image") + ignore_entry()
+    )
+    images.image("api", grype_report(grype_match()))
+    images.ignores(both)
+    assert images.run() == 0  # the pypi entry is not "stale" for images
+    ws.pip([("idna", "3.10", [(GHSA_HIGH, [])]), ("six", "1.17.0", [])])
+    ws.ignores(both)
+    assert ws.run(pip_exit=1) == 0  # and the image entry is not stale for pypi
+
+
+def test_image_expired_ignore_fails(images):
+    images.image("api", grype_report(grype_match()))
+    images.ignores(
+        ignore_entry(
+            id_=CVE_A,
+            package="openssl",
+            ecosystem="image",
+            added="2026-09-01",
+            expires="2026-11-30",
+        )
+    )
+    assert images.run() == 1
+
+
+@pytest.mark.parametrize(
+    ("report", "exit_code", "message"),
+    [
+        (grype_report(), 1, "grype exited with 1"),
+        ("not json", 0, "not JSON"),
+        ({"matches": []}, 0, "not the expected shape"),
+        (grype_report(source_type="directory"), 0, "did not scan an image"),
+        (grype_report({"vulnerability": {"id": CVE_A}}), 0, "malformed match"),
+        (
+            grype_report(
+                {
+                    "vulnerability": {"id": CVE_A, "severity": "High"},
+                    "artifact": {"name": "x", "version": "1"},
+                }
+            ),
+            0,
+            "no fix state",
+        ),
+    ],
+)
+def test_image_scanner_problems_are_audit_errors(
+    images, capsys, report, exit_code, message
+):
+    images.image("api", report, exit_code)
+    assert images.run() == 2
+    assert message in capsys.readouterr().out
+
+
+def test_image_an_image_without_an_exit_code_is_a_usage_error(tmp_path):
+    (tmp_path / "i.toml").write_text("", encoding="utf-8")
+    with pytest.raises(SystemExit) as stop:
+        cv.main(
+            ["image", "--ignores", str(tmp_path / "i.toml"), "--report", "api=x.json"],
+            today=TODAY,
+        )
+    assert stop.value.code == 2
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (
+            ["--report", "api=x.json", "--exit", "web=0"],
+            "exactly one --report and one --exit",
+        ),
+        (["--report", "API=x.json", "--exit", "API=0"], "short lowercase name"),
+        (
+            [
+                "--report",
+                "api=x.json",
+                "--exit",
+                "api=0",
+                "--report",
+                "api=y.json",
+                "--exit",
+                "api=0",
+            ],
+            "given twice",
+        ),
+        (["--report", "api=x.json", "--exit", "api=zero"], "is not a number"),
+    ],
+)
+def test_image_arguments_must_pair_every_image(tmp_path, capsys, args, message):
+    (tmp_path / "i.toml").write_text("", encoding="utf-8")
+    assert (
+        cv.main(["image", "--ignores", str(tmp_path / "i.toml"), *args], today=TODAY)
+        == 2
+    )
+    assert message in capsys.readouterr().out

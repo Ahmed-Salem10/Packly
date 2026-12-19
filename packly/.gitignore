@@ -9,6 +9,11 @@ __pycache__/
 # Distribution / packaging
 .Python
 build/
+# ...except the restic rebuild module pins (Phase 7.1D-1, used by the
+# Dockerfile restic-build stage); every other build/ stays ignored.
+!/build/
+/build/*
+!/build/restic/
 develop-eggs/
 dist/
 downloads/

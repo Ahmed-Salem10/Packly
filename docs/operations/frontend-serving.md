@@ -1,0 +1,141 @@
+# Production frontend serving (Phase 7.1B)
+
+**Status: implemented and tested locally and in CI only. Nothing is deployed.**
+There is no production host, domain, certificate or DNS record. Every value
+that names one is a placeholder the founder supplies.
+
+## What it is
+
+A web image (`frontend/Dockerfile`) that holds the production build of the
+React app (`dist/`) and Caddy 2.11.9, rebuilt with Go 1.27.5 and fixed
+modules (see
+[release-artifacts.md](release-artifacts.md#patched-third-party-binaries)).
+It is the only public entry point:
+
+| Request | Handled by |
+|---|---|
+| `/readyz`, `/metrics`, `/docs`, `/redoc`, `/openapi.json` and anything below them (any case, any `..`/`%2e` form) | Caddy, `404`. Never proxied. |
+| `/v1`, `/v1/*`, `/healthz` | Reverse proxy to the API (`api:8000`); body limit 11 MB (`413` at the edge) |
+| `/assets/*` | Static, `Cache-Control: public, max-age=31536000, immutable`; a missing asset is `404`, never the app shell |
+| any other `GET`/`HEAD` | The app shell (`index.html`, `no-cache`) for client-side routes |
+| any other method | `405`, `Allow: GET, HEAD` |
+| plain HTTP | `308` to `https://<site>` with the same path and query |
+
+Static responses carry a strict policy: `script-src 'self'` with no
+`unsafe-inline` and no `unsafe-eval`, `frame-ancestors 'none'`,
+`object-src 'none'`, nosniff, `Referrer-Policy: no-referrer`, COOP,
+`X-Frame-Options: DENY`, and HSTS with `max-age` from `PACKLY_HSTS_MAX_AGE`
+(default 300 s; **no `preload`**). API responses keep their own headers.
+
+Caddy runs as UID/GID 10002 with no file capability (removed in the image),
+no Linux capabilities, `no-new-privileges`, a read-only root file system and
+the admin API off. It listens on 8080/8443; the host maps 80 → 8080 and
+443 → 8443. Only HTTP/1.1 and HTTP/2 are offered (no HTTP/3 advertisement).
+A request whose `Host` does not match its TLS SNI is refused (`421`); an
+unknown SNI gets no certificate.
+
+Forwarding headers sent by clients (`X-Forwarded-For`, `X-Forwarded-Proto`,
+`X-Forwarded-Host`, `X-Real-IP`) are replaced by Caddy. The API trusts
+forwarding headers only from the web container's fixed address
+(`FORWARDED_ALLOW_IPS=172.30.10.10` in `deploy/compose.prod.yml`).
+
+### Zod and the CSP
+
+The policy forbids eval. Zod 4 probes for eval on its first parse; the
+exception is caught, but browsers still report a violation. The app sets
+`z.config({ jitless: true })` before anything else runs (`src/zodConfig.ts`),
+which skips the probe and the compiled fast path. The CSP check in CI found
+this; keep the import first in `src/main.tsx`.
+
+### Inline styles and the nonce
+
+`style-src` is `'self' 'nonce-{http.request.uuid}'`: a nonce that is new on
+every app-shell response, never `unsafe-inline`. Caddy's `templates` runs
+only on the app shell (`handle @app`, `text/html` only) and writes the same
+value into the policy and into `<meta name="packly-style-nonce">` in
+`index.html`. `src/cspNonce.ts` (imported first in `src/main.tsx`) copies it
+into `__webpack_nonce__`, which `react-style-singleton` reads for the
+`<style>` element that Radix dialogs and menus add to lock scrolling. Under
+the Vite dev server the meta tag holds the unprocessed template text, the
+value fails the UUID check, and nothing is set (no policy applies there).
+
+React `style={...}` props are set through the CSSOM, which the policy does
+not restrict; a `style="..."` attribute in HTML or set with `setAttribute`
+would be blocked. `packly/tests/test_deploy_config.py` pins the policy, the
+template placement and the meta tag; the production-build browser run
+proves that no page reports a violation.
+
+The browser run's teardown (`e2e/web-container-teardown.mjs`) counts the
+`/csp-report` requests in Caddy's access log and requires them to equal the
+deliberate canaries; on a mismatch it lists the page (Referer) and time of
+each report. Caddy does not log the report body.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `frontend/Dockerfile`, `frontend/Dockerfile.dockerignore` | Web image; build context is the **repository root** |
+| `deploy/caddy/Caddyfile` | Edge configuration |
+| `deploy/compose.prod.yml` | Reference production topology (web, api, worker, clamav) |
+| `deploy/.env.prod.example` | Variable names only |
+| `packly/tests/test_deploy_config.py` | Static checks of the three files above (normal suite) |
+| `packly/tests/test_edge_caddy.py` | Edge tests EB-1..EB-12 against real containers (`docker` marker) |
+| `frontend/playwright.prod.config.ts`, `frontend/e2e/web-container*.mjs`, `frontend/e2e/edge.spec.ts` | Browser suite against the production build behind Caddy, with the CSP violation check |
+
+## Running it locally
+
+From the repository root:
+
+```sh
+docker build -t packly:ci packly
+docker build -f frontend/Dockerfile -t packly-web:ci .
+
+# Edge tests (throwaway containers and network named packly-t28-edge-*):
+cd packly && PACKLY_RUN_DOCKER_TESTS=1 uv run pytest -q tests/test_edge_caddy.py
+
+# Browser suite against the production build (Chromium):
+cd frontend && node e2e/prepare.mjs && npx playwright test -c playwright.prod.config.ts --project=chromium
+```
+
+The browser run starts `packly-e2e-web` with `tls internal` (Caddy's own CA,
+never a public one) and the test-only `PACKLY_CSP_EXTRA="; report-uri
+/csp-report"`, so each violation becomes a logged request. `e2e/edge.spec.ts`
+provokes one deliberate violation (a canary) to prove the path works; the
+teardown fails the run unless the number of reports equals the number of
+canaries. **`PACKLY_CSP_EXTRA` must be empty in production.**
+
+Failure traces in this run are recorded **without DOM snapshots**. Playwright's
+snapshotter `fetch()`es `blob:` images from inside the page, such as the
+gallery's protected images, and `connect-src 'self'` rightly blocks that.
+Each blocked fetch counts as an unexpected report, so the teardown would
+fail on the test harness rather than the app (found and verified in Phase 7).
+Actions, console, network and screenshots are still recorded. The CSP is
+unchanged.
+
+## Certificates (founder action)
+
+`PACKLY_TLS_ISSUER` takes the ACME contact email in production (Let's
+Encrypt via the HTTP-01/TLS-ALPN-01 challenges on ports 80/443), or
+`internal` for local and CI runs only. Certificates are kept in the
+`caddy_data` volume; back it up with the host, or accept re-issuance after
+a loss (rate limits apply: do not recreate the volume repeatedly).
+
+Before the first start, the founder must:
+
+1. Own the domain and point an `A`/`AAAA` record at the host (**not done**).
+2. Open ports 80 and 443 to the host, and nothing else publicly.
+3. Fill the env file from `deploy/.env.prod.example`, outside the repository.
+4. Use image **digests** (`registry/name@sha256:...`) for `PACKLY_WEB_IMAGE` and
+   `PACKLY_API_IMAGE`; images are not published yet (7.1D-2 is inert).
+
+## Staging-only checks
+
+These cannot be proven locally and remain open:
+
+- A real ACME certificate is issued and renewed; HTTP-01 reachable on 80.
+- HSTS ramp (FD-B3): 300 s first, then 31536000 after a clean staging week;
+  never `preload` without a separate decision.
+- The ClamAV service with the reference compose settings (it is the
+  documented exception: root start, no read-only root file system verified).
+- Real client IPs reach the API logs and rate limits through the edge.
+- Response times and the 11 MB upload through the edge on the real host.

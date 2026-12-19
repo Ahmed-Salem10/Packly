@@ -2317,3 +2317,129 @@ monitoring, alerting and backups in production. No deployment was made.
   trigger or migration change. Deterministic regression tests
   `test_c03b_*` in `tests/phase5/test_sourcing_concurrency.py` and
   `tests/phase5/test_quotation_submit_window.py`.
+
+## Phase 7 — Production readiness (7.1) and email (7.2) — IN PROGRESS, uncommitted (2026-12-18)
+
+Branch `feat/phase-7-production-readiness` (worktree `Packly-phase7`, base
+`main` `31a8e85`). Nothing is committed, pushed or deployed. Scope as
+authorized: 7.1A–7.1D-2 and 7.2, repository code and tests only. Staging and
+deployment are **not** part of Phase 7; they are the next milestone (see
+`docs/operations/staging-checklist.md`). Not production-ready.
+
+### Units
+
+| Unit | State | Evidence (this checkpoint) |
+|---|---|---|
+| 7.1A governance (repository part) | done | `SECURITY.md`, Dependabot; workflow-policy tests |
+| 7.1B Caddy web image, strict CSP | done; Pebble job (FD-B5, optional) not built | EB 80/80 docker tests; production-build browser suite 55/55, 0 unexpected CSP reports |
+| 7.1C-1 upload/purge locks B/P/F | done | `test_files_concurrency.py` 33/33 (UP, PC, OR) |
+| 7.1C-2 backup/restore/verify/prune | done locally | rehearsal 56/56 (round trip, SF, CO, ST, BT, WD, VAC, prune) |
+| 7.1D-1 image scan + dry run | implemented; local four-image gate **PASS** (2026-12-19) after the Caddy/restic rebuilds; CI not yet run | see "Image scan" and "2026-12-19 update" |
+| 7.1D-2 inert publish workflow | done, inert | policy tests 25/25 (9 negative); actionlint clean |
+| 7.2 email | implemented | backend suite (incl. runtime email tests) green |
+
+### Fixed during this checkpoint
+
+- **CSP teardown failure** (production-build run: 2 reports, 1 canary). The
+  cause was the test harness: Playwright's trace DOM snapshotter `fetch()`es
+  `blob:` gallery images, and `connect-src 'self'` correctly blocks it.
+  `playwright.prod.config.ts` now records failure traces without DOM
+  snapshots. The CSP and the teardown check are unchanged.
+- **ST-4 rehearsal failure** (40/41 before). The test never passed its
+  kill hook to the backup. It now does, and asserts the failure is
+  `*_during_copy`.
+- **The rehearsal could not collect** in its container, because `.github`
+  was not copied and the workflow-policy module asserts on import.
+  `run-inside.sh` now copies it.
+- **`verify-image.ps1` was out of date with 7.2**: it had no
+  `RESEND_WEBHOOK_SECRET`, now required in production. 18 checks failed;
+  71/71 pass after the fix (PowerShell 7.7.1).
+- **The EB-1/EB-2 log count raced the image's own HEALTHCHECK.** The edge
+  test's API container now runs with `--no-healthcheck`; 80/80, twice.
+- **Image vulnerabilities:** distribution security updates applied on top of
+  the pinned bases (`apt-get upgrade` in api/backup, `apk upgrade` in web).
+
+### Added
+
+- Tests: `test_backup_concurrency.py` (BT-2..6, 10, 11),
+  `test_backup_watchdog.py` (WD-1..6, VAC-1/2), and a prune test.
+- `packly.cli.backup_prune`. Retention numbers are required, with no
+  defaults: FD-C2 is open.
+- CI jobs "Backup and restore rehearsal" and "Release dry run";
+  `.github/workflows/publish.yml`, inert behind three gates; a narrowed
+  `test_ci_workflow.py`.
+- Docs: `backup-restore.md`, `release-artifacts.md`, `staging-checklist.md`,
+  with updates to `file-storage.md` and `frontend-serving.md`.
+
+### Verified locally (isolated services `packly-p7-postgres-test` :5438, `packly-p7-redis-test` :6383)
+
+| Check | Result |
+|---|---|
+| Backend `pytest -q` | 2965 passed, 7 skipped (POSIX-only), 259 deselected (opt-in) — 7m17s |
+| CI opt-in steps (13: e2e lifecycle, concurrency suites, parity, bench cell, files, scanner) | 207 passed, 0 failed |
+| Ruff lint, format, mypy (CI scope) | clean (289 files formatted; mypy 288 files) |
+| Migration round trip | downgrade base (26), upgrade head (26), `alembic check` clean |
+| Frontend typecheck, lint, unit tests, build | pass; 403/403 tests |
+| `api:check` | types identical; the local failure is CRLF only (`core.autocrlf=true`); CI on Linux unaffected |
+| Production-build browser suite (Chromium) | 55/55; CSP: 1 report = 1 canary |
+| Dev-server browser suite, Firefox | 54 passed, exit 0 (18 min) |
+| Dev-server browser suite, WebKit (Windows) | 50 passed, 1 skipped, 4 timed out (34 min). Rerun alone: 2 of the 4 pass in 21 s and 31 s; the other 2 (access B-C, layout B-E) pass in 1.7 and 1.1 min with `--timeout=240000`, but exceed the 90 s budget. Not an assertion failure; whether Phase 7's sign-in changes contribute is not established; CI (Linux WebKit) is the gate |
+| Backup rehearsal | 56/56, 309 s |
+| Docker-marked tests (production image, TLS, edge, deploy config) | 80/80 |
+| `verify-image.ps1` (PowerShell 7.7.1) | 71/71 |
+| actionlint 1.7.12 (+ shellcheck) | 0 findings |
+| Workflow policy tests | 25/25 |
+
+### Image scan (Syft 1.58.0, Grype 0.124.0, digest-pinned)
+
+- Before the fix: 113 gate failures. After: **12**, all Go code inside the
+  third-party binaries:
+  - Caddy 2.11.9: Go stdlib 1.27.3, `x/net`, `klauspost/compress`;
+  - restic 0.20.0: Go stdlib 1.27.4, `x/net`.
+- Both binaries are the newest releases. **Not suppressed**; this is a
+  founder decision (wait for upstream, build from source, or approve
+  time-boxed exceptions).
+- The api image passes.
+- Sizes: api 396 MB, web 176 MB, backup 530 MB.
+
+### 2026-12-19 update (local evidence; CI not yet run)
+
+- **Production images, four-image gate (api, web, backup, clamav):** rebuilt
+  from this tree. Caddy Candidate A: v2.11.9 source, Go 1.27.5, `x/net`
+  0.64.0, compress 1.20.2. restic 0.20.0 rebuilt with Go 1.27.5, `x/net`
+  0.64.0 and `pkg/sftp` 1.13.13. ClamAV gets Alpine updates. The pinned
+  Grype 0.124.0 gate **PASSED, exit 0**; only Negligible findings with no
+  fix are listed. Ignore list and thresholds unchanged. The 12 Go findings
+  above are resolved by these rebuilds, not suppressed.
+- **Competition demo, five-image gate (separate result):** `deploy/demo/`
+  adds demo-only PostgreSQL 16 + pgvector and Redis 7.4 images.
+  - `deploy/demo/postgres`: pinned pgvector 0.8.1-pg16 plus Debian
+    updates (PostgreSQL 16.16). Gate PASS: 0 failing; findings with no
+    fix are listed.
+  - `deploy/demo/redis`: pinned redis 7.4.12-alpine3.22 plus Alpine
+    updates. Gate PASS: 2 Low, no fix.
+  - The demo runbook makes a fresh five-image scan (api, web, clamav,
+    postgres, redis) on the VM mandatory before startup.
+- Fresh isolated demo initialization verified locally: extensions,
+  non-superuser app role, TLS-only Postgres (non-TLS rejected), Redis TLS,
+  migrations to `a8c4e6f2b9d3`, API ready.
+
+### Open (not done; not to be claimed)
+
+- **Release dry run on GitHub:** not yet run (the local gate passes; see
+  "2026-12-19 update").
+- **Founder decisions:**
+  - FD-C2 (retention);
+  - FD-B5 (Pebble);
+  - FD-UP1 / `idle_in_transaction_session_timeout` (IT-1..IT-4 not
+    implemented, by instruction);
+  - the sign-in-codes-to-suppressed-addresses decision (7.2).
+- **Staging-only evidence:** the real watchdog value (4 h is provisional),
+  restic after SIGKILL over a network, provider permissions, keepalives,
+  restore time, ACME, the HSTS ramp, scanner benchmark 4.B, real email
+  delivery, and collation values. O-4 stays open.
+- **CI evidence:** none yet. Nothing has been pushed, and the new jobs have
+  not run on GitHub.
+- An e2e run before the isolation rule existed used `packly_e2e` on the shared
+  test server (:5434), recreated by `prepare.mjs`. All later runs used the
+  isolated services.

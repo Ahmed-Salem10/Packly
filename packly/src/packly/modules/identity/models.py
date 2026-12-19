@@ -146,6 +146,8 @@ SESSION_REVOKE_REASONS = (
     "email_changed",
     "email_unverified",
     "migration",
+    # Phase 7.1C-2: every session is revoked after a restore from backup.
+    "restore",
 )
 
 

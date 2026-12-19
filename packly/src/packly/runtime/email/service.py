@@ -14,6 +14,21 @@ The handler is idempotent and safe under at-least-once delivery:
 
 A re-run after step 2 succeeded but step 3 did not gets the provider's
 replayed response, so the recipient receives one email.
+
+Phase 7.2 additions:
+
+* **Staleness guard.** A message older than ``EMAIL_MAX_SEND_AGE`` (by the
+  database clock) is never sent; it is closed as ``cancelled`` with
+  ``last_error_code = 'expired'``. The provider's idempotency window is 24
+  hours, so a send after it could duplicate one that already went out; and a
+  late notice (a deadline that passed, an invitation already answered)
+  misleads. This also makes a restored backup safe: an old queued message is
+  never sent late (see ``docs/operations/backup-restore.md``).
+* **Tags.** Every send carries ``packly_message=<message id>``, so the
+  delivery webhook finds its message by id even if the event arrives before
+  step 3 recorded the provider id.
+* Step 3 records the provider id even if the webhook already moved the status
+  on (``delivered`` before ``sent``); only the status change is guarded.
 """
 
 import hashlib
@@ -21,18 +36,22 @@ import uuid
 from typing import Any
 
 import structlog
-from sqlalchemy import select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from packly.core.metrics import EMAIL_SEND
-from packly.core.protection import CircuitBreaker, CircuitOpen
+from packly.core.protection import CircuitOpen
 from packly.modules.identity.models import Users
 from packly.runtime.email.models import EmailMessages, EmailSuppressions
 from packly.runtime.email.provider import (
+    EMAIL_BREAKER,
+    TAG_KIND,
+    TAG_MESSAGE,
     OutgoingEmail,
     PermanentEmailError,
     TransientEmailError,
     get_email_provider,
+    tag_value,
 )
 from packly.runtime.email.templates import TEMPLATES
 from packly.runtime.jobs.enqueue import enqueue
@@ -50,8 +69,11 @@ log = structlog.get_logger("email")
 # Total retry window: sum of min(30 * 2**k, 1800) for 7 retries is well under
 # 4 hours, inside the provider's 24 hour idempotency window.
 SEND_MAX_ATTEMPTS = 8
-# Shared by every worker: 5 consecutive transient failures open it for 60 s.
-EMAIL_BREAKER = CircuitBreaker("email", threshold=5, cooldown_s=60.0)
+# Never send a message queued longer ago than this (database clock). Below
+# the provider's 24 h idempotency window; far above the retry window (~1 h of
+# backoff, plus circuit-breaker deferrals that do not use attempts).
+EMAIL_MAX_SEND_AGE_HOURS = 12
+__all__ = ["EMAIL_BREAKER", "queue_email", "send_email"]
 
 
 def address_hash(address: str) -> str:
@@ -133,6 +155,17 @@ async def send_email(ctx: JobContext, payload: SendEmail) -> dict[str, Any]:
         if message is None or message.status != "queued":
             # Already sent, closed, or deleted with its organization.
             return {"status": message.status if message else "missing"}
+        stale = await session.scalar(
+            select(
+                EmailMessages.created_at
+                < func.now() - text(f"interval '{EMAIL_MAX_SEND_AGE_HOURS} hours'")
+            ).where(EmailMessages.id == message.id)
+        )
+        if stale:
+            await _close(ctx, message.id, "cancelled", "expired")
+            EMAIL_SEND.inc(kind=message.kind, outcome="expired")
+            log.info("email_expired", email_kind=message.kind)
+            return {"status": "cancelled", "reason": "expired"}
         template = TEMPLATES.get(message.kind)
         if template is None:
             await _close(ctx, message.id, "failed", "unknown_template")
@@ -180,7 +213,16 @@ async def send_email(ctx: JobContext, payload: SendEmail) -> dict[str, Any]:
         raise JobDeferred("provider_circuit_open", open_.retry_after) from None
     try:
         provider_id = await get_email_provider().send(
-            OutgoingEmail(address, subject, body, f"email:{payload.message_id}")
+            OutgoingEmail(
+                address,
+                subject,
+                body,
+                f"email:{payload.message_id}",
+                tags=(
+                    (TAG_MESSAGE, str(payload.message_id)),
+                    (TAG_KIND, tag_value(kind)),
+                ),
+            )
         )
     except TransientEmailError as error:
         await EMAIL_BREAKER.record(transient_failure=True)
@@ -204,6 +246,16 @@ async def send_email(ctx: JobContext, payload: SendEmail) -> dict[str, Any]:
                 EmailMessages.id == payload.message_id, EmailMessages.status == "queued"
             )
             .values(status="sent", provider_message_id=provider_id, sent_at=_now())
+        )
+        # A delivery event may have arrived first (matched by tag) and moved
+        # the status on; still record which provider message this was.
+        await session.execute(
+            update(EmailMessages)
+            .where(
+                EmailMessages.id == payload.message_id,
+                EmailMessages.provider_message_id.is_(None),
+            )
+            .values(provider_message_id=provider_id, sent_at=_now())
         )
     EMAIL_SEND.inc(kind=kind, outcome="sent")
     log.info("email_sent", email_kind=kind)

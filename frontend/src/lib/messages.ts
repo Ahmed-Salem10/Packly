@@ -76,6 +76,8 @@ const BY_CODE: Record<string, string | undefined> = {
   file_content_rejected: "رُفض ملف PDF لأنه يحتوي على محتوى نشط (نصوص برمجية).",
   file_empty: "الملف فارغ.",
   storage_quota_exceeded: "امتلأت المساحة المخصصة لملفات منشأتك. احذف ملفات غير مستخدمة أولاً.",
+  // Phase 7.1C: the upload's temporary copy was gone before it was saved.
+  upload_interrupted: "انقطع رفع الملف قبل حفظه. ارفع الملف مرة أخرى.",
   // Phase 4: verification
   verification_already_open: "يوجد طلب توثيق مفتوح بالفعل.",
   verification_cooldown: "لا يمكن إرسال طلب جديد الآن. حاول لاحقاً.",
@@ -177,6 +179,7 @@ export const PHASE_4_CODES = [
   "file_content_rejected",
   "file_empty",
   "storage_quota_exceeded",
+  "upload_interrupted",
   "verification_already_open",
   "verification_cooldown",
   "verification_document_needs_replacement",

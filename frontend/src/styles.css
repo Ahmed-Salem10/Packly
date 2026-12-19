@@ -12,26 +12,34 @@
 /*
  * Packly tokens, recreated from the design reference (design/ is never
  * imported). Changes from the reference, for accessibility:
- * - input borders use the stronger `outline` (#94A3B8 → #64748B on hover)
+ * - input borders use the stronger `outline` (#7D92AC → #5B6E88 on hover, 3:1+)
  *   instead of the hairline, so fields are visible (WCAG 1.4.11);
  * - every interactive element gets a visible 2px focus ring.
  */
 @theme {
-  --color-primary: #6c2bd9;
-  --color-primary-hover: #591ec0;
+  /* Brand (2026-12 identity): blue and cyan. `primary` carries text and
+     filled controls, so it is the deeper blue: 4.67:1 or more as text on
+     every light surface up to surface-low, white text on it 5.17:1 (AA);
+     the bright brand blue and the cyan are for accents, gradients and
+     illustrations only, never for text on white. */
+  --color-primary: #066fc2;
+  --color-primary-hover: #0561ad;
   --color-on-primary: #ffffff;
-  --color-primary-container: #f3eeff;
-  --color-on-primary-container: #3e008e;
+  --color-primary-container: #eaf5ff;
+  --color-on-primary-container: #084a82;
+  --color-brand: #0789e8;
+  --color-brand-cyan: #25b5ea;
+  --color-navy: #102544;
 
-  --color-surface: #f8f9fc;
+  --color-surface: #f5f9fe;
   --color-surface-lowest: #ffffff;
-  --color-surface-low: #f1f3f9;
-  --color-surface-container: #e8ecf4;
-  --color-on-surface: #0f172a;
-  --color-on-surface-variant: #475569;
-  --color-outline: #94a3b8;
-  --color-outline-strong: #64748b;
-  --color-outline-variant: #e2e8f0;
+  --color-surface-low: #eef4fb;
+  --color-surface-container: #e3ecf6;
+  --color-on-surface: #102544;
+  --color-on-surface-variant: #4e5e76;
+  --color-outline: #7d92ac;
+  --color-outline-strong: #5b6e88;
+  --color-outline-variant: #dce8f4;
 
   --color-success: #047857;
   --color-success-container: #ecfdf5;
@@ -67,8 +75,8 @@
   --radius-control: 10px;
   --radius-card: 16px;
 
-  --shadow-card: 0 1px 3px rgb(15 23 42 / 0.04);
-  --shadow-raised: 0 4px 24px rgb(15 23 42 / 0.06);
+  --shadow-card: 0 1px 3px rgb(16 37 68 / 0.05);
+  --shadow-raised: 0 6px 24px rgb(16 37 68 / 0.07);
 
   --ease-out-state: ease-out;
   --ease-enter: cubic-bezier(0.2, 0, 0, 1);

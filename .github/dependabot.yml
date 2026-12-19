@@ -1,8 +1,13 @@
-# Phase 2, Step 2.8 (H4, D6): keep the SHA-pinned GitHub Actions current.
-# Dependabot opens a pull request with the new commit SHA and version comment;
-# it is reviewed and merged like any other change. Version updates need only
-# this file; Dependabot *security* updates are a repository setting
-# (Settings > Code security) that a maintainer enables manually.
+# Phase 2, Step 2.8 (H4, D6) and Phase 7.1A: keep every dependency current.
+# Dependabot opens a pull request per group; each is reviewed, passes the full
+# CI, and is merged by a maintainer like any other change. Version updates
+# need only this file. Dependabot *alerts* and *security updates* are
+# repository settings (Settings > Code security) that a maintainer enables
+# manually; nothing here changes repository settings.
+#
+# cooldown: a release is considered only after it has been public for a few
+# days, so a compromised version that is yanked quickly never reaches a pull
+# request. It applies to version updates only, never to security updates.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -10,5 +15,63 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
     commit-message:
       prefix: "ci"
+
+  # Backend (uv.lock under packly/).
+  - package-ecosystem: uv
+    directory: /packly
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    groups:
+      python-minor-and-patch:
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: "deps(backend)"
+
+  # Frontend (package-lock.json under frontend/).
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    groups:
+      npm-minor-and-patch:
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: "deps(frontend)"
+
+  # Base images pinned by digest in packly/Dockerfile.
+  - package-ecosystem: docker
+    directory: /packly
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "deps(image)"
+
+  # The web image (Phase 7.1B): the Node build stage and the Caddy runtime,
+  # both pinned by digest in frontend/Dockerfile.
+  - package-ecosystem: docker
+    directory: /frontend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "deps(web-image)"

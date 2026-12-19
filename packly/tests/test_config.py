@@ -28,6 +28,9 @@ PROXIES = "10.0.0.0/8"
 # Fake Resend key: carries the sentinel so leak checks can find it.
 RESEND_KEY = f"re_fake_{SENTINEL}_not_a_real_key"
 SENDER = "Packly <no-reply@example.invalid>"
+# Phase 7.2: production requires the webhook signing secret. Fake: base64 of
+# 24 zero-digit bytes, never a real secret.
+WEBHOOK_SECRET = "whsec_MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw"
 
 _ENV_VARS = (
     "APP_ENV",
@@ -45,6 +48,7 @@ _ENV_VARS = (
     "RESEND_API_KEY",
     "EMAIL_FROM",
     "EMAIL_OUTBOX_DIR",
+    "RESEND_WEBHOOK_SECRET",
     "AUTH_ALLOWED_ORIGINS",
     "AUTH_COOKIE_SECURE",
     "SESSION_ABSOLUTE_DAYS",
@@ -98,6 +102,7 @@ def make(**overrides: Any) -> Settings:
         "email_provider": "resend",
         "resend_api_key": RESEND_KEY,
         "email_from": SENDER,
+        "resend_webhook_secret": WEBHOOK_SECRET,
         "auth_allowed_origins": APP_ORIGIN,
         "auth_cookie_secure": True,
         "database_ssl_root_cert": CA_FILE,
@@ -774,6 +779,7 @@ def _without_auth(**overrides: Any) -> dict[str, Any]:
         "email_provider": "resend",
         "resend_api_key": RESEND_KEY,
         "email_from": SENDER,
+        "resend_webhook_secret": WEBHOOK_SECRET,
         "database_ssl_root_cert": CA_FILE,
         "storage_root": "/data/files",
         "scanner_backend": "clamd",
@@ -930,3 +936,60 @@ def test_rfq_min_deadline_may_be_shortened_under_test():
     assert (
         make(app_env="test", rfq_min_deadline_seconds=60).rfq_min_deadline_seconds == 60
     )
+
+
+# ───────────────────────── Phase 7.2: production email ─────────────────────────
+def test_production_requires_the_webhook_signing_secret():
+    with pytest.raises(ConfigError, match="RESEND_WEBHOOK_SECRET is required"):
+        make(resend_webhook_secret=None)
+
+
+def test_development_does_not_require_the_webhook_secret():
+    settings = make(
+        app_env="development",
+        resend_webhook_secret=None,
+        database_ssl_root_cert=None,
+        auth_cookie_secure=False,
+        auth_allowed_origins=DEV_ORIGIN,
+    )
+    assert settings.resend_webhook_secret is None
+
+
+def test_production_refuses_a_key_that_is_not_a_resend_key():
+    with pytest.raises(ConfigError, match="does not look like a Resend API key") as e:
+        make(resend_api_key=f"sk_{SENTINEL}_other_provider")
+    assert_no_leak(e.value)
+
+
+@pytest.mark.parametrize(
+    "sender",
+    [
+        "Packly <no-reply@your-domain>",
+        "Packly <onboarding@resend.dev>",
+        "no-reply@mail.resend.dev",
+    ],
+)
+def test_production_refuses_placeholder_and_shared_test_domains(sender):
+    with pytest.raises(ConfigError, match="placeholder or shared testing domain"):
+        make(email_from=sender)
+
+
+@pytest.mark.parametrize(
+    "sender",
+    ["Packly <@example.invalid>", "Packly <no-reply@localhost>", "a b@x.invalid"],
+)
+def test_production_requires_one_valid_sender_address(sender):
+    with pytest.raises(ConfigError, match="one valid sender address"):
+        make(email_from=sender)
+
+
+@pytest.mark.parametrize("bad", ["\r", "\n", "\x00"])
+def test_production_refuses_header_injection_in_the_sender(bad):
+    with pytest.raises(ConfigError, match="single line"):
+        make(email_from=f"Packly <no-reply@example.invalid>{bad}Bcc: x@y.invalid")
+
+
+def test_production_accepts_a_complete_email_configuration():
+    settings = make()
+    assert settings.resend_webhook_secret is not None
+    assert settings.email_from == SENDER

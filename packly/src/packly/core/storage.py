@@ -37,6 +37,14 @@ class InvalidKey(StorageError):
     pass
 
 
+class ObjectMissing(StorageError):
+    """The object does not exist (a read or rename found nothing)."""
+
+
+class TargetExists(StorageError):
+    """A rename found something already at the target: never ours to remove."""
+
+
 class ObjectTooLarge(StorageError):
     pass
 
@@ -135,7 +143,7 @@ class LocalFileStorage:
         try:
             handle = await anyio.open_file(path, "rb")
         except FileNotFoundError:
-            raise StorageError("object missing") from None
+            raise ObjectMissing("object missing") from None
         async with handle:
             while chunk := await handle.read(CHUNK):
                 yield chunk
@@ -154,8 +162,11 @@ class LocalFileStorage:
             lambda: dst.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         )
         if await anyio.to_thread.run_sync(dst.exists):
-            raise StorageError("target exists")
-        await anyio.to_thread.run_sync(os.replace, src, dst)
+            raise TargetExists("target exists")
+        try:
+            await anyio.to_thread.run_sync(os.replace, src, dst)
+        except FileNotFoundError:
+            raise ObjectMissing("object missing") from None
 
     async def keys(self) -> AsyncIterator[tuple[str, float]]:  # type: ignore[override]
         def scan() -> list[tuple[str, float]]:

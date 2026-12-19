@@ -108,6 +108,10 @@ E2E_DB_OPT_IN = "PACKLY_RUN_E2E_DB_TESTS"
 # Step 2.8: tests that start their own throwaway Docker containers (real
 # PostgreSQL/Redis over TLS, the production image). Opt-in, like e2e_db.
 DOCKER_OPT_IN = "PACKLY_RUN_DOCKER_TESTS"
+# Phase 7.1C-2: backup and restore rehearsal tests; they need pg_dump 16,
+# pg_restore, psql and restic and create their own *_test databases. Run in
+# the rehearsal container (tests/backup_rehearsal/run.sh).
+BACKUP_OPT_IN = "PACKLY_RUN_BACKUP_TESTS"
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -119,13 +123,21 @@ def pytest_configure(config: pytest.Config) -> None:
         "markers",
         f"docker: starts throwaway containers; runs only with {DOCKER_OPT_IN}=1",
     )
+    config.addinivalue_line(
+        "markers",
+        f"backup: backup/restore rehearsal; runs only with {BACKUP_OPT_IN}=1",
+    )
 
 
 def pytest_collection_modifyitems(
     config: pytest.Config, items: list[pytest.Item]
 ) -> None:
-    """Deselect (not skip) ``e2e_db`` and ``docker`` tests unless opted in."""
-    for marker, opt_in in (("e2e_db", E2E_DB_OPT_IN), ("docker", DOCKER_OPT_IN)):
+    """Deselect (not skip) ``e2e_db``, ``docker`` and ``backup`` tests unless opted in."""
+    for marker, opt_in in (
+        ("e2e_db", E2E_DB_OPT_IN),
+        ("docker", DOCKER_OPT_IN),
+        ("backup", BACKUP_OPT_IN),
+    ):
         if os.environ.get(opt_in) == "1":
             continue
         chosen = [item for item in items if item.get_closest_marker(marker)]
@@ -291,3 +303,22 @@ async def make_user(db_session: AsyncSession):
         return user
 
     return _make
+
+
+@pytest.fixture
+def reset_email_breaker():
+    """Phase 7.2: both email senders share one Redis circuit breaker, so
+    injected provider failures in one test must not open it for the next.
+    Synchronous (a sync Redis client on the guarded test URL), so sync and
+    async tests can both use it."""
+    import redis as sync_redis
+
+    from packly.runtime.email.provider import EMAIL_BREAKER
+
+    client = sync_redis.Redis.from_url(GUARD.redis_url)
+    try:
+        client.delete(*EMAIL_BREAKER._keys)
+        yield
+        client.delete(*EMAIL_BREAKER._keys)
+    finally:
+        client.close()

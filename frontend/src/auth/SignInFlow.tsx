@@ -13,6 +13,8 @@ import { Button, Notice, TextField } from "../components/ui";
 import { messageFor } from "../lib/messages";
 
 type Step = { name: "email" } | { name: "code"; email: string } | { name: "profile"; email: string; code: string };
+/** The visible step, for a surrounding layout that adapts to it. */
+export type SignInStep = Step["name"];
 
 const ARABIC_DIGITS = /[٠-٩۰-۹]/g;
 export function latinDigits(value: string): string {
@@ -42,8 +44,21 @@ const profileSchema = z.object({
     }),
 });
 
-export function SignInFlow({ mode, onDone }: { mode: "login" | "register"; onDone: () => void }) {
-  const [step, setStep] = useState<Step>({ name: "email" });
+export function SignInFlow({
+  mode,
+  onDone,
+  onStepChange,
+}: {
+  mode: "login" | "register";
+  onDone: () => void;
+  /** Optional, presentation only: told each time the visible step changes. */
+  onStepChange?: (step: SignInStep) => void;
+}) {
+  const [step, setStepState] = useState<Step>({ name: "email" });
+  const setStep = (next: Step) => {
+    setStepState(next);
+    onStepChange?.(next.name);
+  };
   if (step.name === "email") {
     return <EmailStep mode={mode} onSent={(email) => { setStep({ name: "code", email }); }} />;
   }
