@@ -21,7 +21,7 @@ describe("style nonce (production CSP)", () => {
   });
 
   it("ignores the unprocessed template text of the dev server", () => {
-    expect(styleNonce(withMeta('{{placeholder "http.request.uuid"}}'))).toBeNull();
+    expect(styleNonce(withMeta("{{placeholder `http.request.uuid`}}"))).toBeNull();
   });
 
   it("ignores a missing tag", () => {

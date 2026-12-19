@@ -203,7 +203,7 @@ def test_style_nonce_is_per_response_and_matches_the_page(caddyfile):
     page = INDEX_HTML.read_text(encoding="utf-8")
     meta = re.search(r'<meta name="packly-style-nonce" content="([^>]*)" />', page)
     assert meta is not None
-    assert meta.group(1) == '{{placeholder "http.request.uuid"}}'
+    assert meta.group(1) == "{{placeholder `http.request.uuid`}}"
 
 
 def test_templates_run_only_on_the_app_shell_and_only_for_html(caddyfile):
