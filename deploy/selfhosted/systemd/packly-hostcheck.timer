@@ -1,0 +1,10 @@
+# TEMPLATE, not installed. Runs packly-hostcheck.service every 15 minutes.
+[Unit]
+Description=Packly host checks every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

@@ -601,15 +601,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Build the api, web, backup and clamav images
+      - name: Build the api, web, backup, clamav, postgres and redis images
         run: |
           docker build --tag packly-api:ci packly
           docker build --file frontend/Dockerfile --tag packly-web:ci .
           docker build --target backup --tag packly-backup:ci packly
           docker build --tag packly-clamav:ci deploy/clamav
+          # Self-hosted production datastores (deploy/selfhosted/), built on
+          # the host from these pinned Dockerfiles: same gate as every image.
+          docker build --tag packly-postgres:ci deploy/demo/postgres
+          docker build --tag packly-redis:ci deploy/demo/redis
 
       - name: Scan images and apply the vulnerability gate
-        run: packly/scripts/scan_images.sh "$RUNNER_TEMP/release-scan" api=packly-api:ci web=packly-web:ci backup=packly-backup:ci clamav=packly-clamav:ci
+        run: packly/scripts/scan_images.sh "$RUNNER_TEMP/release-scan" api=packly-api:ci web=packly-web:ci backup=packly-backup:ci clamav=packly-clamav:ci postgres=packly-postgres:ci redis=packly-redis:ci
 
       - name: Upload SBOMs and scan reports
         if: always()
