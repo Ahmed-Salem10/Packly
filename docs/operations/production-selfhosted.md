@@ -741,12 +741,39 @@ with_pgpass() (   # PROD_ENV_NAME DATABASE USER, then `run` options and command
   pc --profile backup run --rm --no-deps -v "$dir/pgpass:/run/pgpass:ro" \
     -e PGPASSFILE=/run/pgpass "$@"
 )
-table_sums() {   # DATABASE: every table's name, row count and content checksum
-  pc exec -T postgres psql -U postgres -d "$1" -v ON_ERROR_STOP=1 -tA <<'SQL'
-SELECT format('SELECT %L, count(*), md5(coalesce(string_agg(md5(t::text),  ORDER BY md5(t::text)), )) FROM public.%I t', tablename, tablename)
+table_sums() {   # DATABASE: name|rows|checksum of every table, then END|<number of tables>
+  pc exec -T postgres psql -X -q -U postgres -d "$1" -v ON_ERROR_STOP=1 -tA <<'SQL'
+SELECT format('SELECT %L, count(*), md5(coalesce(string_agg(md5(t::text), '''' ORDER BY md5(t::text)), '''')) FROM public.%I t', tablename, tablename)
 FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'worker_heartbeats' ORDER BY tablename \gexec
+SELECT 'END', count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'worker_heartbeats';
 SQL
 }
+compare_restored() (   # STAMP: every differing table, then "N table(s) differ"
+  # Fails, and prints no number, unless both databases were read completely.
+  stop() { echo "STOP: $1. Nothing was compared or changed." >&2; exit 1; }
+  [[ $1 =~ ^[0-9]{12}$ ]] || stop "ts must be the 12 digits used for this restore"
+  dir=$(mktemp -d) || stop "no temporary directory"
+  trap 'rm -r "$dir"' EXIT   # names, row counts and checksums only
+  for name in packly "packly_restore_$1"; do
+    table_sums "$name" > "$dir/$name" || stop "$name could not be read"
+    # Only well-formed lines, the end marker last, and as many tables as it says.
+    awk -F'|' '
+      ended { bad = 1 }
+      $1 == "END" { ended = 1; if (NF != 2 || rows == 0 || $2 != rows) bad = 1; next }
+      NF != 3 || $1 == "" || $2 !~ /^[0-9]+$/ || $3 !~ /^[0-9a-f]+$/ || length($3) != 32 { bad = 1 }
+      { rows++ }
+      END { exit !(ended && !bad) }' "$dir/$name" || stop "the result for $name is incomplete"
+  done
+  awk -F'|' '
+    $1 == "END" { next }
+    NR == FNR { live[$1] = $0; next }
+    { if (live[$1] != $0) print $1; delete live[$1] }
+    END { for (name in live) print name }' \
+    "$dir/packly" "$dir/packly_restore_$1" > "$dir/differ" || stop "the comparison failed"
+  sort "$dir/differ" > "$dir/sorted" || stop "the comparison failed"
+  count=$(wc -l < "$dir/sorted") || stop "the comparison failed"
+  cat "$dir/sorted" && echo "$((count)) table(s) differ"
+)
 ADMIN='PACKLY_RESTORE_ADMIN_URL=postgresql://postgres@postgres:5432/postgres?sslmode=verify-full&sslrootcert=/run/packly/db-ca.pem'
 ```
 
@@ -840,23 +867,27 @@ always changes `sessions` (all revoked) and may change `email_messages` and
 backup:
 
 ```bash
-changed=$(diff <(table_sums packly) <(table_sums packly_restore_$ts) | sed -n 's/^[<>] \([^|]*\)|.*/\1/p' | sort -u)
-differing=$(printf '%s' "$changed" | grep -c .)
-printf '%s\n' "$changed" "$differing table(s) differ"
+compare_restored "$ts"
 ```
 
-If that list holds data someone needs, stop here: nothing has changed yet.
+**`STOP` means that there is no result**, not that nothing differs: a database
+could not be read completely. Find out why. Do not go on, and never rename the
+databases by hand.
+
+If the list holds data someone needs, stop here: nothing has changed yet.
 Going on requires typing the number just printed. The discarded state is
 kept, in `packly_pre_restore_$ts` and its files volume, but the application
 will no longer show it.
 
-Switch the database, then the files. Both renames are one transaction, and
-the files follow only if it succeeded: without a restored database, or
-without the right number, this changes nothing.
+Switch the database, then the files. The block compares again itself, so it
+never relies on an earlier result. Both renames are one transaction, and the
+files follow only if it succeeded: without a complete comparison, without a
+restored database, or without the right number, this changes nothing.
 
 ```bash
 accept=<the number of differing tables>
-[ -n "$differing" ] && [ "$accept" = "$differing" ] &&
+report=$(compare_restored "$ts") && [ "${report##*$'\n'}" = "$accept table(s) differ" ] ||
+  { echo "STOP: no complete comparison, or not that number. Nothing was switched." >&2; false; } &&
 pc exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction \
   -c "ALTER DATABASE packly RENAME TO packly_pre_restore_$ts" \
   -c "ALTER DATABASE packly_restore_$ts RENAME TO packly" &&
@@ -976,8 +1007,10 @@ lost.
 operation (`a8c4e6f2b9d3` refuses once used). After 8.3, prefer a corrected
 release: going back discards every write since the final backup. If going back
 is the decision, do the block below, then restore the final backup with
-section 7.2, `run` being the value printed here. 7.2 lists every table that
-differs and does not switch until you type their number. If 8.3 never ran,
+section 7.2, `run` being the value printed here. 7.2 is the only way to put a
+restored database in place: it lists every table that differs, and does not
+switch without a complete comparison and their number. If it says `STOP`,
+stay closed and find out why. If 8.3 never ran,
 only `sessions`, `email_messages`, `jobs`, `alembic_version` and the tables
 the migration changed may appear. Any other name means that something was
 written: stop and find out what.
