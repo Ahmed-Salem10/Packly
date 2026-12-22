@@ -23,56 +23,17 @@
 # Debian 13 (trixie) had no fixed version for any id below on 2026-12-22
 # (security-tracker.debian.org), so `apt-get upgrade` cannot help.
 
-# ───────────── Waiting for a decision ─────────────
-[[finding]]
-ids = [
-  "CVE-2026-6653", # Critical
-  "CVE-2026-74860",
-  "CVE-2026-86138",
-  "CVE-2026-86140",
-  "CVE-2026-86142",
-  "CVE-2026-86143",
-  "CVE-2026-86144",
-]
-packages = ["libxml2"]
-images = ["postgres"]
-status = "pending"
-evidence = """
-The PostgreSQL server is linked against libxml2 for the xml type and functions,
-so the library cannot be removed. Packly has no xml column, calls no xml
-function and builds no SQL from request data, so user data never reaches it.
-Someone who can already run SQL of their own as the application role can parse
-XML, DTDs included (tested): that reaches the parser (6653, 86138) and the
-serializer (86143). The server imports no validation, XPointer or XInclude
-function (86140, 86142, 86144); only the xml2 extension does through libxslt,
-and the application role may not create it (tested). 74860 is in the Python
-bindings, which are not installed. The server publishes no port."""
-reviewed = 2026-12-22
-expires = 2027-03-22
-
-[[finding]]
-ids = ["CVE-2026-95619"]
-packages = ["libstdc++6", "libgcc-s1", "gcc-14-base"]
-images = ["postgres"]
-status = "pending"
-evidence = """
-Overflow in the aligned operator new for enormous sizes. libLLVM (PostgreSQL's
-JIT compiler) is the only program file in the image that calls it. The sizes
-come from LLVM's own tables, not from user data, and no way to reach the
-overflow through Packly is known. That is an argument, not a proof."""
-reviewed = 2026-12-22
-expires = 2027-03-22
-
 # ───────────── Affected code not present or not reachable ─────────────
 [[finding]]
 ids = ["CVE-2026-95619"]
 packages = ["libstdc++6", "libgcc-s1", "gcc-14-base"]
-images = ["api", "backup"]
+images = ["api", "backup", "postgres"]
 status = "not_applicable"
 evidence = """
 No program or library in these images other than libstdc++ itself refers to
 the aligned operator new (_ZnwmSt11align_val_t, _ZnamSt11align_val_t): every
-ELF file was searched."""
+ELF file was searched. In postgres only libLLVM did; it was removed with JIT
+(deploy/demo/postgres/Dockerfile), and the build fails if it comes back."""
 reviewed = 2026-12-22
 expires = 2027-03-22
 

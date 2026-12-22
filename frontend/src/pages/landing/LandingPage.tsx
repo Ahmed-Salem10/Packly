@@ -13,11 +13,7 @@ import {
 } from "../../components/icons";
 import { cx } from "../../components/ui";
 import { CategoryCarousel } from "./CategoryCarousel";
-import { CategoryArt, FactoryArt } from "./illustrations";
-
-/** The hero's packaging photograph, cut out of the Packly showcase image
- *  (transparent background; the WebP is the same image, smaller). */
-const HERO_IMAGE = "/images/landing/hero/packly-hero-packaging";
+import { CategoryArt, FactoryArt, PackagingScene } from "./illustrations";
 
 /** The official Packly logo (design-references/logo.png: transparent mark,
  *  empty margin trimmed, sized 1x/2x/3x for a 40 px height; not recoloured). */
@@ -196,18 +192,7 @@ function Hero() {
           </p>
         </div>
         <div className="relative mx-auto w-full max-w-[38rem]">
-          <picture>
-            <source srcSet={`${HERO_IMAGE}.webp`} type="image/webp" />
-            <img
-              src={`${HERO_IMAGE}.png`}
-              alt="منتجات تغليف من Packly تشمل علب كرتون وأكياس ورقية وأكواب وأكياس تغليف مرنة وطرود."
-              width={1385}
-              height={855}
-              fetchPriority="high"
-              decoding="async"
-              className="h-auto w-full object-contain"
-            />
-          </picture>
+          <PackagingScene className="mx-auto h-auto w-full max-w-[34rem]" />
           <div className="absolute end-[4%] top-[6%] hidden items-center gap-2.5 rounded-card border border-outline-variant bg-surface-lowest px-3.5 py-2.5 shadow-[var(--shadow-raised)] sm:flex">
             <span className="grid size-9 place-items-center rounded-control bg-primary-container text-primary">
               <FactoryIcon size={18} />

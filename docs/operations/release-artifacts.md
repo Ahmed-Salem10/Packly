@@ -112,6 +112,14 @@ changes:
   installed with `apt` in the finished images. Python's `sqlite3` module does
   not work in them. In postgres and backup, `psql` and `pg_dump` are the real
   programs in `/usr/lib/postgresql/16/bin`, not Debian's perl wrappers.
+- **The PostgreSQL server is built without XML and JIT.** Packly uses
+  neither. `libxml2` (1 Critical, 6 High) parsed XML for any database user,
+  and no privilege can prevent that; `libLLVM` was the only caller of the
+  affected function of CVE-2026-95619. `deploy/demo/postgres/Dockerfile`
+  rebuilds only `bin/postgres`, from Debian's signed source package of the
+  installed version, with Debian's patches and options. SQL that uses the xml
+  type or functions answers `unsupported XML feature`. The image is checked by
+  `packly/tests/test_postgres_image.py`.
 - **What is left is triaged** in `security/image-triage.toml`.
 
 Caddy was linked with `go-jose/v3` 3.0.5 (GHSA-mgcc-cww5-fp2q, no fixed v3
