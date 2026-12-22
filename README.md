@@ -198,7 +198,9 @@ Everything a release needs is in the repository: pinned base images, `uv.lock`,
 do the same locally, in Git Bash at the repository root, see
 [`docs/operations/release-artifacts.md`](docs/operations/release-artifacts.md).
 Deploying is described in
-[`docs/operations/production-selfhosted.md`](docs/operations/production-selfhosted.md).
+[`docs/operations/production-selfhosted.md`](docs/operations/production-selfhosted.md);
+the static page for factories, before the application opens, in
+[`docs/operations/landing-page.md`](docs/operations/landing-page.md).
 
 ## Tests
 

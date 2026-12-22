@@ -517,7 +517,7 @@ jobs:
         working-directory: ./packly
         env:
           PACKLY_RUN_DOCKER_TESTS: "1"
-        run: uv run pytest -q tests/test_edge_caddy.py tests/test_edge_review_gate.py
+        run: uv run pytest -q tests/test_edge_caddy.py tests/test_edge_review_gate.py tests/test_landing_page.py
 
       - name: Browser tests against the production build (Chromium)
         working-directory: ./frontend
