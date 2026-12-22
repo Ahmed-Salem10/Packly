@@ -10,8 +10,13 @@
 # its exit code). Both scanners are digest-pinned, run as non-root, without
 # the Docker socket, on the saved archive mounted read-only. Grype runs
 # WITHOUT --fail-on: the threshold is applied by check_vulnerabilities.py
-# (`image` mode) with the reviewed ignores, and any scanner error fails closed.
-# Exit status: the gate's (0 pass, 1 policy failure, 2 audit error).
+# (`image` mode) with the reviewed ignores and the triage of the findings that
+# have no fix, and any scanner error fails closed. For images about to run,
+# set PACKLY_RELEASE_GATE: `1` for production, `review` for the invite-only
+# review site. A finding still `pending` in security/image-triage.toml then
+# fails too, and with `1` also one that was accepted for review only. The
+# result is printed and kept in OUT_DIR/gate.txt. Exit status: the gate's
+# (0 pass, 1 policy failure, 2 audit error).
 set -euo pipefail
 
 GRYPE="anchore/grype:v0.124.0-nonroot@sha256:1f1dad752e12491125b49047ad830c58b511b9a1346111d9136e91b52ff71da2"
@@ -23,6 +28,7 @@ out="${1:?usage: scan_images.sh OUT_DIR NAME=IMAGE...}"
 shift
 [ "$#" -gt 0 ] || { echo "no images given" >&2; exit 2; }
 mkdir -p "$out"
+rm -f "$out/gate.txt"   # an interrupted scan must not leave an older result
 out="$(cd "$out" && pwd)"
 mount="$out"
 # Git Bash on Windows: Docker Desktop needs a Windows path for the bind mount.
@@ -54,9 +60,17 @@ for pair in "$@"; do
   gate_args+=(--report "$name=$out/grype-$name.json" --exit "$name=$code")
 done
 
+release=()
+case "${PACKLY_RELEASE_GATE:-}" in
+  "") ;;
+  1) release=(--release production) ;;
+  review) release=(--release review) ;;
+  *) echo "PACKLY_RELEASE_GATE must be 1, review or unset" >&2; exit 2 ;;
+esac
 summary=()
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then summary=(--summary "$GITHUB_STEP_SUMMARY"); fi
 "${PYTHON:-python3}" "$repo/packly/scripts/check_vulnerabilities.py" image \
   "${gate_args[@]}" \
   --ignores "$repo/security/vulnerability-ignores.toml" \
-  "${summary[@]}"
+  --triage "$repo/security/image-triage.toml" \
+  "${release[@]}" "${summary[@]}" | tee "$out/gate.txt"

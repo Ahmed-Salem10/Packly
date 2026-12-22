@@ -16,12 +16,13 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from tests.docker_helpers import docker
+from tests.docker_helpers import docker, must, remove_container, unique
 
 pytestmark = pytest.mark.docker
 
@@ -106,7 +107,7 @@ if "\\gexec" in (sys.stdin.read() if verb == "exec" and "-tA" in rest else ""):
     changed = "_restore_" in text
     # Two of these run at once (diff): read-only, so the state is not saved.
     if changed and fail == "norestore": sys.exit("database does not exist")
-    print("\n".join(f"{t}|1|{'x' if changed and t in ('sessions', 'jobs', 'rfqs') else 'y'}" for t in ("files", "jobs", "rfqs", "sessions", "users"))); sys.exit()
+    print("\n".join(f"{t}|1|{('a' if changed and t in ('sessions', 'jobs', 'rfqs') else 'b') * 32}" for t in ("files", "jobs", "rfqs", "sessions", "users"))); print("END|5"); sys.exit()
 if "RENAME" in text: event("rename"); done(1 if fail == "norestore" else 0)
 event(verb); done()
 """
@@ -348,3 +349,240 @@ def test_switch_lists_what_is_discarded_and_needs_that_exact_number():
     assert [e["what"] for e in right["events"]][-2:] == ["rename", "files switch"]
     # Without a restored database the files are never touched.
     assert "files switch" not in [e["what"] for e in missing["events"]]
+
+
+# ──────────── the same comparison, against a real PostgreSQL ────────────
+# The stand-in above accepts any SQL. Here the documented text runs against
+# PostgreSQL 16, and the restored database is a real pg_dump/pg_restore copy.
+# The container has no network and its server listens on a socket only.
+PG_IMAGE = "pgvector/pgvector:pg16"
+STAMP = "202612220000"
+# A script on standard input; on Windows, text input arrives with CRLF.
+BASH = ("bash", "-c", "tr -d '\\r' | bash -s")
+
+PG_SETUP = r"""
+set -e
+install -d -o postgres /data
+gosu postgres initdb -D /data -A trust > /dev/null
+gosu postgres pg_ctl -D /data -o '-c listen_addresses=' -w start > /dev/null
+mkdir -p /fake /opt/packly/env /opt/packly/releases
+printf 'PACKLY_POSTGRES_IMAGE=image\n' > /opt/packly/env/prod.env
+cat > /fake/docker <<'FAKE'
+#!/bin/bash
+# `docker compose ... exec -T postgres psql ARGS` runs the real psql here.
+case " $* " in
+  *" exec -T postgres psql "*)
+    while [ "$1" != psql ]; do shift; done; shift
+    case "$FAULT: $* " in
+      "no connection:"*"-d packly "*) export PGHOST=/nonexistent ;;
+      "cut off:"*"-d packly_restore_"*" -tA "*) psql "$@" | head -n -1; exit 0 ;;
+      "table lost:"*"-d packly_restore_"*" -tA "*) psql "$@" | sed 2d; exit 0 ;;
+      "goes on:"*"-d packly_restore_"*" -tA "*) psql "$@"; echo 'x|1|0'; exit 0 ;;
+      "silent:"*" -tA "*) exit 0 ;;
+    esac
+    exec psql "$@" ;;
+  *"/live"*) echo "FILES SWITCHED" ;;
+esac
+FAKE
+printf '#!/bin/sh\nexit 0\n' > /fake/systemctl
+chmod 755 /fake/docker /fake/systemctl
+"""
+
+PG_RESET = r"""
+q() { psql -X -q -U postgres -v ON_ERROR_STOP=1 "$@"; }
+for d in $(q -tAc "select datname from pg_database where datname like 'packly%'"); do q -c "drop database $d with (force)"; done
+q -c 'create database packly'
+q -d packly <<'SQL'
+create extension vector;
+create table alembic_version (version_num text primary key);
+insert into alembic_version values ('old');
+create table users (id uuid primary key, name text, at timestamptz default now());
+insert into users select gen_random_uuid(), 'user ' || n from generate_series(1, 300) n;
+create table rfqs (id int, body jsonb, price numeric(12, 2), embedding vector(3), note text);
+insert into rfqs select n, jsonb_build_object('n', n), n / 7.0, '[1,2,3]', E'line\n|pipe|' from generate_series(1, 50) n;
+create table sessions (id int, revoked boolean); insert into sessions values (1, false), (2, false);
+create table jobs (id int); insert into jobs values (1), (2);
+create table files (id int);
+create table "Odd name" (id int);
+create table worker_heartbeats (id int);
+SQL
+q -c "create database packly_restore_@TS@"
+pg_dump -U postgres -Fc packly | pg_restore -U postgres -d "packly_restore_@TS@" --exit-on-error
+""".replace("@TS@", STAMP)
+
+CHANGES = f"""
+q -d packly -c "insert into rfqs (id) values (51)" -c "update users set name = 'changed' where name = 'user 7'" \\
+  -c 'delete from jobs where id = 2' -c 'create table added_by_migration (id int)' -c 'insert into worker_heartbeats values (1)'
+q -d packly_restore_{STAMP} -c 'update sessions set revoked = true' -c 'create table only_restored (id int)'
+"""
+CHANGED = ["added_by_migration", "jobs", "only_restored", "rfqs", "sessions", "users"]
+
+
+@pytest.fixture(scope="module")
+def postgres() -> Iterator[str]:
+    name = unique("restore")
+    must(
+        "run", "-d", "--name", name, "--network", "none",
+        "--entrypoint", "sleep", PG_IMAGE, "600",
+    )  # fmt: skip
+    try:
+        must("exec", "-i", name, *BASH, stdin=PG_SETUP)
+        yield name
+    finally:
+        remove_container(name)
+
+
+def _live_blocks() -> tuple[str, str]:
+    live = _section("### 7.2 ", "## 8. ")
+    compare, switch = _blocks(
+        live[live.index("**See what this restore discards.**") :]
+    )[:2]
+    return compare, switch
+
+
+def _on_postgres(
+    name: str, prepare: str, script: str, *, fault: str = "", helpers: str = HELPERS
+) -> tuple[str, str, set[str]]:
+    """Fresh databases, then the script; returns stdout, stderr and the names
+    of the databases that exist afterwards."""
+    must("exec", "-i", name, *BASH, stdin="set -e\n" + PG_RESET + prepare)
+    done = docker(
+        "exec", "-i", "-e", f"FAULT={fault}", name, *BASH,
+        stdin=f"export PATH=/fake:$PATH\n{helpers}\nimg=image\nts={STAMP}\n{script}",
+    )  # fmt: skip
+    listed = must(
+        "exec", name, "psql", "-X", "-U", "postgres", "-tAc",
+        "select datname from pg_database where datname like 'packly%'",
+    )  # fmt: skip
+    return done.out, done.err, set(listed.split())
+
+
+UNTOUCHED = {"packly", f"packly_restore_{STAMP}"}
+SWITCHED = {"packly", f"packly_pre_restore_{STAMP}"}
+
+
+def _accept(number: object) -> str:
+    return _live_blocks()[1].replace("<the number of differing tables>", str(number))
+
+
+def test_real_comparison_names_every_changed_table(postgres):
+    compare, _ = _live_blocks()
+    out, err, _ = _on_postgres(postgres, CHANGES, compare)
+    assert out.splitlines() == [*CHANGED, f"{len(CHANGED)} table(s) differ"], err
+    # An unchanged pg_dump/pg_restore copy really compares as equal.
+    out, err, _ = _on_postgres(postgres, "", compare)
+    assert out.splitlines() == ["0 table(s) differ"], err
+
+
+def test_real_switch_needs_the_exact_number(postgres):
+    for number in (
+        "",
+        0,
+        len(CHANGED) - 1,
+        len(CHANGED) + 1,
+        "*",
+        "6 table(s) differ\n6",
+    ):
+        accept = _accept(f"'{number}'")
+        out, err, databases = _on_postgres(postgres, CHANGES, accept)
+        assert "STOP" in err, number
+        assert (databases, "FILES SWITCHED" in out) == (UNTOUCHED, False), number
+    out, err, databases = _on_postgres(postgres, CHANGES, _accept(len(CHANGED)))
+    assert (databases, "FILES SWITCHED" in out) == (SWITCHED, True), err
+
+
+# The text of the SQL as it was once merged: its quotes were lost.
+BROKEN_SQL = HELPERS.replace("""'\'''""", "")
+LOCKED = f"""
+q -c "alter database packly_restore_{STAMP} set lock_timeout = '300ms'"
+(psql -X -q -U postgres -d packly_restore_{STAMP} -c 'begin; lock table rfqs; select pg_sleep(20)' > /dev/null 2>&1 &) ; sleep 1
+"""
+NO_TABLES = f"""
+q -c 'drop database packly_restore_{STAMP}' -c 'create database packly_restore_{STAMP}'
+"""
+
+
+@pytest.mark.parametrize(
+    ("prepare", "fault", "helpers"),
+    [
+        pytest.param("", "", BROKEN_SQL, id="malformed SQL"),
+        pytest.param("", "no connection", HELPERS, id="no connection"),
+        pytest.param(LOCKED, "", HELPERS, id="server error half way"),
+        pytest.param("", "cut off", HELPERS, id="output cut off"),
+        pytest.param("", "table lost", HELPERS, id="a table lost"),
+        pytest.param("", "goes on", HELPERS, id="output after the end"),
+        pytest.param("", "silent", HELPERS, id="no output, no error"),
+        pytest.param(NO_TABLES, "", HELPERS, id="restored database empty"),
+        pytest.param(
+            f"q -c 'drop database packly_restore_{STAMP}'\n", "", HELPERS,
+            id="no restored database",
+        ),
+        pytest.param("", "", PC, id="helpers not defined"),
+    ],
+)  # fmt: skip
+def test_real_comparison_fails_closed(postgres, prepare, fault, helpers):
+    """An error is never "0 table(s) differ", and no number gets past it, not
+    even with the variables of an earlier, successful comparison."""
+    if helpers is BROKEN_SQL:
+        assert helpers != HELPERS
+    compare, _ = _live_blocks()
+    stale = "differing=0\nreport='0 table(s) differ'\nchanged=\n"
+    for number in (0, "", 1):
+        script = stale + compare + _accept(f"'{number}'")
+        out, err, databases = _on_postgres(
+            postgres, prepare, script, fault=fault, helpers=helpers
+        )
+        assert "table(s) differ" not in out
+        assert "STOP" in err
+        assert "FILES SWITCHED" not in out
+        assert f"packly_pre_restore_{STAMP}" not in databases
+        assert "packly" in databases
+
+
+def test_real_switch_compares_again_itself(postgres):
+    """Written after the operator looked: the number no longer fits."""
+    compare, _ = _live_blocks()
+    late = "psql -X -q -U postgres -d packly -c 'insert into files values (1)'\n"
+    out, err, databases = _on_postgres(postgres, "", compare + late + _accept(0))
+    assert out.splitlines() == ["0 table(s) differ"]
+    assert "STOP" in err and databases == UNTOUCHED
+
+
+@pytest.mark.parametrize("stamp", ["", "2026", "202612220000; x", "20261222000a"])
+def test_real_comparison_refuses_a_wrong_stamp(postgres, stamp):
+    script = f"ts='{stamp}'\n" + _live_blocks()[0] + _accept(0)
+    out, err, databases = _on_postgres(postgres, "", script)
+    assert "table(s) differ" not in out and "STOP: ts must be" in err
+    assert databases == UNTOUCHED
+
+
+def test_rollback_after_a_migration_goes_through_the_comparison(postgres):
+    """8.4, then 7.2: the only documented rename to `packly` is the guarded one."""
+    renames = re.findall(r"RENAME TO packly\b(?!_)", RUNBOOK)
+    compare, switch = _live_blocks()
+    assert len(renames) == switch.count('RENAME TO packly"') == 1
+    assert switch.index("compare_restored") < switch.index("ALTER DATABASE")
+    rollback = _section("### 8.4 ", "Never, without an explicit decision")
+    [undo] = _blocks(rollback)
+    for word in ("ALTER DATABASE", "RENAME", "restore", "psql", "pc up", "pc start"):
+        assert word not in undo, word
+    assert "section 7.2" in rollback
+
+    undo = undo.replace("<the commit to undo, full 40 hex>", NEW)
+    release = f"""
+mkdir -p /opt/packly/releases/{OLD}
+echo old > /opt/packly/env/prod.env.before-{NEW}
+echo releases/{OLD} > /opt/packly/releases/{NEW}.previous
+echo 0123abcd > /opt/packly/releases/{NEW}.final-backup
+q -d packly -c "update alembic_version set version_num = 'new'" -c 'alter table users add column extra int' \\
+  -c 'create table added_by_migration (id int)'
+"""
+    changed = ["added_by_migration", "alembic_version", "users"]
+    out, err, databases = _on_postgres(
+        postgres, release, undo + compare + _accept(0), helpers=BROKEN_SQL
+    )
+    assert "final backup: 0123abcd" in out, err
+    assert "STOP" in err and databases == UNTOUCHED
+    out, err, databases = _on_postgres(postgres, release, undo + compare + _accept(3))
+    assert "\n".join([*changed, "3 table(s) differ"]) in out, err
+    assert (databases, "FILES SWITCHED" in out) == (SWITCHED, True), err

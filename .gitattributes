@@ -1,0 +1,3 @@
+# Shell scripts are copied or mounted into Linux containers, where bash rejects
+# Windows line endings. Everything else follows each developer's own git setting.
+*.sh text eol=lf

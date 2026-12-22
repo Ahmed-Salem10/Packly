@@ -13,6 +13,9 @@
 // Linux (CI): host networking, so Caddy reaches the backend on 127.0.0.1.
 // Elsewhere (Docker Desktop): published ports and host.docker.internal.
 import { execFileSync, spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { REVIEW, REVIEWER, REVIEW_COOKIE } from "./review.mjs";
 
 const NAME = "packly-e2e-web";
 const image = process.env.PACKLY_WEB_IMAGE ?? "packly-web:ci";
@@ -27,6 +30,22 @@ function remove() {
   }
 }
 
+/** Review mode: an accounts file with one reviewer, as the runbook makes it. */
+function reviewArgs() {
+  const file = path.resolve(import.meta.dirname, ".run", "review-accounts");
+  const hash = execFileSync(
+    "docker",
+    ["run", "--rm", "-i", "--network", "none", "--entrypoint", "caddy", image, "hash-password", "--bcrypt-cost", "4"],
+    { input: `${REVIEWER.password}\n`, encoding: "utf-8" },
+  ).trim();
+  fs.writeFileSync(file, `${REVIEWER.username} ${hash}\n`);
+  return [
+    "-e", "PACKLY_EDGE_ACCESS=review",
+    "-e", `PACKLY_REVIEW_COOKIE=${REVIEW_COOKIE.value}`,
+    "--mount", `type=bind,source=${file},target=/run/packly-review/accounts,readonly`,
+  ];
+}
+
 remove();
 const args = [
   "run", "--name", NAME,
@@ -36,6 +55,7 @@ const args = [
   "-e", "PACKLY_SITE_ADDRESS=localhost",
   "-e", "PACKLY_TLS_ISSUER=internal",
   "-e", "PACKLY_CSP_EXTRA=; report-uri /csp-report",
+  ...(REVIEW ? reviewArgs() : []),
   ...(hostNetwork
     ? [
         "--network", "host",

@@ -13,7 +13,9 @@ hardening), 3 (platform runtime: jobs, email, notifications, files) and 4
 malware-scanned uploads and the verification workflow) are merged into
 `main` (Phase 3 through PR #15, merge commit `d49637a`; Phase 4 through PR
 #16, merge commit `67f2278`). Phase 5 (RFQs, quotations, award and orders)
-is merged through PR #18 (merge commit `99224c0`). Release stays blocked on the
+is merged through PR #18 (merge commit `99224c0`), Phase 6A (deterministic
+factory suggestions) through PR #20, and the self-hosted production files
+(`deploy/selfhosted/`) through PR #34. Release stays blocked on the
 conditions P1–P8 of `docs/phase-4/phase-4-threat-model.md`, which include
 the Step 4.B scanner benchmark (not run: it needs a staging host). Progress
 and decisions are tracked in [`PROGRESS.md`](PROGRESS.md).
@@ -21,12 +23,17 @@ and decisions are tracked in [`PROGRESS.md`](PROGRESS.md).
 ## Repository layout
 
 ```
-.github/workflows/ci.yml   CI: lint, types, migrations, tests
+.github/workflows/         CI (lint, types, migrations, tests, browsers, image scan), dependency audit
 packly/                    Backend service (Python package, migrations, tests, Docker)
+frontend/                  React application, its browser tests and the web image (Caddy)
+deploy/                    Production Compose files, Caddy, ClamAV, self-hosted datastores and host jobs
+security/                  Reviewed vulnerability exceptions and image findings
+docs/                      Designs, decisions and operations runbooks
 PROGRESS.md                Phase status, verification evidence, decisions, limitations
 ```
 
-Backend details: [`packly/README.md`](packly/README.md).
+Backend details: [`packly/README.md`](packly/README.md). Frontend:
+[`frontend/README.md`](frontend/README.md).
 
 ## Architecture
 
@@ -150,6 +157,49 @@ every new session, so run the check in each session before migrating.
 The container command always targets the development database: Compose builds
 the backend's `DATABASE_URL` from the `postgres` service name.
 
+### 4. Update an existing working copy
+
+After pull requests are merged into `main` on GitHub (PowerShell, anywhere
+inside the working copy):
+
+```powershell
+Set-Location (git rev-parse --show-toplevel)   # the repository root
+git status --short                             # must print nothing: commit your work on a branch first
+git fetch --prune origin
+git switch main
+git pull --ff-only origin main                 # stops instead of merging if main has local commits
+
+cd packly
+uv sync --locked                               # exactly uv.lock
+docker compose up -d
+uv run alembic upgrade head                    # check DATABASE_URL first, see step 3
+cd ..\frontend
+npm ci                                         # exactly package-lock.json
+```
+
+`.env` and `.env.test` are gitignored, so none of this touches them. Compare
+them with `.env.example` and `.env.test.example` when a setting is reported
+as missing. Start new work with `git switch -c <branch>` from `main`.
+
+Shell scripts always have LF line endings (`.gitattributes`). A working copy
+older than that file keeps the old endings until the scripts are written
+again. Do this once, because Linux containers cannot run the old ones:
+
+```powershell
+git ls-files '*.sh' | ForEach-Object { Remove-Item $_ }   # run at the repository root
+git checkout -- '*.sh'
+```
+
+### 5. Build and check a release
+
+Everything a release needs is in the repository: pinned base images, `uv.lock`,
+`package-lock.json`, and the Go module files for Caddy and restic. The CI job
+"Release dry run" builds and scans all six images for every pull request. To
+do the same locally, in Git Bash at the repository root, see
+[`docs/operations/release-artifacts.md`](docs/operations/release-artifacts.md).
+Deploying is described in
+[`docs/operations/production-selfhosted.md`](docs/operations/production-selfhosted.md).
+
 ## Tests
 
 Tests run only against dedicated, disposable test services, never against
@@ -218,7 +268,9 @@ Phase 2 Steps 2.0–2.5 have run on GitHub Actions, including the
 was completed through PRs #8–#10.
 
 The browser tests run as one job per browser (Chromium, Firefox, WebKit),
-each with a 30-minute limit and its own report and failure traces; the
+each with a 30-minute limit and its own report and failure traces (WebKit
+against the production build, see
+[`docs/operations/frontend-serving.md`](docs/operations/frontend-serving.md)); the
 backend job runs every `e2e_db` concurrency module as its own step
 (`packly/README.md`).
 

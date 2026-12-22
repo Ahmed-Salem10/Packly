@@ -224,6 +224,33 @@ def test_workflows_use_no_repository_secrets(path):
     assert "secrets." not in path.read_text(encoding="utf-8")
 
 
+def test_every_browser_runs_the_whole_suite_without_retries():
+    """WebKit runs against the production build, not the dev server, but it
+    runs everything: no filter, no retry, no skipped test."""
+    job = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))["jobs"][
+        "e2e"
+    ]
+    matrix = {m["browser"]: m["config"] for m in job["strategy"]["matrix"]["include"]}
+    assert matrix == {
+        "chromium": "playwright.config.ts",
+        "firefox": "playwright.config.ts",
+        "webkit": "playwright.prod.config.ts",
+    }
+    run = [s["run"] for s in job["steps"] if s.get("name") == "Browser tests"]
+    assert run == [
+        "npm run e2e -- -c ${{ matrix.config }} --project=${{ matrix.browser }}"
+    ]
+    frontend = WORKFLOWS.parents[1] / "frontend"
+    base = (frontend / "playwright.config.ts").read_text(encoding="utf-8")
+    prod = (frontend / "playwright.prod.config.ts").read_text(encoding="utf-8")
+    assert "retries: 0" in base and "...base," in prod
+    for word in ("retries", "grep", "testIgnore", "testMatch"):
+        assert word not in prod, word
+    spec = (frontend / "e2e" / "auth-browser.spec.ts").read_text(encoding="utf-8")
+    bt10 = spec[spec.index('test("BT10: ') :].split("\n});\n", 1)[0]
+    assert "test.skip" not in bt10 and "setTimeout" not in bt10
+
+
 def test_dependabot_watches_github_actions():
     text = (WORKFLOWS.parent / "dependabot.yml").read_text(encoding="utf-8")
     assert re.search(r"^\s*- package-ecosystem: github-actions$", text, re.MULTILINE)

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
-import { CATEGORY_CARDS, imageSrc, type CategoryCard } from "./categoryImages";
+import { CATEGORIES, type Category } from "./categories";
+import { CategoryArt } from "./illustrations";
 
 /**
- * One compact horizontal row of packaging cards under the hero: a product
- * photograph, the packaging type's name below. Native horizontal scrolling
+ * One compact horizontal row of packaging cards under the hero: a drawing of
+ * the product, the packaging type's name below. Native horizontal scrolling
  * (touch swipe, trackpad, keyboard focus) with scroll snapping; the two
  * round buttons page by about one view. Works in RTL: "next" moves toward the
  * reading direction's end, whatever sign the browser gives scrollLeft.
@@ -22,20 +23,11 @@ function Chevron({ pointsTo }: { pointsTo: "left" | "right" }) {
   );
 }
 
-function Card({ item }: { item: CategoryCard }) {
+function Card({ item }: { item: Category }) {
   return (
     <Link to="/register" className="group flex flex-col gap-2 rounded-card focus-visible:outline-offset-4">
-      <span className="block aspect-square overflow-hidden rounded-card bg-[#f3f4f6] transition-shadow duration-200 group-hover:shadow-[var(--shadow-raised)] motion-reduce:transition-none">
-        <img
-          src={imageSrc(item)}
-          alt=""
-          width={400}
-          height={400}
-          loading="lazy"
-          decoding="async"
-          draggable={false}
-          className="size-full select-none object-cover"
-        />
+      <span className="grid aspect-square place-items-center overflow-hidden rounded-card bg-primary-container p-4 transition-shadow duration-200 group-hover:shadow-[var(--shadow-raised)] motion-reduce:transition-none">
+        <CategoryArt code={item.type} />
       </span>
       <span className="px-0.5 text-[0.9375rem] font-bold leading-6 text-navy transition-colors duration-200 group-hover:text-primary motion-reduce:transition-none">
         {item.label}
@@ -113,8 +105,8 @@ export function CategoryCarousel() {
           ref={listRef}
           className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto overscroll-x-contain px-4 pb-2 [scrollbar-width:none] sm:-mx-6 sm:scroll-px-6 sm:gap-3 sm:px-6 [&::-webkit-scrollbar]:hidden"
         >
-          {CATEGORY_CARDS.map((item) => (
-            <li key={item.id} className="w-[34vw] max-w-[10rem] shrink-0 snap-start sm:w-[10.5rem] sm:max-w-none lg:w-[11.75rem]">
+          {CATEGORIES.map((item) => (
+            <li key={item.type} className="w-[34vw] max-w-[10rem] shrink-0 snap-start sm:w-[10.5rem] sm:max-w-none lg:w-[11.75rem]">
               <Card item={item} />
             </li>
           ))}

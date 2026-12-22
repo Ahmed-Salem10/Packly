@@ -6,6 +6,7 @@ import base, { APP } from "./playwright.config";
 // https://localhost:5443, instead of the Vite dev server. Run:
 //   docker build -f frontend/Dockerfile -t packly-web:ci .   (repository root)
 //   node e2e/prepare.mjs && npx playwright test -c playwright.prod.config.ts --project chromium
+// (or --project webkit)
 // The browser reports every Content-Security-Policy violation to Caddy, and
 // e2e/web-container-teardown.mjs fails the run if there was any.
 const servers = Array.isArray(base.webServer) ? base.webServer : [];
@@ -24,7 +25,14 @@ export default defineConfig({
     // network and screenshots are still recorded. The CSP is unchanged.
     trace: { mode: "retain-on-failure", snapshots: false, screenshots: true, sources: true },
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    // WebKit's CI run uses this build, not the dev server: on Linux, tabs that
+    // load Vite's dozens of unbundled modules at the same moment sometimes
+    // never get an answer for one of them, and wait forever. The production
+    // build has no such files (docs/operations/frontend-serving.md).
+    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+  ],
   webServer: servers.map((server) =>
     server.command === "npx vite"
       ? {

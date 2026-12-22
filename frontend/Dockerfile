@@ -33,9 +33,12 @@ RUN npm run build
 # ───────────────────────── Caddy (patched toolchain) ─────────────────────────
 # Caddy v2.11.9 from its verified module source, built like the official
 # release (module path "caddy", the release's own cmd/caddy/main.go, tags
-# nobadger,nomysql,nopgx, -trimpath, CGO off, stripped) but with Go 1.27.5 and
-# fixed golang.org/x/net and klauspost/compress (deploy/caddy/build/go.mod;
-# Phase 7.1D-1). The official 2.11.9 binary (Go 1.27.3, x/net 0.60.0) carries
+# nobadger,nomysql,nopgx, -trimpath, CGO off, stripped) but with Go 1.27.5,
+# fixed golang.org/x/net and klauspost/compress, and smallstep/certificates
+# 0.31.0 (deploy/caddy/build/go.mod; Phase 7.1D-1). The latter replaces
+# go-jose/v3, which has no release without GHSA-mgcc-cww5-fp2q, by the fixed
+# go-jose/v4; the build fails if v3 is linked again.
+# The official 2.11.9 binary (Go 1.27.3, x/net 0.60.0) carries
 # GO-2026-7051, reachable through the TLS server name. Every module hash is
 # pinned by go.sum and checked against sum.golang.org; the build fails if the
 # Caddy version or the x/net version differs. Return to the official binary
@@ -55,7 +58,9 @@ RUN go mod download \
     && cp "$(go env GOMODCACHE)/github.com/caddyserver/caddy/v2@v2.11.9/cmd/caddy/main.go" ./main.go \
     && go build -trimpath -tags nobadger,nomysql,nopgx -ldflags="-s -w" -o /caddy . \
     && /caddy version | grep -qx 'v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=' \
-    && go version -m /caddy | grep -q 'golang.org/x/net[[:space:]]*v0.64.0'
+    && go version -m /caddy | grep -q 'golang.org/x/net[[:space:]]*v0.65.0' \
+    && go version -m /caddy | grep -q 'go-jose/go-jose/v4[[:space:]]*v4.1.9' \
+    && ! go version -m /caddy | grep -q 'go-jose/go-jose/v3'
 
 # ───────────────────────── Runtime ─────────────────────────
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS runtime
@@ -75,11 +80,12 @@ RUN apk upgrade --no-cache \
  && apk del --no-cache curl libcap libcap-utils libcap-setcap libcap-getcap \
  && addgroup -S -g 10002 web \
  && adduser -S -D -H -u 10002 -G web -s /sbin/nologin web \
- && mkdir -p /data /config \
+ && mkdir -p /data /config /etc/caddy/access \
  && chown 10002:10002 /data /config \
  && chmod 0700 /data /config
 
 COPY --chown=root:root --chmod=0444 deploy/caddy/Caddyfile /etc/caddy/Caddyfile
+COPY --chown=root:root --chmod=0444 deploy/caddy/access/open.caddy deploy/caddy/access/review.caddy /etc/caddy/access/
 COPY --from=build --chown=root:root /build/dist /srv
 
 USER 10002:10002

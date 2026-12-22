@@ -21,6 +21,13 @@ The CI job **Release dry run** builds all three images and runs
   (`ecosystem = "image"`). The usual exception rules apply: 90-day maximum,
   approver required, and expired or stale entries fail. Any scanner error
   fails closed.
+- A High or Critical finding **without** a fix fails too, unless
+  `security/image-triage.toml` says it is `not_applicable` (with evidence),
+  `accepted` (by a named person, for `review` or `production`) or `pending`. A
+  `pending` finding passes a pull request but fails every release.
+  `PACKLY_RELEASE_GATE=1`, set by the publish workflow and by the runbook, also
+  fails on a risk accepted for `review` only; `PACKLY_RELEASE_GATE=review` is
+  for the invite-only site. The result is kept in `gate.txt`.
 - The SBOMs and Grype reports are uploaded as the `release-dry-run-sbom`
   artifact, kept for 7 days.
 - Nothing is pushed, signed or attested. The job has no write scope.
@@ -31,8 +38,16 @@ Run it locally the same way:
 docker build --tag packly-api:ci packly
 docker build --file frontend/Dockerfile --tag packly-web:ci .
 docker build --target backup --tag packly-backup:ci packly
-packly/scripts/scan_images.sh /tmp/release-scan api=packly-api:ci web=packly-web:ci backup=packly-backup:ci
+docker build --tag packly-clamav:ci deploy/clamav
+docker build --tag packly-postgres:ci deploy/demo/postgres
+docker build --tag packly-redis:ci deploy/demo/redis
+packly/scripts/scan_images.sh ../release-scan api=packly-api:ci web=packly-web:ci \
+  backup=packly-backup:ci clamav=packly-clamav:ci postgres=packly-postgres:ci redis=packly-redis:ci
 ```
+
+On Windows use Git Bash, and `PYTHON=python` in front of the last command if
+`python3` is not installed. Put `PACKLY_RELEASE_GATE=1` in front for the
+release rule.
 
 ### Scan results (local, 2026-12-18; Grype DB built 2026-12-18)
 
@@ -80,8 +95,38 @@ module pins in `packly/build/restic/`). With them, the local four-image gate
 
 The upgrade layer adds about 10–40 MB per image. High and Critical findings
 with no fix, or that Debian marks `wont-fix` (for example perl-base,
-util-linux and glibc entries), are reported but do not fail the gate
-(FD-D3: "High/Critical **with a fix available** fails").
+util-linux and glibc entries), were at that time reported without failing the
+gate (FD-D3: "High/Critical **with a fix available** fails").
+
+### Unfixed findings and package removal (2026-12-22)
+
+Until 2026-12-22 the gate passed every finding without a fix, so a green scan
+still held 19 Critical findings. `apt-get upgrade` could not help: Debian 13
+has no fixed version of these packages in any of its repositories. Two
+changes:
+
+- **The tools nobody runs are removed** from the api, backup and postgres
+  images, as the last package step: perl, util-linux and mount, the SQLite
+  library, ncurses-bin and, for postgres, GnuPG. The build fails if one comes
+  back. `dpkg` considers some of them essential, so nothing more can be
+  installed with `apt` in the finished images. Python's `sqlite3` module does
+  not work in them. In postgres and backup, `psql` and `pg_dump` are the real
+  programs in `/usr/lib/postgresql/16/bin`, not Debian's perl wrappers.
+- **The PostgreSQL server is built without XML and JIT.** Packly uses
+  neither. `libxml2` (1 Critical, 6 High) parsed XML for any database user,
+  and no privilege can prevent that; `libLLVM` was the only caller of the
+  affected function of CVE-2026-95619. `deploy/demo/postgres/Dockerfile`
+  rebuilds only `bin/postgres`, from Debian's signed source package of the
+  installed version, with Debian's patches and options. SQL that uses the xml
+  type or functions answers `unsupported XML feature`. The image is checked by
+  `packly/tests/test_postgres_image.py`.
+- **What is left is triaged** in `security/image-triage.toml`.
+
+Caddy was linked with `go-jose/v3` 3.0.5 (GHSA-mgcc-cww5-fp2q, no fixed v3
+release) through its internal-CA module: caddypki, `smallstep/certificates`,
+`go.step.sm/crypto`. `go mod why` in `deploy/caddy/build/` denies it because
+`main.go` is only added during the build. `smallstep/certificates` 0.31.0 uses
+the fixed `go-jose/v4`; the build fails if v3 is linked again.
 
 ## Publication (`.github/workflows/publish.yml`): inert
 
