@@ -7,6 +7,8 @@ weaken them silently. Runtime behaviour is proven by test_edge_caddy.py
 """
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -330,5 +332,420 @@ def test_every_release_image_is_built_and_scanned_in_the_dry_run():
     scan = re.search(r"scan_images\.sh \"\$RUNNER_TEMP/release-scan\" (.+)", workflow)
     assert scan is not None
     names = {pair.split("=")[0] for pair in scan.group(1).split()}
-    assert names == {"api", "web", "backup", "clamav"}
+    assert names == {"api", "web", "backup", "clamav", "postgres", "redis"}
     assert "docker build --tag packly-clamav:ci deploy/clamav" in workflow
+    # The self-hosted datastores are production images too (deploy/selfhosted).
+    assert "docker build --tag packly-postgres:ci deploy/demo/postgres" in workflow
+    assert "docker build --tag packly-redis:ci deploy/demo/redis" in workflow
+
+
+# ───────────────────────── worker health (compose.prod.yml) ─────────────────────────
+def _seconds(value: str) -> int:
+    match = re.fullmatch(r"(\d+)s", str(value))
+    assert match, value
+    return int(match.group(1))
+
+
+def test_worker_healthcheck_targets_its_own_health_server(compose):
+    from packly.worker import parse
+
+    defaults = parse([])
+    worker = _services(compose)["worker"]
+    test = " ".join(worker["healthcheck"]["test"])
+    # The worker's internal server (packly/src/packly/worker.py), not the
+    # API's :8000 that the shared image's HEALTHCHECK targets.
+    assert f"http://{defaults.health_host}:{defaults.health_port}/healthz" in test, test
+    assert defaults.health_port == 9101 and defaults.health_host == "127.0.0.1"
+    assert ":8000" not in test
+    assert worker["command"] == ["python", "-m", "packly.worker"]  # defaults apply
+
+
+def test_worker_stop_grace_period_covers_the_drain(compose):
+    from packly.worker import parse
+
+    grace = _seconds(_services(compose)["worker"]["stop_grace_period"])
+    assert grace >= 45
+    assert grace >= parse([]).drain_seconds + 10
+
+
+# ───────────────────────── self-hosted datastores (deploy/selfhosted) ─────────────────────────
+SELFHOSTED = ROOT / "deploy" / "selfhosted"
+OVERLAY = SELFHOSTED / "compose.datastores.yml"
+INIT_SCRIPT = SELFHOSTED / "initdb" / "10-packly.sh"
+PG_HBA = SELFHOSTED / "pg_hba.conf"
+ROLES_TOML = ROOT / "deploy" / "backup" / "roles.toml"
+DATASTORES = ("postgres", "redis")
+
+
+@pytest.fixture(scope="module")
+def overlay() -> dict:
+    return yaml.safe_load(OVERLAY.read_text(encoding="utf-8"))
+
+
+def _command(service: dict) -> str:
+    command = service["command"]
+    return " ".join(command) if isinstance(command, list) else str(command)
+
+
+def test_overlay_publishes_nothing_and_datastores_are_internal_only(overlay):
+    services = overlay["services"]
+    for name, service in services.items():
+        assert "ports" not in service, name
+        assert "expose" not in service, name
+        assert service.get("network_mode") != "host", name
+    assert overlay["networks"]["data"]["internal"] is True
+    assert overlay["networks"]["backup_db"]["internal"] is True
+    assert services["redis"]["networks"] == ["data"]
+    assert sorted(services["postgres"]["networks"]) == ["backup_db", "data"]
+    # Only the API and the worker reach both datastores; the backup job
+    # reaches PostgreSQL alone, over backup_db.
+    on_data = {n for n, s in services.items() if "data" in (s.get("networks") or [])}
+    assert on_data == {"postgres", "redis", "api", "worker"}
+    on_backup_db = {
+        n for n, s in services.items() if "backup_db" in (s.get("networks") or [])
+    }
+    assert on_backup_db == {"postgres", "backup"}
+    assert services["backup"]["profiles"] == ["backup"]
+
+
+def test_overlay_services_are_hardened(overlay):
+    for name in (*DATASTORES, "backup", "backup-proxy"):
+        service = overlay["services"][name]
+        assert service["read_only"] is True, name
+        assert service["cap_drop"] == ["ALL"], name
+        assert "no-new-privileges:true" in service["security_opt"], name
+        assert "cap_add" not in service and "privileged" not in service, name
+        uid = str(service["user"]).split(":")[0]
+        assert uid.isdigit() and int(uid) != 0, name
+    assert overlay["services"]["backup"]["user"] == "10001:10001"
+
+
+def test_overlay_images_are_required_immutable_references_never_pulled(overlay):
+    services = overlay["services"]
+    for name in (*DATASTORES, "backup"):
+        assert re.fullmatch(
+            rf"\$\{{PACKLY_{name.upper()}_IMAGE:\?[^}}]+\}}", services[name]["image"]
+        ), name
+    for name, service in services.items():
+        assert service["pull_policy"] == "never", name
+
+
+def test_postgres_is_tls_only_scram_and_checksummed(overlay):
+    pg = overlay["services"]["postgres"]
+    command = _command(pg)
+    for setting in (
+        "ssl=on",
+        "ssl_min_protocol_version=TLSv1.2",
+        "hba_file=/etc/packly/pg_hba.conf",
+        "password_encryption=scram-sha-256",
+    ):
+        assert setting in command, setting
+    assert "--data-checksums" in pg["environment"]["POSTGRES_INITDB_ARGS"]
+    assert pg["shm_size"] == "256m"
+    assert _seconds(pg["stop_grace_period"]) >= 30
+    assert "./selfhosted/initdb:/docker-entrypoint-initdb.d:ro" in pg["volumes"]
+    assert "./selfhosted/pg_hba.conf:/etc/packly/pg_hba.conf:ro" in pg["volumes"]
+
+
+def test_pg_hba_allows_network_logins_only_over_tls_with_scram():
+    rules = [line.split() for line in _code(PG_HBA).splitlines()]
+    assert rules, "pg_hba.conf has no rules"
+    for rule in rules:
+        if rule[0] == "local":
+            continue  # the container-local socket (tmpfs)
+        assert rule[0] == "hostssl", rule
+        assert rule[-1] == "scram-sha-256", rule
+
+
+def test_redis_is_tls_only_capped_noeviction_and_password_off_the_command_line(overlay):
+    redis = overlay["services"]["redis"]
+    command = _command(redis)
+    for option in (
+        "--port 0",
+        "--tls-port 6379",
+        "--maxmemory 256mb",
+        "--maxmemory-policy noeviction",
+        "--appendonly yes",
+    ):
+        assert option in command, option
+    # requirepass is written to a tmpfs config file, never put in argv.
+    assert "--requirepass" not in command
+    assert "> /tmp/redis-auth.conf" in command
+    assert "exec redis-server /tmp/redis-auth.conf" in command
+    assert any(entry.startswith("/tmp:") for entry in redis["tmpfs"])
+
+
+def test_overlay_writes_no_secret_values(overlay):
+    text = OVERLAY.read_text(encoding="utf-8")
+    for name in (
+        "PACKLY_PG_SUPERUSER_PASSWORD",
+        "PACKLY_PG_APP_PASSWORD",
+        "PACKLY_REDIS_PASSWORD",
+    ):
+        assert re.search(rf"\$\{{{name}:\?", text), name
+    backup_url = overlay["services"]["backup"]["environment"][
+        "PACKLY_BACKUP_DATABASE_URL"
+    ]
+    userinfo = backup_url.split("//", 1)[1].split("@", 1)[0]
+    assert ":" not in userinfo  # the password comes from PGPASSFILE
+    assert "sslmode=verify-full" in backup_url
+    assert "sslrootcert=/run/packly/db-ca.pem" in backup_url
+
+
+def test_app_services_verify_redis_and_wait_for_healthy_datastores(overlay):
+    for name in ("api", "worker"):
+        service = overlay["services"][name]
+        assert service["environment"]["REDIS_SSL_CA_CERTS"] == "/run/packly/db-ca.pem"
+        for store in DATASTORES:
+            assert service["depends_on"][store] == {"condition": "service_healthy"}
+
+
+def _members(services: dict, network: str) -> set[str]:
+    return {n for n, s in services.items() if network in (s.get("networks") or [])}
+
+
+def test_backup_job_has_no_way_out_but_its_proxy(overlay, compose):
+    """The backup job sits on two internal networks: PostgreSQL's and the
+    proxy's. `internal` alone still gives a container the bridge's host
+    address and so every host service; gateway mode `isolated` removes it."""
+    services = {**compose["services"], **overlay["services"]}
+    networks = overlay["networks"]
+    assert sorted(services["backup"]["networks"]) == ["backup_db", "backup_link"]
+    assert _members(services, "backup_db") == {"postgres", "backup"}
+    assert _members(services, "backup_link") == {"backup", "backup-proxy"}
+    assert _members(services, "backup_egress") == {"backup-proxy"}
+    for name in ("data", "backup_db", "backup_link"):
+        assert networks[name]["internal"] is True, name
+        assert networks[name]["driver_opts"] == {
+            "com.docker.network.bridge.gateway_mode_ipv4": "isolated"
+        }, name
+        assert "enable_ipv6" not in networks[name], name
+    for key in ("network_mode", "extra_hosts", "dns", "links"):
+        assert key not in services["backup"], key
+
+
+def test_backup_proxy_is_minimal_and_holds_no_secret(overlay):
+    proxy = overlay["services"]["backup-proxy"]
+    backup = overlay["services"]["backup"]
+    assert proxy["image"] == backup["image"]  # the image CI already scans
+    assert proxy["entrypoint"] == ["python", "-I", "/proxy.py"]
+    assert list(proxy["environment"]) == ["PACKLY_BACKUP_EGRESS_ALLOW"]
+    assert proxy["environment"]["PACKLY_BACKUP_EGRESS_ALLOW"].startswith(
+        "${PACKLY_BACKUP_EGRESS_ALLOW:?"
+    )
+    assert "env_file" not in proxy and "profiles" not in proxy
+    assert proxy["volumes"] == ["./selfhosted/backup-proxy/proxy.py:/proxy.py:ro"]
+    assert (OVERLAY.parent / "backup-proxy" / "proxy.py").is_file()
+    assert proxy["user"] != backup["user"]
+    assert backup["environment"]["HTTPS_PROXY"] == "http://backup-proxy:3128"
+    # HTTP_PROXY is not set: a plain-HTTP repository must fail, not be relayed.
+    assert "HTTP_PROXY" not in backup["environment"]
+
+
+def test_runbook_restores_never_edit_the_standing_pgpass():
+    """The nightly backup mounts it: it stays one line, one database. Every
+    restore login goes through with_pgpass, whose behaviour
+    tests/test_runbook_restore.py proves by running the documented text."""
+    runbook = (ROOT / "docs/operations/production-selfhosted.md").read_text("utf-8")
+    standing = "/opt/packly/backup-secrets/pgpass"
+    writes = re.findall(rf"^.*>+ *{standing}.*$", runbook, re.MULTILINE)
+    assert writes == [
+        f"printf 'postgres:5432:packly:packly:%s\\n' \"$app\" > {standing}"
+    ]
+    section = runbook[runbook.index("## 7. Restore") : runbook.index("## 8. ")]
+    assert [line for line in section.splitlines() if standing in line] == [
+        f"stat -c '%u %a' {standing}       # 10001 400"
+    ]
+    # Each documented restore or verification command uses the helper.
+    commands = re.sub(r"\\\n\s*", "", section)
+    uses = [
+        line
+        for line in commands.splitlines()
+        if re.search(r"backup *packly\.cli\.(restore|verify_restore) ", line)
+    ]
+    assert len(uses) == 3
+    assert all(line.startswith("with_pgpass PACKLY_PG_") for line in uses)
+
+
+def test_runbook_switches_to_a_restore_only_if_it_exists():
+    """A failed restore followed by the switch step must leave the live
+    database and files alone: atomic renames, and files only after them."""
+    runbook = (ROOT / "docs/operations/production-selfhosted.md").read_text("utf-8")
+    live = runbook[runbook.index("### 7.2 ") : runbook.index("## 8. ")]
+    switch = live[live.index("Switch the database") :]
+    renames = switch[: switch.index("docker run")]
+    assert "--single-transaction" in renames and "ON_ERROR_STOP=1" in renames
+    assert renames.count("ALTER DATABASE") == 2 and renames.rstrip().endswith("&&")
+    assert "'test -d /restored/files && find /live -mindepth 1 -delete" in switch
+
+
+RUNBOOK_PATH = ROOT / "docs/operations/production-selfhosted.md"
+
+
+def test_runbook_smoke_tests_create_staff_before_inviting_a_factory():
+    """Only a verified, listed factory can be invited, and staff verify it."""
+    text = RUNBOOK_PATH.read_text("utf-8")
+    smoke = text[text.index("### 5.5 ") : text.index("## 6. ")]
+    steps = (
+        "packly.cli.bootstrap_staff",
+        "inside a PDF",
+        "Staff approve the verification",
+        "lists itself in the directory",
+        "**only** the test factory",
+    )
+    positions = [smoke.index(step) for step in steps]
+    assert positions == sorted(positions)
+
+
+def test_runbook_transfers_exactly_the_reviewed_commit(tmp_path):
+    """The operator's clone often has the commit only as a remote-tracking
+    ref. The documented fetch, run for real, needs no branch there."""
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("git is required")
+
+    def run(*args: str, cwd: Path) -> str:
+        identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+        return subprocess.run(
+            [git, *identity, *args], cwd=cwd, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    checkout, src = tmp_path / "checkout", tmp_path / "src"
+    checkout.mkdir()
+    src.mkdir()
+    run("init", "-q", "-b", "main", cwd=checkout)
+    run("commit", "-q", "--allow-empty", "-m", "base", cwd=checkout)
+    base = run("rev-parse", "HEAD", cwd=checkout)
+    run("commit", "-q", "--allow-empty", "-m", "reviewed", cwd=checkout)
+    sha = run("rev-parse", "HEAD", cwd=checkout)
+    run("update-ref", "refs/remotes/origin/release", sha, cwd=checkout)
+    run("reset", "-q", "--hard", base, cwd=checkout)  # no local branch has it
+
+    text = RUNBOOK_PATH.read_text("utf-8")
+    install = text[text.index("### 0.2 ") : text.index("**Make it current.**")]
+    assert "refs/heads" not in install
+    [fetch] = re.findall(
+        r"^ *git (-C /opt/packly/src fetch .*)$", install, re.MULTILINE
+    )
+    values = {
+        "/opt/packly/src": str(src),
+        '"$UP"': "git upload-pack",
+        "file:///home/packlyadmin/packly": checkout.as_uri(),
+        '"$sha"': sha,
+    }
+    words = []
+    for word in fetch.split():
+        for old, new in values.items():
+            word = word.replace(old, new)
+        words.append(word)
+    run("init", "-q", cwd=src)
+    run(*words, cwd=tmp_path)
+    assert run("cat-file", "-t", sha, cwd=src) == "commit"
+
+
+def test_runbook_never_presents_lock_rules_as_settled():
+    """R2 lock rules stop restic's maintenance, and on locks/ every command:
+    none on the real bucket before the throwaway-bucket test has passed."""
+    text = RUNBOOK_PATH.read_text("utf-8")
+    storage = text[text.index("### 6.1 ") : text.index("### 6.2 ")]
+    assert "**Lock rules: not decided, set none yet.**" in storage
+    order = [
+        "plain test-bucket.env",
+        "locked test-bucket.env",
+        "maintenance test-bucket.env",
+    ]
+    positions = [storage.index(step) for step in order]
+    assert positions == sorted(positions)
+    assert positions[-1] < storage.index("set the same rules on the\nreal bucket")
+    # The endpoint and the bucket stay separate; a location is no jurisdiction.
+    assert "RESTIC_REPOSITORY=s3:https://<ENDPOINT>/<BUCKET>" in storage
+    assert "PACKLY_BACKUP_EGRESS_ALLOW=<ENDPOINT>:443" in storage
+    assert "is a placement hint, not a\njurisdiction" in storage
+    script = (ROOT / "deploy/selfhosted/ops/s3-repository-test.sh").read_text("utf-8")
+    assert "refusing: the bucket name must contain 'test'" in script
+
+
+def test_every_long_running_service_caps_its_log(compose, overlay):
+    services = {**compose["services"]}
+    for name, service in overlay["services"].items():
+        services[name] = {**services.get(name, {}), **service}
+    for name, service in services.items():
+        if name == "backup":
+            continue  # a one-off, removed with its log
+        logging = service["logging"]
+        assert logging["driver"] == "json-file", name
+        assert logging["options"] == {"max-size": "20m", "max-file": "5"}, name
+
+
+def test_backup_job_reads_files_read_only_and_finds_the_role_files(overlay):
+    backup = overlay["services"]["backup"]
+    volumes = backup["volumes"]
+    assert "files:/data/files:ro" in volumes
+    assert "./backup/roles.toml:/app/deploy/backup/roles.toml:ro" in volumes
+    assert (
+        "./backup/bootstrap_roles.sql:/app/deploy/backup/bootstrap_roles.sql:ro"
+        in volumes
+    )
+    env = backup["environment"]
+    assert env["PACKLY_BACKUP_ROLES"] == "/app/deploy/backup/roles.toml"
+    assert env["STORAGE_ROOT"] == "/data/files"
+    assert env["TMPDIR"].startswith("/backup/")
+    # restore.py looks for bootstrap_roles.sql exactly there.
+    restore = (ROOT / "packly" / "src" / "packly" / "cli" / "restore.py").read_text(
+        encoding="utf-8"
+    )
+    assert 'Path("/app/deploy/backup/bootstrap_roles.sql")' in restore
+
+
+def test_init_creates_the_roles_toml_owner_and_leaves_public_alone():
+    from packly.cli.backup_roles import load_roles
+
+    script = _code(INIT_SCRIPT)
+    created = re.findall(r"CREATE ROLE (\w+) LOGIN ([A-Z ]+) PASSWORD", script)
+    assert len(created) == 1, created
+    role, attributes = created[0]
+    for attribute in ("NOSUPERUSER", "NOCREATEDB", "NOCREATEROLE", "NOREPLICATION"):
+        assert attribute in attributes, attribute
+    assert f'ALTER DATABASE :"db" OWNER TO {role};' in script
+    # The schema stays owned by pg_database_owner: changing it breaks every
+    # restore (proven by tests/test_backup_production_roles.py).
+    assert "ALTER SCHEMA" not in script.upper()
+    # The production login role is the one roles.toml maps to "owner", and
+    # the restore target makes it a member of the NOLOGIN owner.
+    roles = load_roles(ROLES_TOML)
+    assert roles.map(role) == "owner"
+    assert roles.login == (role,)
+    # Passwords never reach a command line.
+    assert "\\getenv app_pw PACKLY_DB_APP_PASSWORD" in script
+    assert "-v app_pw" not in script
+
+
+SELFHOSTED_SCRIPTS = (
+    "deploy/selfhosted/initdb/10-packly.sh",
+    "deploy/selfhosted/ops/backup-run.sh",
+    "deploy/selfhosted/ops/host-check.sh",
+)
+
+
+@pytest.mark.parametrize("script", SELFHOSTED_SCRIPTS)
+def test_selfhosted_scripts_are_executable_in_git(script):
+    """Recorded as 100755 like deploy/demo's scripts: the PostgreSQL image
+    executes an executable init script and only SOURCES one that is not, and
+    a VPS checkout gets the mode from git (core.filemode is off on Windows)."""
+    text = (ROOT / script).read_text(encoding="utf-8")
+    assert text.startswith("#!"), script
+    assert "\r" not in text, script
+    git = shutil.which("git")
+    if git is None or not (ROOT / ".git").exists():
+        pytest.skip("not a git checkout")
+    staged = subprocess.run(
+        [git, "-C", str(ROOT), "ls-files", "--stage", "--", script],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    if not staged:
+        pytest.skip(f"{script} is not tracked yet")
+    assert staged[0] == "100755", (
+        f"{script} is {staged[0]}; git add --chmod=+x {script}"
+    )

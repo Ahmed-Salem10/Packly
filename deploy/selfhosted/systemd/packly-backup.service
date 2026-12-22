@@ -1,0 +1,51 @@
+# TEMPLATE, not installed. One backup run of the self-hosted production stack
+# (docs/operations/production-selfhosted.md, "Scheduled backups").
+# Install: copy to /etc/systemd/system/ (root:root 0644), adjust the paths
+# marked PATH if the layout differs,
+# `systemctl daemon-reload`, then enable packly-backup.timer (not this unit).
+#
+# Runs as root: it drives the Docker CLI (root-equivalent anyway) and reads
+# root-only env files. The backup itself runs in the `backup` container as
+# UID 10001, read-only root filesystem, no capabilities.
+#
+# Failure: any non-zero exit marks the unit failed (`systemctl --failed`,
+# `journalctl -u packly-backup`). backup-run.sh also pings
+# "$PACKLY_BACKUP_PING_URL/fail", and its absence from the success ping is
+# what the dead-man's switch alerts on, so a run that never starts alerts too.
+#   0 restorable, staging removed and confirmed gone
+#   1 not restorable (findings or failed) or configuration error
+#   3 restorable, but the plaintext staging copy remains (see the runbook)
+[Unit]
+Description=Packly backup (restic snapshot with a verified manifest)
+Documentation=file:///opt/packly/src/docs/operations/production-selfhosted.md
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+# PATH: root:root 0600. Holds PACKLY_ENV_FILE, PACKLY_BACKUP_WORK_DIR,
+# PACKLY_COMPOSE_PROJECT, PACKLY_BACKUP_PING_URL (PACKLY_RELEASE_DIR optional).
+# A missing file fails the unit (no leading "-").
+EnvironmentFile=/opt/packly/env/ops.env
+# The ROOT-OWNED release (runbook section 0), never a user's checkout: root
+# must not run code that another account can change. The script refuses
+# to run if it, or what it reads, is not root-controlled. bash is named
+# explicitly, so the run does not depend on the executable bit.
+ExecStart=/usr/bin/bash /opt/packly/current/deploy/selfhosted/ops/backup-run.sh
+# Above backup-run.sh's own bound (PACKLY_BACKUP_TIMEOUT, default 16200 s,
+# plus 120 s kill-after), so the wrapper's timeout handling runs first.
+TimeoutStartSec=5h
+UMask=0077
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+# Nothing under /home, /root or /run/user is needed: the Docker CLI's
+# configuration directory is a root-owned, empty directory instead.
+ProtectHome=yes
+Environment=DOCKER_CONFIG=/opt/packly/docker-cli

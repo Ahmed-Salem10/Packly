@@ -1,0 +1,37 @@
+# TEMPLATE, not installed. One pass of the minimal host and container checks
+# (docs/operations/production-selfhosted.md, "Scheduled backups and alerting"). Read-only: it
+# runs df, reads /proc/meminfo, queries Docker (info/ps/inspect) and reads
+# the server certificates. It changes nothing.
+# Install: copy to /etc/systemd/system/ (root:root 0644), adjust the paths
+# marked PATH if the layout differs,
+# `systemctl daemon-reload`, then enable packly-hostcheck.timer.
+#
+# Failure: exit 1 on any problem marks the unit failed; host-check.sh pings
+# "$PACKLY_HOSTCHECK_PING_URL/fail" (success pings keep the switch quiet).
+[Unit]
+Description=Packly host and container checks
+Documentation=file:///opt/packly/src/docs/operations/production-selfhosted.md
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+# PATH: root:root 0600. Uses PACKLY_COMPOSE_PROJECT, PACKLY_TLS_DIR,
+# PACKLY_HOSTCHECK_PING_URL and the optional thresholds.
+EnvironmentFile=/opt/packly/env/ops.env
+# The ROOT-OWNED release (runbook section 0), never a user's checkout: root
+# must not run code that another account can change. The script refuses
+# to run if it, or what it reads, is not root-controlled. bash is named
+# explicitly, so the run does not depend on the executable bit.
+ExecStart=/usr/bin/bash /opt/packly/current/deploy/selfhosted/ops/host-check.sh
+TimeoutStartSec=2min
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+# Nothing under /home, /root or /run/user is needed: the Docker CLI's
+# configuration directory is a root-owned, empty directory instead.
+ProtectHome=yes
+Environment=DOCKER_CONFIG=/opt/packly/docker-cli

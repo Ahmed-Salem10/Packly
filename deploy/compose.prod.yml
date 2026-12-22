@@ -87,6 +87,18 @@ services:
     environment:
       <<: *app-env
       METRICS_PORT: "9101"
+    # The worker drains running jobs for 30 s (--drain-seconds) after SIGTERM.
+    # Docker's 10 s default would SIGKILL it mid-job.
+    stop_grace_period: 45s
+    # The image's HEALTHCHECK targets the API's :8000. The worker serves its
+    # own /healthz on 127.0.0.1:9101 (packly/src/packly/worker.py): 200 while
+    # the claim loop turns, 503 when it stalls (urlopen raises on 503).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9101/healthz', timeout=2)"]
+      interval: 15s
+      timeout: 3s
+      start_period: 20s
+      retries: 3
     tmpfs: [/tmp]
     volumes:
       - files:/data/files
@@ -107,6 +119,10 @@ services:
     cap_add: [CHOWN, SETGID, SETUID, DAC_OVERRIDE]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
+    # The same cap as x-hardening's; Docker's default is unlimited.
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
     volumes:
       - clamav_db:/var/lib/clamav
     networks: [backend]

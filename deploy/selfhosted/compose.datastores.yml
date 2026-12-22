@@ -1,0 +1,238 @@
+# PRODUCTION overlay for deploy/compose.prod.yml: PostgreSQL 16 + pgvector
+# and Redis 7.4 self-hosted on the same host as the application, instead of
+# managed services. The founder approved this on 2026-12-21. Runbook:
+# docs/operations/production-selfhosted.md.
+#
+#   docker compose -f deploy/compose.prod.yml \
+#     -f deploy/selfhosted/compose.datastores.yml \
+#     --env-file /opt/packly/env/prod.env <command>
+#
+# Not the demo: deploy/demo/ is a different, demo-only package and is never
+# used for production.
+#
+# Rules (checked by packly/tests/test_deploy_config.py):
+# * The datastores join only INTERNAL networks: no published port, no
+#   egress. `data`: both datastores, api and worker. `backup_db`: PostgreSQL
+#   and the backup job.
+# * The backup job reaches PostgreSQL and, through `backup-proxy` only, the
+#   repository named in PACKLY_BACKUP_EGRESS_ALLOW.
+# * Internal networks are also in gateway mode `isolated`: an internal
+#   network alone still gives a container the host's bridge address, hence
+#   every host service. Needs Docker Engine 28 or later: 26 ignores the
+#   option SILENTLY (runbook, sections 1 and 6.2).
+# * Every connection uses verified TLS (the private CA in PACKLY_TLS_DIR)
+#   and a password (SCRAM for PostgreSQL, requirepass for Redis).
+#   pg_hba.conf allows only `hostssl` for network logins.
+# * Read-only root file system, cap_drop ALL, no-new-privileges, a non-root
+#   user (the images' own postgres and redis users, UID 999).
+# * Images are referenced by immutable image ID or digest, built on the
+#   host from the reviewed commit (deploy/demo/postgres and deploy/demo/redis
+#   are the pinned Dockerfiles, reused unchanged). pull_policy: never.
+# * The PostgreSQL role model is in selfhosted/initdb/10-packly.sh and
+#   matches deploy/backup/roles.toml.
+# * Redis: maxmemory 256mb, noeviction. When full it refuses writes, and
+#   the application's limiters fail closed (503). It never silently drops
+#   sign-in codes, cooldowns or rate-limit counters. Its password is written
+#   to a tmpfs config file, never onto the command line.
+# * Migrations never run at startup: run them as a one-off command (runbook).
+
+services:
+  postgres:
+    image: ${PACKLY_POSTGRES_IMAGE:?PACKLY_POSTGRES_IMAGE (image ID or digest) is required}
+    pull_policy: never
+    user: "999:999"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    # A clean (fast) shutdown, not a SIGKILL followed by crash recovery.
+    stop_grace_period: 60s
+    # Docker's 64 MB /dev/shm is too small for parallel query workers.
+    shm_size: 256m
+    environment:
+      POSTGRES_DB: packly
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PACKLY_PG_SUPERUSER_PASSWORD:?PACKLY_PG_SUPERUSER_PASSWORD is required}
+      PACKLY_DB_APP_PASSWORD: ${PACKLY_PG_APP_PASSWORD:?PACKLY_PG_APP_PASSWORD is required}
+      # Page checksums detect storage corruption. They can be set only when
+      # the cluster is created.
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/tls/postgres.crt
+      - -c
+      - ssl_key_file=/tls/postgres.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.2
+      - -c
+      - hba_file=/etc/packly/pg_hba.conf
+      - -c
+      - password_encryption=scram-sha-256
+    tmpfs:
+      - /var/run/postgresql:uid=999,gid=999,mode=0775
+      - /tmp:uid=999,gid=999
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ${PACKLY_TLS_DIR:?PACKLY_TLS_DIR is required}/postgres:/tls:ro
+      - ./selfhosted/pg_hba.conf:/etc/packly/pg_hba.conf:ro
+      - ./selfhosted/initdb:/docker-entrypoint-initdb.d:ro
+    # data: the API and the worker. backup_db: the backup job alone.
+    networks: [data, backup_db]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "packly", "-h", "/var/run/postgresql"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    logging: { driver: json-file, options: { max-size: "20m", max-file: "5" } }
+
+  redis:
+    image: ${PACKLY_REDIS_IMAGE:?PACKLY_REDIS_IMAGE (image ID or digest) is required}
+    pull_policy: never
+    user: "999:999"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${PACKLY_REDIS_PASSWORD:?PACKLY_REDIS_PASSWORD is required}
+    command:
+      - sh
+      - -c
+      - >-
+        umask 077 &&
+        printf 'requirepass "%s"\n' "$$REDISCLI_AUTH" > /tmp/redis-auth.conf &&
+        exec redis-server /tmp/redis-auth.conf --port 0 --tls-port 6379
+        --tls-cert-file /tls/redis.crt --tls-key-file /tls/redis.key
+        --tls-ca-cert-file /tls/ca.pem --tls-auth-clients no
+        --maxmemory 256mb --maxmemory-policy noeviction
+        --appendonly yes --dir /data
+    tmpfs:
+      - /tmp:uid=999,gid=999,mode=0700
+    volumes:
+      - redisdata:/data
+      - ${PACKLY_TLS_DIR}/redis:/tls:ro
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --tls --cacert /tls/ca.pem -h 127.0.0.1 -p 6379 --sni redis ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    logging: { driver: json-file, options: { max-size: "20m", max-file: "5" } }
+
+  api:
+    pull_policy: never
+    environment:
+      REDIS_SSL_CA_CERTS: /run/packly/db-ca.pem
+    networks: [edge, backend, data]
+    depends_on:
+      clamav: { condition: service_started }
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  worker:
+    pull_policy: never
+    environment:
+      REDIS_SSL_CA_CERTS: /run/packly/db-ca.pem
+    networks: [backend, data]
+    depends_on:
+      clamav: { condition: service_started }
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  web:
+    pull_policy: never
+
+  clamav:
+    pull_policy: never
+
+  # One-off backup, restore and verification (docs/operations/backup-restore.md).
+  # It never runs with `up`: `docker compose ... run --rm backup packly.cli.backup
+  # --work-dir /backup/<new empty dir>` (see deploy/selfhosted/ops/backup-run.sh).
+  backup:
+    profiles: ["backup"]
+    image: ${PACKLY_BACKUP_IMAGE:?PACKLY_BACKUP_IMAGE (image ID or digest) is required}
+    pull_policy: never
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+    # restic's repository location and the storage provider's credential for
+    # it. The file is root-only, outside the repository. Whether that
+    # credential can delete backups depends on the provider (runbook 6.1).
+    env_file: ["${PACKLY_BACKUP_ENV_FILE:?PACKLY_BACKUP_ENV_FILE is required}"]
+    environment:
+      # libpq URL: verified TLS against the private CA. The password comes
+      # from PGPASSFILE, never from the URL.
+      PACKLY_BACKUP_DATABASE_URL: "postgresql://packly@postgres:5432/packly?sslmode=verify-full&sslrootcert=/run/packly/db-ca.pem"
+      PGPASSFILE: /run/packly-backup/pgpass
+      RESTIC_PASSWORD_FILE: /run/packly-backup/restic-password
+      RESTIC_CACHE_DIR: /backup/.restic-cache
+      # Restore stages the dump and the files here (on disk, not in the RAM
+      # of the /tmp tmpfs). The directory must exist (runbook), otherwise
+      # Python silently falls back to /tmp.
+      TMPDIR: /backup/tmp
+      STORAGE_ROOT: /data/files
+      PACKLY_BACKUP_ROLES: /app/deploy/backup/roles.toml
+      # How restic finds the way out. This is not the enforcement: without
+      # the proxy there is no route and no external DNS at all.
+      HTTPS_PROXY: http://backup-proxy:3128
+    tmpfs: [/tmp]
+    volumes:
+      - files:/data/files:ro
+      - ${PACKLY_BACKUP_WORK_DIR:?PACKLY_BACKUP_WORK_DIR is required}:/backup
+      - ${PACKLY_DB_CA_FILE}:/run/packly/db-ca.pem:ro
+      - ${PACKLY_BACKUP_SECRETS_DIR:?PACKLY_BACKUP_SECRETS_DIR is required}:/run/packly-backup:ro
+      - ./backup/roles.toml:/app/deploy/backup/roles.toml:ro
+      - ./backup/bootstrap_roles.sql:/app/deploy/backup/bootstrap_roles.sql:ro
+    # backup_db: PostgreSQL and nothing else (not Redis, the API or ClamAV).
+    # backup_link: the egress proxy and nothing else.
+    networks: [backup_db, backup_link]
+    depends_on:
+      postgres: { condition: service_healthy }
+      backup-proxy: { condition: service_healthy }
+
+  # The backup job's only way out (backup-proxy/proxy.py): CONNECT tunnels to
+  # the exact host:port of the off-server repository. No secret, no volume
+  # but its own script, a UID that owns nothing.
+  backup-proxy:
+    image: ${PACKLY_BACKUP_IMAGE:?PACKLY_BACKUP_IMAGE (image ID or digest) is required}
+    pull_policy: never
+    entrypoint: ["python", "-I", "/proxy.py"]
+    user: "10003:10003"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    environment:
+      PACKLY_BACKUP_EGRESS_ALLOW: ${PACKLY_BACKUP_EGRESS_ALLOW:?PACKLY_BACKUP_EGRESS_ALLOW (host:port of the restic repository) is required}
+    volumes:
+      - ./selfhosted/backup-proxy/proxy.py:/proxy.py:ro
+    networks: [backup_link, backup_egress]
+    healthcheck:
+      test: ["CMD", "python", "-I", "-c", "import socket; socket.create_connection(('127.0.0.1', 3128), 2).close()"]
+      interval: 15s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+    logging: { driver: json-file, options: { max-size: "20m", max-file: "5" } }
+
+networks:
+  data: # no egress, no published port, no address on the host
+    internal: true
+    driver_opts: &no_host_address
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  backup_db: # PostgreSQL and the backup job only
+    internal: true
+    driver_opts: *no_host_address
+  backup_link: # the backup job and its proxy only
+    internal: true
+    driver_opts: *no_host_address
+  backup_egress: {} # the proxy alone
+
+volumes:
+  pgdata: {}
+  redisdata: {}

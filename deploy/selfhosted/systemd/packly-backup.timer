@@ -1,0 +1,15 @@
+# TEMPLATE, not installed. Starts packly-backup.service once a day.
+# Install with the service; then `systemctl enable --now packly-backup.timer`.
+[Unit]
+Description=Daily Packly backup
+
+[Timer]
+# 02:30 UTC, spread by up to 10 minutes; a run missed while the host was down
+# starts at the next boot (Persistent).
+OnCalendar=*-*-* 02:30:00 UTC
+RandomizedDelaySec=10min
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

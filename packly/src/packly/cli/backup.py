@@ -166,6 +166,19 @@ def _prepare_work_dir(work_dir: Path) -> None:
     _private_dir(work_dir / "files")
 
 
+# How a lost session surfaces. When the server ends an idle session, asyncpg
+# reads its FATAL message before it sees the socket close; a query issued in
+# between raises InternalClientError, which is neither a PostgresError nor an
+# InterfaceError. It must be a reported failure (with a failed attestation)
+# like the others, never an exception that escapes run_backup.
+_CONNECTION_ERRORS = (
+    asyncpg.PostgresError,
+    asyncpg.InterfaceError,
+    asyncpg.InternalClientError,
+    OSError,
+)
+
+
 async def run_backup(cfg: BackupConfig, hooks: Hooks | None = None) -> BackupResult:
     hooks = hooks or Hooks()
     # ONE registry for every child, restic's included: the watchdog's
@@ -189,7 +202,7 @@ async def run_backup(cfg: BackupConfig, hooks: Hooks | None = None) -> BackupRes
             "failed",
             f"{error.what.replace(' ', '_')}_failed",
         )
-    except (asyncpg.PostgresError, OSError, asyncpg.InterfaceError) as error:
+    except _CONNECTION_ERRORS as error:
         result.status, result.reason = (
             "failed",
             f"{type(error).__name__}_during_{run.stage}",
@@ -219,7 +232,7 @@ async def _release(run: _Run) -> None:
         try:
             # Closing the session rolls back T and releases R and B.
             await asyncio.wait_for(run.conn.close(), 10)
-        except (TimeoutError, OSError, asyncpg.PostgresError, asyncpg.InterfaceError):
+        except (TimeoutError, *_CONNECTION_ERRORS):
             run.conn.terminate()
     run.conn = None
 

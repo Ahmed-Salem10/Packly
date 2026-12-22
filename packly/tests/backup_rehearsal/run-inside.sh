@@ -15,7 +15,7 @@ psql -U postgres -h 127.0.0.1 -qc "CREATE DATABASE packly_test OWNER packly_test
 # frontend and its node_modules).
 mkdir -p /work
 tar -C /repo --exclude=packly/.venv --exclude='*/__pycache__' --exclude=packly/.pytest_cache \
-  -cf - packly deploy .github | tar -C /work -xf -
+  -cf - packly deploy docs .github | tar -C /work -xf -
 cd /work/packly
 uv sync --locked --all-groups --quiet
 export APP_ENV=test

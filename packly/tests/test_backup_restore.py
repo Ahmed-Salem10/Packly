@@ -9,23 +9,30 @@ resends old or stale messages).
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 import stat
 import uuid
 from pathlib import Path
+from typing import Self
+from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 
 from packly.cli import backup_manifest as bm
 from packly.cli import verify_restore
+from packly.cli.backup import run_backup
 from packly.cli.backup_prune import plan_and_prune
 from packly.cli.backup_restic import (
+    ATTESTATION_TAG,
     DATA_TAG,
     NothingSelectable,
     candidates,
     choose,
     retention_plan,
 )
+from packly.core import advisory_locks
 from tests import backup_support as bs
 
 pytestmark = pytest.mark.backup
@@ -501,6 +508,126 @@ async def test_st4_lock_lost_mid_copy_is_failed(world):
     found, _ = await candidates(restic)
     with pytest.raises(NothingSelectable):
         choose(found)
+
+
+class _HeldClose:
+    """A TCP relay to PostgreSQL that changes no byte. When the server ends a
+    session (FATAL 57P01), it holds back only the socket close, so the client
+    has read the message but still sees an open connection."""
+
+    def __init__(self, hold: bool) -> None:
+        self.hold = hold
+        # Set once the client can see it: the FATAL message, or (if the close
+        # is not held back) the message and the close.
+        self.delivered = asyncio.Event()
+        self._release = asyncio.Event()
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    async def __aenter__(self) -> Self:
+        self._server = await asyncio.start_server(self._relay, "127.0.0.1", 0)
+        self.port = self._server.sockets[0].getsockname()[1]
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        self._release.set()
+        self._server.close()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+
+    async def _relay(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        self._tasks.add(task)
+        source = urlsplit(bs.url(SRC))
+        up_reader, up_writer = await asyncio.open_connection(
+            source.hostname, source.port
+        )
+
+        async def pump(
+            src: asyncio.StreamReader, dst: asyncio.StreamWriter, server: bool
+        ) -> None:
+            ended = False
+            with contextlib.suppress(OSError):
+                while data := await src.read(65536):
+                    ended = ended or (server and b"C57P01" in data)
+                    dst.write(data)
+                    await dst.drain()
+                    if ended and self.hold:
+                        self.delivered.set()
+            if ended and self.hold:
+                await self._release.wait()
+            dst.close()
+            if ended:
+                self.delivered.set()
+
+        await asyncio.gather(
+            pump(reader, up_writer, False), pump(up_reader, writer, True)
+        )
+
+
+@pytest.mark.parametrize("held", [False, True], ids=["closed", "close-held-back"])
+@pytest.mark.parametrize("copied_before", [0, 2], ids=["first-file", "last-file"])
+async def test_st4_a_session_ended_mid_copy_is_always_reported_as_failed(
+    world, held, copied_before
+):
+    """asyncpg can raise InternalClientError when a query follows the server's
+    FATAL message before the socket close. Whatever the order, the run returns
+    a failed result with a failed attestation; it never raises, and nothing
+    selectable exists."""
+    restic = await bs.init_restic(world["tmp"])
+    work = world["tmp"] / "work"
+    reached = 0
+    async with _HeldClose(held) as relay:
+
+        async def end_session(_key: str) -> None:
+            nonlocal reached
+            reached += 1
+            if reached != copied_before + 1:
+                return
+            conn = await bs.admin()
+            try:
+                assert await conn.fetchval(
+                    "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity "
+                    "WHERE application_name LIKE 'packly-backup-%'"
+                )
+            finally:
+                await conn.close()
+            await asyncio.wait_for(relay.delivered.wait(), 10)
+            await asyncio.sleep(0.2)  # let the client's side read what was relayed
+
+        hooks = bs.Hooks()
+        hooks.before_copy = end_session  # type: ignore[method-assign]
+        cfg = bs.backup_config(
+            SRC, world["storage"], work, restic=restic, watchdog_s=60
+        )
+        url = urlsplit(cfg.database_url)
+        cfg.database_url = urlunsplit(
+            url._replace(netloc=url.netloc.replace(f":{url.port}", f":{relay.port}"))
+        )
+        result = await run_backup(cfg, hooks)
+
+    assert reached == 3  # every object was still visited: a genuine mid-copy loss
+    assert (result.status, result.exit_code) == ("failed", 1)
+    # The held-back close must really have produced the asyncpg race, or this
+    # test proves nothing.
+    expected = "InternalClientError" if held else "InterfaceError"
+    assert result.reason == f"{expected}_during_copy"
+    assert result.data_snapshot is None
+    assert await restic.snapshots(DATA_TAG) == []
+    [record] = await restic.snapshots(ATTESTATION_TAG)
+    assert record["id"] == result.attestation_snapshot
+    assert "status:failed" in record["tags"]
+    found, _ = await candidates(restic)
+    with pytest.raises(NothingSelectable):
+        choose(found)
+    refused = await bs.restore(DST, world["tmp"] / "r1", restic=restic)
+    assert (refused.ok, refused.reason) == (False, "nothing_selectable")
+
+    async def released() -> bool:
+        return await bs.lock_free(SRC, advisory_locks.BACKUP_FILES)
+
+    await bs.eventually(released, what="the backup lock to be released")
 
 
 async def test_st5_after_the_object_returns_the_next_run_is_restorable(world):
