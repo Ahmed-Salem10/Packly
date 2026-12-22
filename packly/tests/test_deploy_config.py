@@ -276,6 +276,8 @@ def _semver(version: str) -> tuple[int, ...]:
                 "github.com/caddyserver/caddy/v2": "v2.11.9",
                 "golang.org/x/net": "v0.64.0",  # GO-2026-7051, 6860, 6866
                 "github.com/klauspost/compress": "v1.20.2",  # GO-2026-6865
+                "github.com/go-jose/go-jose/v4": "v4.1.6",  # GHSA-mgcc-cww5-fp2q
+                "github.com/smallstep/certificates": "v0.31.0",  # no go-jose/v3
             },
         ),
         (
@@ -306,6 +308,31 @@ def test_caddy_is_built_from_the_pinned_release_with_a_patched_toolchain():
     assert "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=" in text
 
 
+def test_caddy_is_built_without_go_jose_v3():
+    """No v3 release fixes GHSA-mgcc-cww5-fp2q. It is linked whenever a
+    package needs it, whatever go.mod says, so the build checks the binary."""
+    assert "github.com/go-jose/go-jose/v3" not in _requires(CADDY_GO_MOD)
+    text = WEB_DOCKERFILE.read_text(encoding="utf-8")
+    assert "! go version -m /caddy | grep -q 'go-jose/go-jose/v3'" in text
+
+
+def test_unneeded_vulnerable_tools_are_removed_last_from_the_debian_images():
+    """perl, mount and the like have findings that Debian has no fix for. A
+    package installed after the removal could bring them back."""
+    backup, runtime = API_DOCKERFILE.read_text(encoding="utf-8").split(" AS runtime\n")
+    backup = backup.split(" AS backup\n")[1]
+    postgres = (ROOT / "deploy" / "demo" / "postgres" / "Dockerfile").read_text(
+        encoding="utf-8"
+    )
+    for name, stage in (("backup", backup), ("api", runtime), ("postgres", postgres)):
+        removal = stage.rindex("dpkg --purge")
+        for package in ("util-linux", "mount", "libsqlite3-0", "ncurses-bin"):
+            assert package in stage[stage.index("dpkg --purge") : removal], name
+        assert "perl-base" in stage[removal:], name
+        assert 'command -v "$tool" || exit 1' in stage[removal:], name
+        assert "apt-get" not in stage[removal:].split("\n", 1)[1], name
+
+
 def test_restic_is_built_from_the_verified_release_source():
     text = API_DOCKERFILE.read_text(encoding="utf-8")
     assert f"FROM {GO_IMAGE} AS restic-build" in text
@@ -325,6 +352,57 @@ def test_clamav_image_is_the_pinned_official_image_with_security_updates():
     assert "apk upgrade --no-cache" in text
     # Only the update layer: the upstream entrypoint and user handling stay.
     assert not re.search(r"^(ENTRYPOINT|CMD|USER|COPY|ADD) ", text, re.MULTILINE)
+
+
+def test_production_images_pass_the_release_gate_not_only_the_pull_request_gate():
+    """A finding nobody has decided on may be in a pull request, not in a
+    release: the publish workflow and the runbook ask for the strict gate."""
+    script = (ROOT / "packly" / "scripts" / "scan_images.sh").read_text(
+        encoding="utf-8"
+    )
+    assert "--triage" in script and "release=(--release)" in script
+    workflow = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
+    )
+    scans = [
+        step
+        for job in workflow["jobs"].values()
+        for step in job["steps"]
+        if "scan_images.sh" in step.get("run", "")
+    ]
+    assert scans
+    assert all(s["env"]["PACKLY_RELEASE_GATE"] == "1" for s in scans)
+    runbook = (ROOT / "docs" / "operations" / "production-selfhosted.md").read_text(
+        encoding="utf-8"
+    )
+    assert "PACKLY_RELEASE_GATE=1 packly/scripts/scan_images.sh /opt" in runbook
+
+
+def test_the_review_overlay_closes_the_site_and_the_default_stays_public(compose):
+    web = _services(compose)["web"]["environment"]
+    assert "PACKLY_EDGE_ACCESS" not in web  # production: open
+    overlay = yaml.safe_load(
+        (ROOT / "deploy" / "review" / "compose.review.yml").read_text(encoding="utf-8")
+    )
+    assert set(overlay["services"]) == {"web"}
+    review = overlay["services"]["web"]
+    assert set(review) == {"environment", "volumes"}  # no port, no capability
+    assert review["environment"]["PACKLY_EDGE_ACCESS"] == "review"
+    # Without a value or a file the stack does not start: never an empty secret.
+    assert ":?" in review["environment"]["PACKLY_REVIEW_COOKIE"]
+    [mount] = review["volumes"]
+    assert ":?" in mount["source"] and mount["read_only"] is True
+    assert mount["bind"]["create_host_path"] is False
+    # The gate comes before every other rule of the site.
+    site = _code(CADDYFILE).split("https://{$PACKLY_SITE_ADDRESS} {")[1]
+    gate = "import /etc/caddy/access/{$PACKLY_EDGE_ACCESS:open}.caddy"
+    assert site.index(gate) < site.index("handle ")
+
+
+def test_shell_scripts_keep_unix_line_endings_on_windows():
+    """In a Linux container bash cannot run a script checked out with CRLF."""
+    attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8")
+    assert "*.sh text eol=lf" in attributes.splitlines()
 
 
 def test_every_release_image_is_built_and_scanned_in_the_dry_run():
