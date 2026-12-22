@@ -642,6 +642,121 @@ def test_image_fail_unfixed_makes_every_high_fail(images):
     assert images.run("--fail-unfixed") == 1
 
 
+def triage_entry(status="not_applicable", **changes) -> str:
+    fields = {
+        "ids": f'["{CVE_A}"]',
+        "packages": '["openssl"]',
+        "images": '["api"]',
+        "status": f'"{status}"',
+        "evidence": '"The affected program is not in the image."',
+        "reviewed": "2026-12-01",
+        "expires": "2027-02-01",
+    }
+    if status == "accepted":
+        fields["approved_by"] = '"founder"'
+    fields |= changes
+    lines = [f"{k} = {v}" for k, v in fields.items() if v is not None]
+    return "[[finding]]\n" + "\n".join(lines) + "\n"
+
+
+def run_triage(images, text: str, *extra: str) -> int:
+    path = images.root / "triage.toml"
+    path.write_text(text, encoding="utf-8")
+    return images.run("--triage", str(path), *extra)
+
+
+@pytest.mark.parametrize(
+    ("status", "pull_request", "release"),
+    [("not_applicable", 0, 0), ("accepted", 0, 0), ("pending", 0, 1)],
+)
+def test_triage_status_decides_an_unfixed_finding(
+    images, capsys, status, pull_request, release
+):
+    images.image("api", grype_report(grype_match(fix_state="wont-fix")))
+    text = triage_entry(status)
+    assert run_triage(images, text) == pull_request
+    out = capsys.readouterr().out
+    assert f"1 {status}" in out and f"listed ({status})" in out
+    assert run_triage(images, text, "--release") == release
+    assert ("needs a human decision" in out) == (status == "pending")
+
+
+@pytest.mark.parametrize("severity", ["High", "Critical", "Unknown"])
+def test_triage_an_unfixed_finding_nobody_looked_at_fails(images, capsys, severity):
+    images.image(
+        "api", grype_report(grype_match(severity=severity, fix_state="not-fixed"))
+    )
+    assert run_triage(images, "") == 1
+    assert "FAIL (untriaged)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("status", ["not_applicable", "accepted", "pending"])
+def test_triage_never_covers_a_finding_that_has_a_fix(images, status):
+    images.image("api", grype_report(grype_match(fix_state="fixed")))
+    assert run_triage(images, triage_entry(status)) == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"ids": f'["{CVE_B}"]'},
+        {"packages": '["zlib"]'},
+        {"images": '["web"]'},
+    ],
+)
+def test_triage_applies_only_to_its_id_package_and_image(images, change):
+    images.image("api", grype_report(grype_match(fix_state="wont-fix")))
+    assert run_triage(images, triage_entry(**change)) == 1
+
+
+def test_triage_reports_entries_that_match_nothing(images, capsys):
+    images.image("api", grype_report())
+    assert run_triage(images, triage_entry()) == 0
+    assert f"unused triage entry: {CVE_A}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "not toml",
+        "[other]\n",
+        triage_entry("accepted", approved_by=None),  # nobody's name
+        triage_entry("accepted", approved_by='" "'),
+        triage_entry(approved_by='"x"'),  # only an accepted risk has an approver
+        triage_entry("ignored"),
+        triage_entry(evidence='""'),
+        triage_entry(evidence=None),
+        triage_entry(ids='["CVE-2026-*"]'),
+        triage_entry(ids="[]"),
+        triage_entry(packages='["lib*"]'),
+        triage_entry(images='["*"]'),
+        triage_entry(reviewed="2026-12-08"),  # in the future
+        triage_entry(expires="2027-03-02"),  # 91 days
+        triage_entry(reviewed="2026-09-01", expires="2026-11-30"),  # expired
+        triage_entry() + triage_entry("pending"),  # covered twice
+    ],
+)
+def test_an_invalid_triage_file_fails(images, capsys, text):
+    images.image("api", grype_report())
+    assert run_triage(images, text) == 1
+    assert "POLICY FAILURE" in capsys.readouterr().out
+
+
+def test_release_mode_needs_the_triage_file(images):
+    images.image("api", grype_report())
+    with pytest.raises(SystemExit) as error:
+        images.run("--release")
+    assert error.value.code == 2
+
+
+def test_the_repository_triage_file_is_valid_and_accepts_nothing_silently():
+    path = Path(__file__).resolve().parents[2] / "security" / "image-triage.toml"
+    entries = cv.tomllib.loads(path.read_text(encoding="utf-8"))["finding"]
+    assert cv.load_triage(path, max(e["reviewed"] for e in entries))
+    for entry in entries:
+        assert (entry["status"] == "accepted") == ("approved_by" in entry)
+
+
 def test_image_one_failing_image_fails_the_build(images):
     images.image("api", grype_report())
     images.image("backup", grype_report(grype_match(severity="Critical")))

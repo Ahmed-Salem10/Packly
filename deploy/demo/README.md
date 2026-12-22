@@ -64,7 +64,7 @@ bash deploy/demo/demo.sh secrets     # fresh random secrets -> /opt/packly/secre
 #   RESEND_WEBHOOK_SECRET=whsec_...
 bash deploy/demo/demo.sh build       # builds api/web/clamav + demo postgres/redis here, pins image IDs
 # B5. MANDATORY security gate on the images just built (pinned Grype, the
-#     repository's unchanged policy). Must print "PASS" and exit 0. On FAIL,
+#     repository's policy). Must print "PASS" and exit 0. On FAIL,
 #     STOP: do not run `up`, and report the output.
 mkdir -p /opt/packly/scan
 bash packly/scripts/scan_images.sh /opt/packly/scan \

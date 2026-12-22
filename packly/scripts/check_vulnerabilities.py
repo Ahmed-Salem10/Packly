@@ -27,14 +27,26 @@ Grype JSON report and Grype's exit code per image (Grype runs WITHOUT
     python scripts/check_vulnerabilities.py image \\
         --report api=grype-api.json --exit api=0 \\
         --report web=grype-web.json --exit web=0 \\
-        --ignores ../security/vulnerability-ignores.toml
+        --ignores ../security/vulnerability-ignores.toml \\
+        --triage ../security/image-triage.toml
 
-Image threshold (FD-D3, pending founder confirmation): a High or Critical
-finding fails when the vulnerability has a fix available; unfixed ones are
-listed, not failed, unless ``--fail-unfixed`` is given. A finding whose
-severity is unknown counts as High. Ignores use ``ecosystem = "image"`` and
-the package name as Grype reports it; the same expiry, approver and
-staleness rules apply. Each mode checks only its own ecosystems' ignores.
+Image threshold (FD-D3): a High or Critical finding fails when the
+vulnerability has a fix available. A finding whose severity is unknown
+counts as High. Ignores use ``ecosystem = "image"`` and the package name as
+Grype reports it; the same expiry, approver and staleness rules apply. Each
+mode checks only its own ecosystems' ignores.
+
+With ``--triage`` a High or Critical finding WITHOUT a fix also fails unless
+the triage file has an entry for that id, package and image:
+
+* ``not_applicable``: the affected code cannot run here (``evidence`` says why);
+* ``accepted``: a residual risk that a named person accepted (``approved_by``);
+* ``pending``: a residual risk nobody has decided on yet. Listed in a pull
+  request, but with ``--release`` it fails: a release needs the decision.
+
+An entry never covers a finding that has a fix, and expires after at most 90
+days. Without ``--triage`` unfixed findings are only listed, unless
+``--fail-unfixed`` is given.
 """
 
 import argparse
@@ -92,6 +104,9 @@ class Finding:
     # Images only: a fixed version exists. Dependency findings always count.
     fixable: bool = True
     where: str = ""  # images only: which image
+    # Images with a triage file: a status, "untriaged", or None (not looked up).
+    triage: str | None = None
+    blocked: bool = False  # the triage status does not allow this run to pass
 
     @property
     def effective_severity(self) -> str:
@@ -102,7 +117,7 @@ class Finding:
         return (
             self.ignored_by is None
             and self.effective_severity in FAILING
-            and self.fixable
+            and (self.fixable or self.blocked)
         )
 
 
@@ -198,6 +213,112 @@ def load_ignores(path: Path, today: datetime.date) -> list[Ignore]:
             )
         )
     return result
+
+
+# ───────────────────────── Image triage ─────────────────────────
+@dataclass
+class Triage:
+    id: str
+    packages: set[str]
+    images: set[str]
+    status: str
+    used: bool = field(default=False)
+
+
+TRIAGE_STATUSES = ("not_applicable", "accepted", "pending")
+
+
+def load_triage(path: Path, today: datetime.date) -> list[Triage]:
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise PolicyError(
+            f"triage file unreadable or not TOML ({type(exc).__name__})"
+        ) from None
+    entries = data.get("finding", [])
+    if set(data) - {"finding"} or not isinstance(entries, list):
+        raise PolicyError("triage file may only contain [[finding]] tables")
+    result: list[Triage] = []
+    seen: set[tuple[str, str, str]] = set()
+    for number, entry in enumerate(entries, 1):
+        where = f"triage entry {number}"
+        if not isinstance(entry, dict):
+            raise PolicyError(f"{where}: not a table")
+        required = {
+            "ids",
+            "packages",
+            "images",
+            "status",
+            "evidence",
+            "reviewed",
+            "expires",
+        }
+        # Only an accepted risk names a person, and it must.
+        if entry.get("status") == "accepted":
+            required.add("approved_by")
+        if set(entry) != required:
+            raise PolicyError(f"{where}: needs exactly the fields {sorted(required)}")
+        for name in ("ids", "packages", "images"):
+            values = entry[name]
+            if (
+                not isinstance(values, list)
+                or not values
+                or not all(isinstance(v, str) and v.strip() for v in values)
+            ):
+                raise PolicyError(f"{where}: '{name}' must be a list of names")
+        if not all(ID_PATTERN.match(i) for i in entry["ids"]):
+            raise PolicyError(f"{where}: 'ids' must be exact GHSA, PYSEC or CVE ids")
+        if any(c in p for p in entry["packages"] for c in "*?[]"):
+            raise PolicyError(f"{where}: 'packages' must be exact names, no wildcards")
+        if not all(IMAGE_NAME.match(i) for i in entry["images"]):
+            raise PolicyError(f"{where}: 'images' must be exact image names")
+        if entry["status"] not in TRIAGE_STATUSES:
+            raise PolicyError(f"{where}: 'status' must be one of {TRIAGE_STATUSES}")
+        for name in required & {"evidence", "approved_by"}:
+            if not isinstance(entry[name], str) or not entry[name].strip():
+                raise PolicyError(f"{where}: '{name}' must be a non-empty string")
+        reviewed, expires = entry["reviewed"], entry["expires"]
+        if not all(type(d) is datetime.date for d in (reviewed, expires)):
+            raise PolicyError(f"{where}: 'reviewed' and 'expires' must be TOML dates")
+        if reviewed > today:
+            raise PolicyError(f"{where}: 'reviewed' is in the future")
+        if expires > reviewed + datetime.timedelta(days=MAX_IGNORE_DAYS):
+            raise PolicyError(
+                f"{where}: expires more than {MAX_IGNORE_DAYS} days after 'reviewed'"
+            )
+        if expires < today:
+            raise PolicyError(f"{where}: expired on {expires.isoformat()}")
+        packages = {normalize("image", p) for p in entry["packages"]}
+        for identifier in entry["ids"]:
+            keys = {(identifier, p, i) for p in packages for i in entry["images"]}
+            if keys & seen:
+                raise PolicyError(f"{where}: {identifier} is already covered")
+            seen |= keys
+            result.append(
+                Triage(identifier, packages, set(entry["images"]), entry["status"])
+            )
+    return result
+
+
+def apply_triage(
+    findings: list[Finding], triage: list[Triage], *, release: bool
+) -> None:
+    """Give every unfixed High/Critical finding its status. Never touches a
+    finding that has a fix. When entries disagree the strictest one counts."""
+    strictest = ("pending", "accepted", "not_applicable")
+    for f in findings:
+        if f.fixable or f.effective_severity not in FAILING:
+            continue
+        found = {
+            t.status
+            for t in triage
+            if t.id in f.ids and f.package in t.packages and f.where in t.images
+        }
+        for t in triage:
+            if t.id in f.ids and f.package in t.packages and f.where in t.images:
+                t.used = True
+        f.triage = next((s for s in strictest if s in found), "untriaged")
+        f.blocked = f.triage == "untriaged" or (release and f.triage == "pending")
 
 
 # ───────────────────────── OSV ─────────────────────────
@@ -559,14 +680,19 @@ def image_main(argv: list[str], today: datetime.date | None = None) -> int:
     parser.add_argument("--report", action="append", default=[], required=True)
     parser.add_argument("--exit", action="append", default=[], required=True)
     parser.add_argument("--ignores", type=Path, required=True)
+    parser.add_argument("--triage", type=Path)
+    parser.add_argument("--release", action="store_true")
     parser.add_argument("--fail-unfixed", action="store_true")
     parser.add_argument("--summary", type=Path)
     args = parser.parse_args(argv)
+    if args.release and not args.triage:
+        parser.error("--release needs --triage")
     today = today or datetime.datetime.now(datetime.UTC).date()
     try:
         ignores = [
             i for i in load_ignores(args.ignores, today) if i.ecosystem == "image"
         ]
+        triage = load_triage(args.triage, today) if args.triage else []
     except PolicyError as exc:
         print(f"POLICY FAILURE: {exc}")
         return 1
@@ -586,8 +712,17 @@ def image_main(argv: list[str], today: datetime.date | None = None) -> int:
     except AuditError as exc:
         print(f"AUDIT ERROR (not a clean result): {exc}")
         return 2
+    if args.triage:
+        apply_triage(findings, triage, release=args.release)
     code, lines = evaluate(findings, ignores)
     rule = "High/Critical" + ("" if args.fail_unfixed else " with a fix available")
+    if args.triage:
+        rule += ", untriaged" + (" or undecided" if args.release else "")
+        lines += [
+            f"unused triage entry: {t.id} for {', '.join(sorted(t.packages))}"
+            for t in triage
+            if not t.used and t.images <= set(reports)
+        ]
     header = (
         f"PASS: no {rule} finding"
         if code == 0
@@ -598,12 +733,24 @@ def image_main(argv: list[str], today: datetime.date | None = None) -> int:
         for f in findings
         if f.ignored_by is None and f.effective_severity in FAILING and not f.fixable
     )
+    counts = "listed, not failed"
+    if args.triage:
+        serious = [f for f in findings if f.triage and f.ignored_by is None]
+        counts = ", ".join(
+            f"{sum(f.triage == s for f in serious)} {s}"
+            for s in ("untriaged", *TRIAGE_STATUSES)
+        )
     output = "\n".join(
         [
             header,
             (
                 f"{len(findings)} finding(s) in {len(reports)} image(s); "
-                f"{unfixed} High/Critical without a fix (listed, not failed)"
+                f"{unfixed} High/Critical without a fix ({counts})"
+            ),
+            *(
+                ["A 'pending' finding needs a human decision before a release."]
+                if any(f.triage == "pending" for f in findings)
+                else []
             ),
             *lines,
         ]
@@ -643,6 +790,8 @@ def evaluate(findings: list[Finding], ignores: list[Ignore]) -> tuple[int, list[
         shown = f.severity if f.severity != "UNKNOWN" else "UNKNOWN (treated as HIGH)"
         if f.ecosystem == "image" and not f.fixable:
             shown += ", no fix available"
+        if f.triage:
+            state = f"{'FAIL' if f.fails else 'listed'} ({f.triage})"
         scope = f"image {f.where}" if f.where else f.ecosystem
         lines.append(f"{scope} {f.package} {f.version} {f.primary} {shown}: {state}")
     for ignore in stale:

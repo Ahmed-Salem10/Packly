@@ -326,7 +326,7 @@ docker build --target backup --tag packly-backup:$sha packly
 docker build --tag packly-clamav:$sha deploy/clamav
 docker build --tag packly-postgres:$sha deploy/demo/postgres
 docker build --tag packly-redis:$sha deploy/demo/redis
-packly/scripts/scan_images.sh /opt/packly/scans/$sha \
+PACKLY_RELEASE_GATE=1 packly/scripts/scan_images.sh /opt/packly/scans/$sha \
   api=packly-api:$sha web=packly-web:$sha backup=packly-backup:$sha \
   clamav=packly-clamav:$sha postgres=packly-postgres:$sha redis=packly-redis:$sha
 echo "scan gate exit=$?"                                       # must be 0
@@ -336,8 +336,12 @@ done | tee /opt/packly/scans/$sha/image-ids.txt
 ```
 
 The scanner downloads its vulnerability database (outbound HTTPS). Exit 1
-with a list of findings is a policy failure (High or Critical finding): **do not deploy**; 2 is a
-scanner error: fix and rescan. Set the six image variables in `prod.env` to
+with a list of findings is a policy failure: **do not deploy**. The lines
+marked `FAIL` are a High or Critical finding that has a fix (rebuild with it),
+one nobody has looked at (`untriaged`), or one that waits for your decision
+(`pending`, see `security/image-triage.toml`); the last two are settled in a
+reviewed pull request, never on the server. 2 is a scanner error: fix and
+rescan. The result is kept in `/opt/packly/scans/$sha/gate.txt`. Set the six image variables in `prod.env` to
 the recorded **image IDs** (`PACKLY_API_IMAGE=sha256:...`, and so on for
 `WEB`, `BACKUP`, `CLAMAV`, `POSTGRES`, `REDIS`). An image ID names exactly
 the scanned bytes; a tag can be moved. Keep the previous release's IDs (and
@@ -346,6 +350,9 @@ images) for rollback.
 Render the configuration (READ-ONLY): `pc config --quiet && echo OK`.
 
 ## 5. First deployment (CHANGES STATE, in this order)
+
+To show the site to invited people before launch, follow
+[review-deployment.md](review-deployment.md) instead from here on.
 
 ### 5.1 Datastores
 
