@@ -9,6 +9,7 @@
 import type { Page, Response } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import {
+  apiRequests,
   APP,
   backendEvents,
   COOKIE,
@@ -22,6 +23,7 @@ import {
   SAME_SITE,
   signUp,
 } from "./helpers";
+import { REVIEW } from "./review.mjs";
 
 
 /** POST /v1/auth/refresh from inside `page`, returning status and code. */
@@ -136,6 +138,7 @@ test("BT3/BT4: other-site and same-site pages cannot use the session", async ({ 
 
   // BT3: another site (127.0.0.1): a form post and a no-cors fetch.
   let before = backendEvents("auth.csrf_rejected");
+  const reached = apiRequests("/v1/auth/refresh");
   await attacker.goto(CROSS_SITE);
   let stop = watch("cross-site form");
   await Promise.all([
@@ -148,14 +151,24 @@ test("BT3/BT4: other-site and same-site pages cannot use the session", async ({ 
       form.submit();
     }, `${APP}/v1/auth/refresh`),
   ]);
-  expect(await attacker.textContent("body")).toContain("csrf_rejected");
+  // Review deployment: the reviewers' cookie is SameSite=Lax, so a cross-site
+  // POST comes without it and stops at the gate. Otherwise the API refuses it.
+  if (!REVIEW) expect(await attacker.textContent("body")).toContain("csrf_rejected");
   stop();
   await attacker.goto(CROSS_SITE);
   stop = watch("cross-site no-cors");
   const opaque = await refreshFrom(attacker, `${APP}/v1/auth/refresh`, { mode: "no-cors", header: false, credentials: "include" });
   expect(opaque.status).toBe(0);
-  await expect.poll(() => backendEvents("auth.csrf_rejected")).toBe(before + 2);
+  if (REVIEW) {
+    // Neither attempt reached the API, not even as another method. The answer
+    // of the same-site attempt below proves that this log would show it.
+    expect(apiRequests("/v1/auth/refresh")).toEqual(reached);
+    expect(backendEvents("auth.csrf_rejected")).toBe(before);
+  } else {
+    await expect.poll(() => backendEvents("auth.csrf_rejected")).toBe(before + 2);
+  }
   stop();
+  expect((await refreshCookie(context))?.value).toBe(cookieBefore);
 
   // BT4: same site, different origin (localhost:5444): cookie sent, still refused.
   before = backendEvents("auth.csrf_rejected");
@@ -176,6 +189,10 @@ test("BT3/BT4: other-site and same-site pages cannot use the session", async ({ 
   await attacker.goto(SAME_SITE);
   await refreshFrom(attacker, `${APP}/v1/auth/refresh`, { mode: "no-cors", header: false, credentials: "include" });
   await expect.poll(() => backendEvents("auth.csrf_rejected")).toBe(before + 2);
+
+  // Every attempt that reached the API got a 403, never a new session.
+  const attempts = apiRequests("/v1/auth/refresh").slice(reached.length);
+  expect(attempts).toEqual(Array(REVIEW ? 2 : 4).fill({ method: "POST", status: 403 }));
 
   // The session is unchanged: same cookie, still usable from the app.
   expect((await refreshCookie(context))?.value).toBe(cookieBefore);

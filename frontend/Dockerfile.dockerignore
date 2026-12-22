@@ -13,6 +13,7 @@
 !frontend/public
 !frontend/src
 !deploy/caddy/Caddyfile
+!deploy/caddy/access
 !deploy/caddy/build/go.mod
 !deploy/caddy/build/go.sum
 

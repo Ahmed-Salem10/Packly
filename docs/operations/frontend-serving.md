@@ -93,9 +93,36 @@ docker build -f frontend/Dockerfile -t packly-web:ci .
 # Edge tests (throwaway containers and network named packly-t28-edge-*):
 cd packly && PACKLY_RUN_DOCKER_TESTS=1 uv run pytest -q tests/test_edge_caddy.py
 
-# Browser suite against the production build (Chromium):
+# Browser suite against the production build (or --project=webkit):
 cd frontend && node e2e/prepare.mjs && npx playwright test -c playwright.prod.config.ts --project=chromium
 ```
+
+`-c playwright.review.config.ts` runs the same specs behind the reviewers' gate
+([review-deployment.md](review-deployment.md)).
+
+### Why WebKit is tested on the production build
+
+In CI, Chromium runs against both the dev server and the production build,
+Firefox against the dev server, and WebKit against the production build.
+
+BT10 opens four tabs at the same moment. On the Vite dev server WebKit
+sometimes never got an answer for one or two of the module files, and the tab
+waited until the test timed out. Measured on 2026-12-22 with Playwright's
+Linux WebKit 27.2, the same test and the same backend:
+
+| Pages from | Unmodified BT10, failed runs | 40 rounds of four new tabs, stalled rounds |
+|---|---|---|
+| Vite dev server | 10 of 30 | 2 signed in, 6 with Web Locks, 6 signed out |
+| Production build (Caddy) | 0 of 30 | 0, 0 and 0 |
+| Vite dev server, Chromium | not run | 0 signed in |
+
+The files that never arrived were always the dev server's own unbundled
+modules, before any Packly code ran. It happened signed out and with Web Locks
+on or off, so it is not the session refresh that BT10 checks. The production
+build has no such files. Which part is at fault, Vite or this WebKit build, is
+not known: a trivial Vite application with 78 modules did not stall in 80
+rounds. Playwright's Linux WebKit is not Safari, so this
+measurement says nothing about Safari with the dev server, which no user has.
 
 The browser run starts `packly-e2e-web` with `tls internal` (Caddy's own CA,
 never a public one) and the test-only `PACKLY_CSP_EXTRA="; report-uri

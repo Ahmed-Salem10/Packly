@@ -48,6 +48,18 @@ test-only `e2e_server.py seed-membership` command (`seedMembership` in
 arrive in Step 2.6. The IP rate limiters are off in this backend only; per-address OTP limits
 stay on, so some tests wait out the 60 s code cooldown.
 
+`npm run e2e` uses the dev server for all three browsers. WebKit can stall
+there while it loads Vite's module files, most often in BT10. CI therefore
+runs WebKit against the production build; do the same before trusting a WebKit
+failure:
+
+```bash
+docker build -f Dockerfile -t packly-web:ci ..
+npm run e2e -- -c playwright.prod.config.ts --project=webkit
+```
+
+The measurements are in `docs/operations/frontend-serving.md`.
+
 ## Code splitting (Step 2.8)
 
 Pages behind sign-in load per route (`lazy` in `src/app/router.tsx`); the first

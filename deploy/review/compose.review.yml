@@ -1,0 +1,15 @@
+# Review deployment: the production stack, open to invited reviewers only.
+# Add this file AFTER the other -f files (docs/operations/review-deployment.md).
+# Leaving it out makes the site public.
+services:
+  web:
+    environment:
+      PACKLY_EDGE_ACCESS: review
+      PACKLY_REVIEW_COOKIE: ${PACKLY_REVIEW_COOKIE:?PACKLY_REVIEW_COOKIE is required for a review deployment}
+    volumes:
+      - type: bind
+        source: ${PACKLY_REVIEW_ACCOUNTS_FILE:?PACKLY_REVIEW_ACCOUNTS_FILE is required for a review deployment}
+        target: /run/packly-review/accounts
+        read_only: true
+        bind:
+          create_host_path: false

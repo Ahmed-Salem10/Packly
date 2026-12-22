@@ -2,10 +2,14 @@
 // patched Go toolchain (Phase 7.1D-1). The main package is the release's own
 // cmd/caddy/main.go, copied from the verified module at build time; the module
 // path "caddy" matches the official binary. Changed from the release's module
-// set: golang.org/x/net v0.60.0 -> v0.64.0 (GO-2026-7051, GO-2026-6860,
+// set: golang.org/x/net v0.60.0 -> v0.65.0 (GO-2026-7051, GO-2026-6860,
 // GO-2026-6866), github.com/klauspost/compress v1.20.1 -> v1.20.2
-// (GO-2026-6865), and the golang.org/x modules they require. Every hash is
-// pinned in go.sum. See docs/operations/release-artifacts.md before editing.
+// (GO-2026-6865), github.com/smallstep/certificates v0.30.2 -> v0.31.0, and
+// the modules these require. smallstep/certificates (Caddy's internal CA)
+// pulled in go-jose/v3, which has no fixed release for GHSA-mgcc-cww5-fp2q;
+// 0.31.0 uses go-jose/v4 (fixed in 4.1.6). `go mod why` is only meaningful
+// here with main.go in place. Every hash is pinned in go.sum. See
+// docs/operations/release-artifacts.md before editing.
 module caddy
 
 go 1.27.5
@@ -13,9 +17,9 @@ go 1.27.5
 require (
 	cel.dev/cel-go v0.32.0
 	cel.dev/expr v0.25.3
-	cloud.google.com/go/auth v0.23.3
-	cloud.google.com/go/auth/oauth2adapt v0.2.8
-	cloud.google.com/go/compute/metadata v0.9.1
+	cloud.google.com/go/auth v0.24.5
+	cloud.google.com/go/auth/oauth2adapt v0.3.1
+	cloud.google.com/go/compute/metadata v0.10.0
 	dario.cat/mergo v1.0.2
 	filippo.io/bigmod v0.1.0
 	filippo.io/edwards25519 v1.2.0
@@ -33,31 +37,30 @@ require (
 	github.com/caddyserver/caddy/v2 v2.11.9
 	github.com/caddyserver/certmagic v0.25.6
 	github.com/caddyserver/zerossl v0.1.6
-	github.com/ccoveille/go-safecast/v2 v2.0.1
+	github.com/ccoveille/go-safecast/v2 v2.1.2
 	github.com/cenkalti/backoff/v5 v5.0.3
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/chzyer/readline v1.5.1
 	github.com/cloudflare/circl v1.6.5
-	github.com/coreos/go-oidc/v3 v3.21.0
+	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/cpuguy83/go-md2man/v2 v2.0.7
 	github.com/dlclark/regexp2/v2 v2.8.0
 	github.com/dunglas/go-urlpattern v1.0.0
 	github.com/dunglas/httpsfv v1.1.1
 	github.com/dustin/go-humanize v1.1.0
 	github.com/felixge/httpsnoop v1.1.0
-	github.com/fxamacker/cbor/v2 v2.9.4
-	github.com/go-chi/chi/v5 v5.4.0
-	github.com/go-jose/go-jose/v3 v3.0.5
-	github.com/go-jose/go-jose/v4 v4.1.6
+	github.com/fxamacker/cbor/v2 v2.10.0
+	github.com/go-chi/chi/v5 v5.5.0
+	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/go-logr/logr v1.4.4
 	github.com/go-logr/stdr v1.2.2
 	github.com/google/certificate-transparency-go v1.3.3
 	github.com/google/go-tpm v0.9.8
 	github.com/google/go-tspi v0.3.0
-	github.com/google/s2a-go v0.1.10
+	github.com/google/s2a-go v0.1.11
 	github.com/google/uuid v1.6.0
-	github.com/googleapis/enterprise-certificate-proxy v0.3.22
-	github.com/googleapis/gax-go/v2 v2.25.0
+	github.com/googleapis/enterprise-certificate-proxy v0.3.26
+	github.com/googleapis/gax-go/v2 v2.27.1
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0
 	github.com/huandu/xstrings v1.6.1
 	github.com/klauspost/compress v1.20.2
@@ -77,9 +80,9 @@ require (
 	github.com/pbnjay/memory v0.0.0-20210728143218-7b4eea64cf58
 	github.com/pires/go-proxyproto v0.15.0
 	github.com/pkg/errors v0.9.1
-	github.com/prometheus/client_golang v1.24.1
+	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/client_model v0.6.3
-	github.com/prometheus/common v0.71.0
+	github.com/prometheus/common v0.72.0
 	github.com/prometheus/otlptranslator v1.0.0
 	github.com/prometheus/procfs v0.22.0
 	github.com/quic-go/qpack v0.6.0
@@ -90,13 +93,13 @@ require (
 	github.com/shurcooL/sanitized_anchor_name v1.0.0
 	github.com/sirupsen/logrus v1.10.2
 	github.com/slackhq/nebula v1.11.2
-	github.com/smallstep/certificates v0.30.2
-	github.com/smallstep/cli-utils v0.12.2
+	github.com/smallstep/certificates v0.31.0
+	github.com/smallstep/cli-utils v0.13.0
 	github.com/smallstep/go-attestation v0.4.4-0.20260814222900-a849f4e2cd68
 	github.com/smallstep/linkedca v0.26.0
 	github.com/smallstep/nosql v0.8.0
-	github.com/smallstep/pkcs7 v0.2.3
-	github.com/smallstep/scep v0.0.0-20260331191114-261f960a40d1
+	github.com/smallstep/pkcs7 v0.3.0
+	github.com/smallstep/scep v0.2.0
 	github.com/smallstep/truststore v0.13.0
 	github.com/spf13/cast v1.10.0
 	github.com/spf13/cobra v1.10.2
@@ -111,13 +114,13 @@ require (
 	go.opentelemetry.io/auto/sdk v1.2.1
 	go.opentelemetry.io/contrib/bridges/prometheus v0.71.0
 	go.opentelemetry.io/contrib/exporters/autoexport v0.71.0
-	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.71.0
+	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0
 	go.opentelemetry.io/contrib/propagators/autoprop v0.71.0
 	go.opentelemetry.io/contrib/propagators/aws v1.46.0
 	go.opentelemetry.io/contrib/propagators/b3 v1.46.0
 	go.opentelemetry.io/contrib/propagators/jaeger v1.46.0
 	go.opentelemetry.io/contrib/propagators/ot v1.46.0
-	go.opentelemetry.io/otel v1.46.0
+	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc v0.22.0
 	go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp v0.22.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc v1.46.0
@@ -129,33 +132,40 @@ require (
 	go.opentelemetry.io/otel/exporters/stdout/stdoutlog v0.22.0
 	go.opentelemetry.io/otel/exporters/stdout/stdoutmetric v1.46.0
 	go.opentelemetry.io/otel/exporters/stdout/stdouttrace v1.46.0
-	go.opentelemetry.io/otel/log v0.22.0
-	go.opentelemetry.io/otel/metric v1.46.0
-	go.opentelemetry.io/otel/sdk v1.46.0
+	go.opentelemetry.io/otel/log v1.47.0
+	go.opentelemetry.io/otel/metric v1.47.0
+	go.opentelemetry.io/otel/sdk v1.47.0
 	go.opentelemetry.io/otel/sdk/log v0.22.0
-	go.opentelemetry.io/otel/sdk/metric v1.46.0
-	go.opentelemetry.io/otel/trace v1.46.0
+	go.opentelemetry.io/otel/sdk/metric v1.47.0
+	go.opentelemetry.io/otel/trace v1.47.0
 	go.opentelemetry.io/proto/otlp v1.11.0
-	go.step.sm/crypto v0.91.0
+	go.step.sm/crypto v0.95.0
 	go.uber.org/automaxprocs v1.6.0
 	go.uber.org/multierr v1.11.0
 	go.uber.org/zap v1.28.0
 	go.uber.org/zap/exp v0.3.0
-	go.yaml.in/yaml/v3 v3.0.5
-	golang.org/x/crypto v0.60.0
+	go.yaml.in/yaml/v3 v3.0.6
+	golang.org/x/crypto v0.61.0
 	golang.org/x/crypto/x509roots/fallback v0.0.0-20261030153154-30a33513ff6d
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba
-	golang.org/x/net v0.64.0
-	golang.org/x/oauth2 v0.37.0
+	golang.org/x/net v0.65.0
+	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
-	golang.org/x/sys v0.50.0
-	golang.org/x/term v0.48.0
-	golang.org/x/text v0.44.0
+	golang.org/x/sys v0.51.0
+	golang.org/x/term v0.49.0
+	golang.org/x/text v0.45.0
 	golang.org/x/time v0.16.0
-	google.golang.org/api v0.298.0
-	google.golang.org/genproto/googleapis/api v0.0.0-20260921155816-b14227669459
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20260921155816-b14227669459
-	google.golang.org/grpc v1.83.2
+	google.golang.org/api v0.318.0
+	google.golang.org/genproto/googleapis/api v0.0.0-20261123191846-1e707ab9fbc2
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972
+	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
+)
+
+require (
+	github.com/smallstep/android-attestation v0.0.0-20260722204520-a51b1564ebda // indirect
+	go.uber.org/mock v0.6.0 // indirect
+	golang.org/x/mod v0.43.0 // indirect
+	golang.org/x/tools v0.53.0 // indirect
 )

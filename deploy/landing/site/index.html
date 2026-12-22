@@ -1,0 +1,91 @@
+{{- $mail := env "PACKLY_CONTACT_EMAIL" -}}
+{{- $wa := env "PACKLY_CONTACT_WHATSAPP" -}}
+{{- if not (or $mail $wa) }}{{ fail "set PACKLY_CONTACT_EMAIL or PACKLY_CONTACT_WHATSAPP" }}{{ end -}}
+{{- if and $wa (not (regexMatch "^[1-9][0-9]{7,14}$" $wa)) }}{{ fail "PACKLY_CONTACT_WHATSAPP: digits with the country code" }}{{ end -}}
+{{- if and $mail (not (regexMatch "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+[.][A-Za-z]{2,}$" $mail)) }}{{ fail "PACKLY_CONTACT_EMAIL: not an email address" }}{{ end -}}
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Packly لمصانع التغليف</title>
+    <meta name="description" content="Packly منصة بتوصل طلبات التغليف للمصانع بمواصفات وكميات واضحة. التسجيل لسه مش مفتوح، وتقدر تتواصل معانا دلوقتي." />
+    <meta name="theme-color" content="#066fc2" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preload" href="/fonts/cairo-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap bar">
+        <span class="brand" role="img" aria-label="Packly" dir="ltr">
+          <img src="/images/brand/packly-logo-80.png" alt="" width="33" height="36" /><span aria-hidden="true">Packly</span>
+        </span>
+        <a class="link" href="#contact">تواصل معانا</a>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="title">
+        <div class="wrap">
+          <h1 id="title">طلبات تغليف توصل لمصنعك بمواصفات وكميات واضحة</h1>
+          <p class="lead">Packly منصة بتجمع منشآت محتاجة تغليف مع مصانع بتصنّعه. المشتري بيكتب طلبه، وإنت بتقدّم عرضك.</p>
+          <p class="state">التسجيل لسه مش مفتوح. بنتواصل دلوقتي مع المصانع اللي حابة تنضم أول ما نفتح.</p>
+          <a class="button light" href="#contact">سجّل اهتمام مصنعك</a>
+        </div>
+        <svg class="net" viewBox="0 0 860 420" role="img" aria-labelledby="net-title">
+          <title id="net-title">رسم لفرد علبة كرتون قبل الطي، وعلى أوجهها: المواصفات، الكمية، السعر، التسليم.</title>
+          <g class="face">
+            <path d="M60 120h185v180H60zM245 120h185v180H245zM430 120h185v180H430zM615 120h185v180H615z" />
+          </g>
+          <path class="cut" pathLength="1" d="M800 120V300L790 312V352Q790 362 780 362H635Q625 362 625 352V312L615 300V380Q615 396 599 396H446Q430 396 430 380V300L420 312V352Q420 362 410 362H265Q255 362 255 352V312L245 300H60L28 282V138L60 120L70 108V68Q70 58 80 58H225Q235 58 235 68V108L245 120V40Q245 24 261 24H414Q430 24 430 40V120L440 108V68Q440 58 450 58H595Q605 58 605 68V108L615 120Z" />
+          <path class="fold" d="M60 120V300M245 120V300M430 120V300M615 120V300M60 120H245M245 120H430M430 120H615M245 300H430M430 300H615M615 300H800M245 48H430M430 372H615" />
+          <g class="word" text-anchor="middle">
+            <text x="707" y="221">المواصفات</text><text x="522" y="221">الكمية</text><text x="337" y="221">السعر</text><text x="152" y="221">التسليم</text>
+          </g>
+        </svg>
+      </section>
+
+      <section class="wrap part" aria-labelledby="how">
+        <h2 id="how">إزاي الطلب هيوصل لمصنعك</h2>
+        <ol class="steps">
+          <li><h3>تعرّف المشتري بمصنعك</h3><p>بتكتب أنواع التغليف والخامات والطباعة اللي بتشتغل عليها، والمحافظات اللي بتغطيها.</p></li>
+          <li><h3>نراجع مستندات المصنع</h3><p>المصنع بيظهر للمشترين بعد المراجعة.</p></li>
+          <li><h3>تستلم دعوة لطلب</h3><p>بتشوف المواصفات والكمية والموعد، وتقرر تقدّم عرض أو تعتذر.</p></li>
+          <li><h3>تقدّم عرضك</h3><p>بتحدد السعر وشروط الدفع ومدة التسليم. لو المشتري اختارك، الطلبية بتتابعوها سوا من نفس المكان.</p></li>
+        </ol>
+      </section>
+
+      <section class="band" aria-labelledby="kinds">
+        <div class="wrap">
+          <h2 id="kinds">بندوّر على مصانع بتصنّع</h2>
+          <ul class="kinds">
+            <li>علب كرتون</li><li>أكياس ورقية</li><li>أكواب</li><li>ورق تغليف غذائي</li><li>تغليف مرن</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="contact" class="wrap part contact" aria-labelledby="contact-title">
+        <div>
+          <h2 id="contact-title">عرّفنا بمصنعك</h2>
+          <p>ابعت اسم المصنع، والمحافظة، وأنواع التغليف اللي بتصنّعها. هنرد عليك ونبلغك أول ما التسجيل يفتح.</p>
+          <p class="care">من فضلك ما تبعتش دلوقتي مستندات أو أسعار أو بيانات عملاء.</p>
+        </div>
+        <div class="ways">
+          {{- if $wa }}
+          <a class="button" href="https://wa.me/{{ $wa | urlquery }}?text={{ "أهلاً Packly، أنا من مصنع: \nالمحافظة: \nبنصنّع: " | urlquery | replace "+" "%20" }}" rel="noopener noreferrer">راسلنا على واتساب</a>
+          <p class="value" dir="ltr">+{{ $wa | html }}</p>
+          {{- end }}
+          {{- if $mail }}
+          <a class="button{{ if $wa }} plain{{ end }}" href="mailto:{{ $mail | html }}?subject={{ "مصنع مهتم بـ Packly" | urlquery | replace "+" "%20" }}">ابعتلنا إيميل</a>
+          <p class="value" dir="ltr">{{ $mail | html }}</p>
+          {{- end }}
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap foot">
+      <p>الصفحة دي للتعريف بس: مفيهاش تسجيل أو استمارات، ومش بتستخدم ملفات تتبع. لو راسلتنا، هنستخدم رسالتك للرد عليك بخصوص Packly.</p>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,32 @@
+# The public landing page for factories, alone: one container, no secrets, no
+# database, no API (docs/operations/landing-page.md). It uses ports 80 and
+# 443, so it cannot run beside the application on the same host.
+name: packly-landing
+
+services:
+  web:
+    image: ${PACKLY_WEB_IMAGE:?PACKLY_WEB_IMAGE (image ID) is required}
+    pull_policy: never
+    user: "10002:10002"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    command: ["caddy", "run", "--config", "/landing/Caddyfile", "--adapter", "caddyfile"]
+    environment:
+      PACKLY_SITE_ADDRESS: ${PACKLY_SITE_ADDRESS:?PACKLY_SITE_ADDRESS is required}
+      PACKLY_TLS_ISSUER: ${PACKLY_ACME_EMAIL:?PACKLY_ACME_EMAIL is required}
+      # Shown to everybody. At least one; without both the page answers 500.
+      PACKLY_CONTACT_EMAIL: ${PACKLY_CONTACT_EMAIL:-}
+      PACKLY_CONTACT_WHATSAPP: ${PACKLY_CONTACT_WHATSAPP:-}
+    ports: ["80:8080", "443:8443"]
+    volumes:
+      - ./Caddyfile:/landing/Caddyfile:ro
+      - ./site:/landing/site:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging: { driver: json-file, options: { max-size: "20m", max-file: "5" } }
+
+volumes:
+  caddy_data:
+  caddy_config:

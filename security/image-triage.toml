@@ -1,0 +1,173 @@
+# High and Critical findings in our images that have NO fixed version yet.
+#
+# The image gate (packly/scripts/check_vulnerabilities.py image) fails on any
+# finding that has a fix, whatever this file says, and on any unfixed High or
+# Critical finding that has no entry here. Statuses:
+#
+#   not_applicable  the affected code cannot run in this image; `evidence`
+#                   says why and can be checked again
+#   accepted        a residual risk that a named person accepted; also needs
+#                   approved_by = "name", versions = [exact versions] and
+#                   accepted_for = "review" (the invite-only review site) or
+#                   "production". Only that person's decision, in a reviewed
+#                   pull request, may set this. Another version of the package
+#                   is not covered.
+#                   PACKLY_RELEASE_GATE=1 (production) fails on "review"
+#   pending         a residual risk nobody has decided on. Allowed in a pull
+#                   request; every release gate fails on it
+#
+# Entries name exact ids, packages and images, and expire at most 90 days
+# after `reviewed`. "Unused" entries are reported and should be deleted. Prefer
+# removing the package (see the Dockerfiles) or a fix over an entry here.
+#
+# Debian 13 (trixie) had no fixed version for any id below on 2026-12-22
+# (security-tracker.debian.org), so `apt-get upgrade` cannot help.
+
+# ───────────── Waiting for a decision ─────────────
+[[finding]]
+ids = [
+  "CVE-2026-6653", # Critical
+  "CVE-2026-74860",
+  "CVE-2026-86138",
+  "CVE-2026-86140",
+  "CVE-2026-86142",
+  "CVE-2026-86143",
+  "CVE-2026-86144",
+]
+packages = ["libxml2"]
+images = ["postgres"]
+status = "pending"
+evidence = """
+The PostgreSQL server is linked against libxml2 for the xml type and functions,
+so the library cannot be removed. Packly has no xml column, calls no xml
+function and builds no SQL from request data, so user data never reaches it.
+Someone who can already run SQL of their own as the application role can parse
+XML, DTDs included (tested): that reaches the parser (6653, 86138) and the
+serializer (86143). The server imports no validation, XPointer or XInclude
+function (86140, 86142, 86144); only the xml2 extension does through libxslt,
+and the application role may not create it (tested). 74860 is in the Python
+bindings, which are not installed. The server publishes no port."""
+reviewed = 2026-12-22
+expires = 2027-03-22
+
+[[finding]]
+ids = ["CVE-2026-95619"]
+packages = ["libstdc++6", "libgcc-s1", "gcc-14-base"]
+images = ["postgres"]
+status = "pending"
+evidence = """
+Overflow in the aligned operator new for enormous sizes. libLLVM (PostgreSQL's
+JIT compiler) is the only program file in the image that calls it. The sizes
+come from LLVM's own tables, not from user data, and no way to reach the
+overflow through Packly is known. That is an argument, not a proof."""
+reviewed = 2026-12-22
+expires = 2027-03-22
+
+# ───────────── Affected code not present or not reachable ─────────────
+[[finding]]
+ids = ["CVE-2026-95619"]
+packages = ["libstdc++6", "libgcc-s1", "gcc-14-base"]
+images = ["api", "backup"]
+status = "not_applicable"
+evidence = """
+No program or library in these images other than libstdc++ itself refers to
+the aligned operator new (_ZnwmSt11align_val_t, _ZnamSt11align_val_t): every
+ELF file was searched."""
+reviewed = 2026-12-22
+expires = 2027-03-22
+
+[[finding]]
+ids = ["CVE-2026-102010"]
+packages = ["libstdc++6", "libgcc-s1", "gcc-14-base"]
+images = ["api", "backup", "postgres"]
+status = "not_applicable"
+evidence = """
+erase_if of the binary heap priority queue is a header template
+(__gnu_pbds), compiled into the program that uses it. No ELF file in the
+images contains a __gnu_pbds symbol."""
+reviewed = 2026-12-22
+expires = 2027-03-22
+
+[[finding]]
+ids = ["CVE-2026-76642", "CVE-2026-78408", "CVE-2026-78409", "CVE-2026-78410"]
+packages = ["libuuid1"]
+images = ["api", "backup", "postgres"]
+status = "not_applicable"
+evidence = """
+Bugs in mount and nsenter. Both programs and libmount are removed from the
+images (the build fails if they come back). libuuid1 is reported only because
+it is built from the same source package."""
+reviewed = 2026-12-22
+expires = 2027-03-22
+
+[[finding]]
+ids = ["CVE-2025-69720"]
+packages = ["libncursesw6", "libtinfo6", "ncurses-base"]
+images = ["api", "backup", "postgres"]
+status = "not_applicable"
+evidence = """
+The bug is in the infocmp program (ncurses-bin), which is removed from the
+images (the build fails if it comes back). The libraries do not contain it."""
+reviewed = 2026-12-22
+expires = 2027-03-22
+
+[[finding]]
+ids = ["CVE-2026-146837"]
+packages = ["libc6", "libc-bin", "libc-l10n", "locales"]
+images = ["api", "backup", "postgres"]
+status = "not_applicable"
+evidence = """
+Needs an attacker who sets LANG for a program that calls catopen. No ELF file
+in the images other than libc refers to catopen, and the environment comes
+only from the image and the Compose files."""
+reviewed = 2026-12-22
+expires = 2027-03-22
+
+[[finding]]
+ids = ["CVE-2026-146838"]
+packages = ["libc6", "libc-bin", "libc-l10n", "locales"]
+images = ["api", "backup", "postgres"]
+status = "not_applicable"
+evidence = """
+Only in a locale with the CP1255 character set (yi_US). `locale -a` in the
+images lists only C, C.utf8, POSIX and, for postgres, en_US.utf8."""
+reviewed = 2026-12-22
+expires = 2027-03-22
+
+[[finding]]
+ids = ["CVE-2026-54369", "CVE-2026-54370"]
+packages = ["libacl1"]
+images = ["api", "backup", "postgres"]
+status = "not_applicable"
+evidence = """
+A local user swaps a path for a symbolic link while a privileged process
+changes its ACL. Only cp, mv, install, sed and tar use libacl here. The
+services run as one unprivileged user and never run them; the runbook's
+`cp -a` steps run with the application stopped."""
+reviewed = 2026-12-22
+expires = 2027-03-22
+
+[[finding]]
+ids = ["CVE-2026-107778", "CVE-2026-137717", "CVE-2026-144713", "CVE-2026-144714"]
+packages = ["libgssapi-krb5-2", "libk5crypto3", "libkrb5-3", "libkrb5support0"]
+images = ["backup", "postgres"]
+status = "not_applicable"
+evidence = """
+137717 and 144714 are bugs of a Kerberos KDC, which is not installed. 144713
+needs auth_to_local rules and 107778 an authenticated Kerberos client. There
+is no krb5.conf, keytab or realm, and deploy/selfhosted/pg_hba.conf accepts
+only SCRAM passwords over TLS, so no Kerberos login can succeed."""
+reviewed = 2026-12-22
+expires = 2027-03-22
+
+[[finding]]
+ids = ["CVE-2026-107161"]
+packages = ["libsasl2-2", "libsasl2-modules-db"]
+images = ["backup", "postgres"]
+status = "not_applicable"
+evidence = """
+The bug is in the DIGEST-MD5 plugin (package libsasl2-modules), which is not
+installed; only the sasldb plugin is. libsasl2 is loaded through libldap, and
+no LDAP login is configured."""
+reviewed = 2026-12-22
+expires = 2027-03-22

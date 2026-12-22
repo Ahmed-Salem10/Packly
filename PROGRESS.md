@@ -2443,3 +2443,20 @@ deployment are **not** part of Phase 7; they are the next milestone (see
 - An e2e run before the isolation rule existed used `packly_e2e` on the shared
   test server (:5434), recreated by `prepare.mjs`. All later runs used the
   isolated services.
+
+## Release hardening (2026-12-22; branch `fix/image-security`)
+
+- **Restore switch:** a failed or incomplete database comparison stops the
+  restore (PR #35, included in the branch).
+- **Images:** tools nobody runs are removed from the api, backup and postgres
+  images; Caddy no longer contains `go-jose/v3`. High and Critical findings
+  without a fix must now be triaged in `security/image-triage.toml`, and a
+  release fails while one is `pending`. Two groups are pending: libxml2 and
+  libstdc++ in the postgres image.
+- **Review deployment:** an optional overlay (`deploy/review/`) opens the site
+  to invited reviewers only (`docs/operations/review-deployment.md`).
+- **Browser tests:** WebKit runs against the production build. BT10 itself is
+  unchanged (`docs/operations/frontend-serving.md`).
+- **Working copies:** `.gitattributes` keeps the shell scripts of a Windows
+  copy usable in Linux containers; `README.md` describes updating a copy and building a release.
+- No API, migration or Python/JavaScript dependency change. Nothing deployed.

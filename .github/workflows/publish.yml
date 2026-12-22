@@ -83,6 +83,8 @@ jobs:
           docker build --tag packly-clamav:candidate deploy/clamav
 
       - name: Scan before pushing (vulnerability gate)
+        env:
+          PACKLY_RELEASE_GATE: "1" # no finding may still wait for a decision
         run: packly/scripts/scan_images.sh "$RUNNER_TEMP/scan" api=packly-api:candidate web=packly-web:candidate backup=packly-backup:candidate clamav=packly-clamav:candidate
 
       - name: Push sha-tagged images and record their digests
