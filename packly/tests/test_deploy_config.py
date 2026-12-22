@@ -409,7 +409,7 @@ def test_overlay_publishes_nothing_and_datastores_are_internal_only(overlay):
 
 
 def test_overlay_services_are_hardened(overlay):
-    for name in (*DATASTORES, "backup"):
+    for name in (*DATASTORES, "backup", "backup-proxy"):
         service = overlay["services"][name]
         assert service["read_only"] is True, name
         assert service["cap_drop"] == ["ALL"], name
@@ -500,22 +500,181 @@ def test_app_services_verify_redis_and_wait_for_healthy_datastores(overlay):
             assert service["depends_on"][store] == {"condition": "service_healthy"}
 
 
-def test_backup_job_reaches_only_the_database_and_its_own_egress(overlay, compose):
-    """Least privilege: the backup job joins backup_db (PostgreSQL only) and
-    its own egress network (the off-server repository); never data (Redis,
-    the API, the worker) or backend (the API, ClamAV)."""
+def _members(services: dict, network: str) -> set[str]:
+    return {n for n, s in services.items() if network in (s.get("networks") or [])}
+
+
+def test_backup_job_has_no_way_out_but_its_proxy(overlay, compose):
+    """The backup job sits on two internal networks: PostgreSQL's and the
+    proxy's. `internal` alone still gives a container the bridge's host
+    address and so every host service; gateway mode `isolated` removes it."""
     services = {**compose["services"], **overlay["services"]}
-    assert sorted(overlay["services"]["backup"]["networks"]) == [
-        "backup_db",
-        "backup_egress",
+    networks = overlay["networks"]
+    assert sorted(services["backup"]["networks"]) == ["backup_db", "backup_link"]
+    assert _members(services, "backup_db") == {"postgres", "backup"}
+    assert _members(services, "backup_link") == {"backup", "backup-proxy"}
+    assert _members(services, "backup_egress") == {"backup-proxy"}
+    for name in ("data", "backup_db", "backup_link"):
+        assert networks[name]["internal"] is True, name
+        assert networks[name]["driver_opts"] == {
+            "com.docker.network.bridge.gateway_mode_ipv4": "isolated"
+        }, name
+        assert "enable_ipv6" not in networks[name], name
+    for key in ("network_mode", "extra_hosts", "dns", "links"):
+        assert key not in services["backup"], key
+
+
+def test_backup_proxy_is_minimal_and_holds_no_secret(overlay):
+    proxy = overlay["services"]["backup-proxy"]
+    backup = overlay["services"]["backup"]
+    assert proxy["image"] == backup["image"]  # the image CI already scans
+    assert proxy["entrypoint"] == ["python", "-I", "/proxy.py"]
+    assert list(proxy["environment"]) == ["PACKLY_BACKUP_EGRESS_ALLOW"]
+    assert proxy["environment"]["PACKLY_BACKUP_EGRESS_ALLOW"].startswith(
+        "${PACKLY_BACKUP_EGRESS_ALLOW:?"
+    )
+    assert "env_file" not in proxy and "profiles" not in proxy
+    assert proxy["volumes"] == ["./selfhosted/backup-proxy/proxy.py:/proxy.py:ro"]
+    assert (OVERLAY.parent / "backup-proxy" / "proxy.py").is_file()
+    assert proxy["user"] != backup["user"]
+    assert backup["environment"]["HTTPS_PROXY"] == "http://backup-proxy:3128"
+    # HTTP_PROXY is not set: a plain-HTTP repository must fail, not be relayed.
+    assert "HTTP_PROXY" not in backup["environment"]
+
+
+def test_runbook_restores_never_edit_the_standing_pgpass():
+    """The nightly backup mounts it: it stays one line, one database. Every
+    restore login goes through with_pgpass, whose behaviour
+    tests/test_runbook_restore.py proves by running the documented text."""
+    runbook = (ROOT / "docs/operations/production-selfhosted.md").read_text("utf-8")
+    standing = "/opt/packly/backup-secrets/pgpass"
+    writes = re.findall(rf"^.*>+ *{standing}.*$", runbook, re.MULTILINE)
+    assert writes == [
+        f"printf 'postgres:5432:packly:packly:%s\\n' \"$app\" > {standing}"
     ]
-    members = [
-        name
-        for name, svc in services.items()
-        if "backup_egress" in (svc.get("networks") or [])
+    section = runbook[runbook.index("## 7. Restore") : runbook.index("## 8. ")]
+    assert [line for line in section.splitlines() if standing in line] == [
+        f"stat -c '%u %a' {standing}       # 10001 400"
     ]
-    assert members == ["backup"]
-    assert not (overlay["networks"]["backup_egress"] or {}).get("internal", False)
+    # Each documented restore or verification command uses the helper.
+    commands = re.sub(r"\\\n\s*", "", section)
+    uses = [
+        line
+        for line in commands.splitlines()
+        if re.search(r"backup *packly\.cli\.(restore|verify_restore) ", line)
+    ]
+    assert len(uses) == 3
+    assert all(line.startswith("with_pgpass PACKLY_PG_") for line in uses)
+
+
+def test_runbook_switches_to_a_restore_only_if_it_exists():
+    """A failed restore followed by the switch step must leave the live
+    database and files alone: atomic renames, and files only after them."""
+    runbook = (ROOT / "docs/operations/production-selfhosted.md").read_text("utf-8")
+    live = runbook[runbook.index("### 7.2 ") : runbook.index("## 8. ")]
+    switch = live[live.index("Switch the database") :]
+    renames = switch[: switch.index("docker run")]
+    assert "--single-transaction" in renames and "ON_ERROR_STOP=1" in renames
+    assert renames.count("ALTER DATABASE") == 2 and renames.rstrip().endswith("&&")
+    assert "'test -d /restored/files && find /live -mindepth 1 -delete" in switch
+
+
+RUNBOOK_PATH = ROOT / "docs/operations/production-selfhosted.md"
+
+
+def test_runbook_smoke_tests_create_staff_before_inviting_a_factory():
+    """Only a verified, listed factory can be invited, and staff verify it."""
+    text = RUNBOOK_PATH.read_text("utf-8")
+    smoke = text[text.index("### 5.5 ") : text.index("## 6. ")]
+    steps = (
+        "packly.cli.bootstrap_staff",
+        "inside a PDF",
+        "Staff approve the verification",
+        "lists itself in the directory",
+        "**only** the test factory",
+    )
+    positions = [smoke.index(step) for step in steps]
+    assert positions == sorted(positions)
+
+
+def test_runbook_transfers_exactly_the_reviewed_commit(tmp_path):
+    """The operator's clone often has the commit only as a remote-tracking
+    ref. The documented fetch, run for real, needs no branch there."""
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("git is required")
+
+    def run(*args: str, cwd: Path) -> str:
+        identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+        return subprocess.run(
+            [git, *identity, *args], cwd=cwd, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    checkout, src = tmp_path / "checkout", tmp_path / "src"
+    checkout.mkdir()
+    src.mkdir()
+    run("init", "-q", "-b", "main", cwd=checkout)
+    run("commit", "-q", "--allow-empty", "-m", "base", cwd=checkout)
+    base = run("rev-parse", "HEAD", cwd=checkout)
+    run("commit", "-q", "--allow-empty", "-m", "reviewed", cwd=checkout)
+    sha = run("rev-parse", "HEAD", cwd=checkout)
+    run("update-ref", "refs/remotes/origin/release", sha, cwd=checkout)
+    run("reset", "-q", "--hard", base, cwd=checkout)  # no local branch has it
+
+    text = RUNBOOK_PATH.read_text("utf-8")
+    install = text[text.index("### 0.2 ") : text.index("**Make it current.**")]
+    assert "refs/heads" not in install
+    [fetch] = re.findall(
+        r"^ *git (-C /opt/packly/src fetch .*)$", install, re.MULTILINE
+    )
+    values = {
+        "/opt/packly/src": str(src),
+        '"$UP"': "git upload-pack",
+        "file:///home/packlyadmin/packly": checkout.as_uri(),
+        '"$sha"': sha,
+    }
+    words = []
+    for word in fetch.split():
+        for old, new in values.items():
+            word = word.replace(old, new)
+        words.append(word)
+    run("init", "-q", cwd=src)
+    run(*words, cwd=tmp_path)
+    assert run("cat-file", "-t", sha, cwd=src) == "commit"
+
+
+def test_runbook_never_presents_lock_rules_as_settled():
+    """R2 lock rules stop restic's maintenance, and on locks/ every command:
+    none on the real bucket before the throwaway-bucket test has passed."""
+    text = RUNBOOK_PATH.read_text("utf-8")
+    storage = text[text.index("### 6.1 ") : text.index("### 6.2 ")]
+    assert "**Lock rules: not decided, set none yet.**" in storage
+    order = [
+        "plain test-bucket.env",
+        "locked test-bucket.env",
+        "maintenance test-bucket.env",
+    ]
+    positions = [storage.index(step) for step in order]
+    assert positions == sorted(positions)
+    assert positions[-1] < storage.index("set the same rules on the\nreal bucket")
+    # The endpoint and the bucket stay separate; a location is no jurisdiction.
+    assert "RESTIC_REPOSITORY=s3:https://<ENDPOINT>/<BUCKET>" in storage
+    assert "PACKLY_BACKUP_EGRESS_ALLOW=<ENDPOINT>:443" in storage
+    assert "is a placement hint, not a\njurisdiction" in storage
+    script = (ROOT / "deploy/selfhosted/ops/s3-repository-test.sh").read_text("utf-8")
+    assert "refusing: the bucket name must contain 'test'" in script
+
+
+def test_every_long_running_service_caps_its_log(compose, overlay):
+    services = {**compose["services"]}
+    for name, service in overlay["services"].items():
+        services[name] = {**services.get(name, {}), **service}
+    for name, service in services.items():
+        if name == "backup":
+            continue  # a one-off, removed with its log
+        logging = service["logging"]
+        assert logging["driver"] == "json-file", name
+        assert logging["options"] == {"max-size": "20m", "max-file": "5"}, name
 
 
 def test_backup_job_reads_files_read_only_and_finds_the_role_files(overlay):

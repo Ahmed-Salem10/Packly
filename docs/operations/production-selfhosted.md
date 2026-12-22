@@ -35,13 +35,14 @@ printing them.
 | `/opt/packly/docker-cli/` | root | 0700, empty | `DOCKER_CONFIG` for the systemd jobs |
 | `/opt/packly/env/` | root | 0700 | env files |
 | `/opt/packly/env/prod.env` | root | 0600 | `--env-file` for compose (from `deploy/.env.prod.example`) |
-| `/opt/packly/env/backup.env` | root | 0600 | `RESTIC_REPOSITORY` and the storage provider's **append-only** credential |
+| `/opt/packly/env/backup.env` | root | 0600 | `RESTIC_REPOSITORY` and the storage provider's credential for the nightly job (what it can delete: section 6.1) |
 | `/opt/packly/env/ops.env` | root | 0600 | settings for the systemd units (section 6) |
 | `/opt/packly/tls/postgres/`, `/opt/packly/tls/redis/` | root (dir) | 0755 | server certificate (999, 0644), key (999, **0600**), `ca.pem` (999, 0644) |
 | `/opt/packly/ca/` | root | **0555** | `db-ca.pem` (root, **0444**): the private CA certificate clients verify against |
 | `/opt/packly/backup-secrets/` | 10001 | 0700 | `pgpass`, `restic-password` (10001, **0400**) |
 | `/opt/packly/backup-work/` | 10001 | 0700 | backup staging, restic cache, `tmp/` (10001, 0700) |
-| `/opt/packly/scans/<commit>/` | root | 0700 | SBOMs, scan reports, recorded image IDs |
+| `/opt/packly/scans/` | root | 0700 | nobody else can enter |
+| `/opt/packly/scans/<commit>/` | root | **0755** | SBOMs, scan reports, recorded image IDs: the scanners run as a non-root user and must read it |
 
 UID 999 is the `postgres` and `redis` user inside their images; UID 10001
 is the backup and application user. The **CA private key is never stored
@@ -77,27 +78,40 @@ protected like root's.
 
 ### 0.2 Installing a release (CHANGES STATE)
 
-As root, for the reviewed commit `$sha`:
+As root, for the reviewed commit. It must be present in
+`/home/packlyadmin/packly` (`git -C /home/packlyadmin/packly cat-file -t
+<commit>` prints `commit`), brought there by the operator with `git fetch` or
+from a `git bundle`. No branch or checkout is needed: exactly that commit is
+transferred. The block stops at the first error and changes nothing that is
+in use:
 
 ```bash
 sha=<the reviewed commit, full 40 hex>
-UP='runuser -u packlyadmin -- git upload-pack'
-install -d -m 0755 -o root -g root /opt/packly /opt/packly/releases
-install -d -m 0700 -o root -g root /opt/packly/docker-cli
-# First time: clone. Later: fetch. Both verify every object received.
-[ -d /opt/packly/src/.git ] \
-  || git clone -q --no-checkout --upload-pack="$UP" file:///home/packlyadmin/packly /opt/packly/src
-git -C /opt/packly/src fetch -q --upload-pack="$UP" file:///home/packlyadmin/packly \
-  "+refs/heads/*:refs/remotes/checkout/*"
-git -C /opt/packly/src -c advice.detachedHead=false checkout -q --detach "$sha"
-test "$(git -C /opt/packly/src rev-parse HEAD)" = "$sha" && echo "HEAD is the reviewed commit"
-git -C /opt/packly/src fsck --full --no-progress && echo "fsck ok"
-test ! -e /opt/packly/releases/$sha        # a release is never overwritten
-tmp=$(mktemp -d /opt/packly/releases/.incoming.XXXXXX)
-git -C /opt/packly/src archive "$sha" deploy | tar -x -C "$tmp" --no-same-owner
-chown -R root:root "$tmp"
-chmod -R u=rwX,go=rX "$tmp"                # dirs 0755, files 0644, scripts 0755
-mv "$tmp" /opt/packly/releases/$sha
+(
+  set -euo pipefail
+  umask 022                                # image builds and containers read these files
+  UP='runuser -u packlyadmin -- git upload-pack'
+  install -d -m 0755 -o root -g root /opt/packly /opt/packly/releases
+  install -d -m 0700 -o root -g root /opt/packly/docker-cli
+  [ -d /opt/packly/src/.git ] || git init -q /opt/packly/src
+  # Every object received is verified against its hash.
+  git -C /opt/packly/src fetch -q --upload-pack="$UP" file:///home/packlyadmin/packly "$sha"
+  git -C /opt/packly/src -c advice.detachedHead=false checkout -q --detach "$sha"
+  test "$(git -C /opt/packly/src rev-parse HEAD)" = "$sha" && echo "HEAD is the reviewed commit"
+  git -C /opt/packly/src fsck --full --no-progress && echo "fsck ok"
+  test ! -e /opt/packly/releases/$sha      # a release is never overwritten
+  tmp=$(mktemp -d /opt/packly/releases/.incoming.XXXXXX)
+  git -C /opt/packly/src archive "$sha" deploy | tar -x -C "$tmp" --no-same-owner
+  chown -R root:root "$tmp"
+  chmod -R u=rwX,go=rX "$tmp"              # dirs 0755, files 0644, scripts 0755
+  mv "$tmp" /opt/packly/releases/$sha && echo "installed"
+)
+```
+
+**Make it current.** For the first deployment, now. For a later release,
+**not yet**: section 8 does it at the right moment.
+
+```bash
 ln -sfn releases/$sha /opt/packly/current.new && mv -T /opt/packly/current.new /opt/packly/current
 ```
 
@@ -142,7 +156,7 @@ git -C /opt/packly/src rev-parse HEAD                 # = the reviewed commit
 git -C /opt/packly/src status --porcelain             # empty
 readlink /opt/packly/current                          # releases/<the reviewed commit>
 id -nG packlyadmin                                    # no "docker"
-docker version --format '{{.Server.Version}}'
+docker version --format '{{.Server.Version}}'         # 28 or later
 DOCKER_CONFIG=/opt/packly/docker-cli docker compose version
 ls /usr/libexec/docker/cli-plugins/docker-compose /usr/lib/docker/cli-plugins/docker-compose 2>/dev/null
 python3 --version                                     # 3.11+ (the scan gate)
@@ -152,7 +166,11 @@ command -v bash runuser                               # /usr/bin/bash (the syste
 ```
 
 Expected: the reviewed commit, a clean tree, enough free disk for two
-copies of the database and the files plus the images. **`docker compose`
+copies of the database and the files plus the images. **Docker Engine 28 or
+later**: the backup job's isolation from the host needs the bridge gateway
+mode `isolated` (section 6.2). Engine 27 refuses the option; **26 ignores it
+silently**, so the version check is not optional. **Compose 2.31 or later**:
+older versions do not apply a changed network option to an existing network. **`docker compose`
 must work with `DOCKER_CONFIG=/opt/packly/docker-cli`**: the systemd jobs
 run with that setting and `ProtectHome=yes`, so a Compose plugin installed
 only under `/root/.docker` would not be found. Install Docker's
@@ -161,20 +179,27 @@ only under `/root/.docker` would not be found. Install Docker's
 
 ## 2. Directories and secrets (CHANGES STATE, once)
 
+Run once only: a second run would replace the secrets.
+
 ```bash
+(
 umask 077
 install -d -m 0755 -o root -g root /opt/packly /opt/packly/tls
 install -d -m 0700 -o root -g root /opt/packly/env /opt/packly/scans
 install -d -m 0755 -o root -g root /opt/packly/tls/postgres /opt/packly/tls/redis
 install -d -m 0700 -o 10001 -g 10001 /opt/packly/backup-secrets \
   /opt/packly/backup-work /opt/packly/backup-work/tmp
-install -m 0600 -o root -g root /opt/packly/current/deploy/.env.prod.example /opt/packly/env/prod.env
+[ -e /opt/packly/env/prod.env ] ||
+  install -m 0600 -o root -g root /opt/packly/current/deploy/.env.prod.example /opt/packly/env/prod.env
+)
 ```
 
 Generate the datastore secrets straight into `prod.env` (hex only: they are
 embedded in URLs and in a Redis config file):
 
 ```bash
+(
+umask 077
 cd /opt/packly/env
 for name in PACKLY_PG_SUPERUSER_PASSWORD PACKLY_PG_APP_PASSWORD PACKLY_REDIS_PASSWORD \
             JWT_SECRET_KEY OTP_SECRET_KEY; do
@@ -189,15 +214,23 @@ unset app redis
 openssl rand -base64 48 > /opt/packly/backup-secrets/restic-password
 chown 10001:10001 /opt/packly/backup-secrets/*
 chmod 0400 /opt/packly/backup-secrets/*
+)
 ```
 
 (The generated values pass through `sed`'s command line for an instant:
 acceptable on a host where only the operator has a shell.)
 
+**Create the Resend webhook now** (founder). Compose refuses every command,
+from the first `pc config` on, while any required value is empty, and the API
+and the worker refuse to start without this one. In Resend, add a webhook for
+`https://<PACKLY_SITE_ADDRESS>/v1/webhooks/resend` with the events listed in
+`email-delivery.md`. The site need not be up yet. Its signing secret
+(`whsec_...`) is `RESEND_WEBHOOK_SECRET`. Never invent a value.
+
 Then edit `prod.env` (`nano /opt/packly/env/prod.env`) for the values only a
 person can supply: `PACKLY_SITE_ADDRESS`, `PACKLY_ACME_EMAIL`,
 `RESEND_API_KEY` (sending-only key), `EMAIL_FROM` (an address on the
-verified sending domain), `RESEND_WEBHOOK_SECRET` (section 5.3), and the
+verified sending domain), `RESEND_WEBHOOK_SECRET` (above), and the
 paths:
 
 ```
@@ -206,6 +239,14 @@ PACKLY_TLS_DIR=/opt/packly/tls
 PACKLY_BACKUP_ENV_FILE=/opt/packly/env/backup.env
 PACKLY_BACKUP_SECRETS_DIR=/opt/packly/backup-secrets
 PACKLY_BACKUP_WORK_DIR=/opt/packly/backup-work
+PACKLY_BACKUP_EGRESS_ALLOW=<repository host>:443
+```
+
+Every name must now have a value, except the six image IDs (section 4)
+(READ-ONLY; prints names only):
+
+```bash
+sed -n 's/^\([A-Z_]*\)=$/\1/p' /opt/packly/env/prod.env     # only the six PACKLY_..._IMAGE names
 ```
 
 **Escrow the restic password now**, before the first backup: display it once
@@ -215,8 +256,17 @@ every backup is unreadable.
 
 Create `/opt/packly/env/backup.env` (root, 0600) with `RESTIC_REPOSITORY`
 (an **off-server** repository) and the provider's credential variables, for
-an **append-only** key. The delete key, needed only for approved retention
-(`backup_prune`), stays offline.
+a key limited to that repository. It should not be able to delete backups;
+a Cloudflare R2 "Object Read & Write" token **can**, as long as no lock rule
+prevents it (section 6.1: undecided). The repository must be reached over HTTPS with a
+public address: `rest:https://...` or `s3:https://<endpoint>/<bucket>`.
+`sftp:`, `rclone:` and plain HTTP cannot pass the egress proxy (section
+6.2). Nor can native `b2:`, whose upload hosts are assigned at run time: use
+B2's S3-compatible endpoint. `PACKLY_BACKUP_EGRESS_ALLOW` is the exact
+`host:port` restic connects to. For most providers that is the endpoint;
+Amazon S3 may put the bucket name in front of it. Section 6.1 shows how to
+see a refused name. If the provider offers a separate key that can delete,
+needed only for approved retention (`backup_prune`), it stays offline.
 
 ## 3. Private CA and server certificates (CHANGES STATE)
 
@@ -239,6 +289,7 @@ verify the certificate's name. Copy `ca.pem`, the two `.crt` and the two
 `.key` files to the server (not `ca.key`), then:
 
 ```bash
+cd <the directory holding the uploaded files>
 for h in postgres redis; do
   install -m 0644 -o 999 -g 999 $h.crt /opt/packly/tls/$h/$h.crt
   install -m 0644 -o 999 -g 999 ca.pem /opt/packly/tls/$h/ca.pem
@@ -265,7 +316,9 @@ for the stack (`pull_policy: never`). Nothing is pushed or published.
 
 ```bash
 cd /opt/packly/src
+umask 022
 sha=$(git rev-parse HEAD)                    # = the reviewed commit
+install -d -m 0755 /opt/packly/scans/$sha    # the scanners are not root
 test -z "$(git status --porcelain)"          # clean
 docker build --tag packly-api:$sha packly
 docker build --file frontend/Dockerfile --tag packly-web:$sha .
@@ -283,7 +336,7 @@ done | tee /opt/packly/scans/$sha/image-ids.txt
 ```
 
 The scanner downloads its vulnerability database (outbound HTTPS). Exit 1
-is a policy failure (High or Critical finding): **do not deploy**; 2 is a
+with a list of findings is a policy failure (High or Critical finding): **do not deploy**; 2 is a
 scanner error: fix and rescan. Set the six image variables in `prod.env` to
 the recorded **image IDs** (`PACKLY_API_IMAGE=sha256:...`, and so on for
 `WEB`, `BACKUP`, `CLAMAV`, `POSTGRES`, `REDIS`). An image ID names exactly
@@ -328,13 +381,7 @@ so every object they create is owned by `packly`. Later releases: take a
 backup first (section 6), and see `backup-restore.md` ("Migrations and
 lock B") for migrations that touch file rows.
 
-### 5.3 Email webhook, then the application
-
-The API and the worker refuse to start without `RESEND_WEBHOOK_SECRET`. In
-Resend (founder): create the webhook for
-`https://<PACKLY_SITE_ADDRESS>/v1/webhooks/resend` with the events listed in
-`email-delivery.md`; put its signing secret in `prod.env`. Do not invent a
-value.
+### 5.3 The application
 
 ```bash
 pc up -d clamav api worker
@@ -356,8 +403,8 @@ this order, so SSH is never cut off:
 2. allow TCP 80 and 443 from anywhere;
 3. default: drop everything else.
 
-Only `web` publishes ports (80 and 443). PostgreSQL and Redis are on the
-internal `data` network and publish nothing. Then create the DNS `A` record
+Only `web` publishes ports (80 and 443). PostgreSQL and Redis are on
+internal networks and publish nothing. Then create the DNS `A` record
 for `PACKLY_SITE_ADDRESS` (and `AAAA` only if IPv6 is configured), check it
 resolves (`dig +short <site>`), and start the edge:
 
@@ -372,27 +419,119 @@ it (31536000). No preload.
 
 ### 5.5 Smoke tests
 
-Follow `staging-checklist.md` section 4.7, with a mailbox the founder
-controls: real sign-in code email, create an organization, create an RFQ,
-send and accept an invitation, upload an image (and confirm that the EICAR
-test file is rejected). Then create the staff organization once:
+In this order: each step needs the ones before it. Use three mailboxes the
+founder controls (staff owner, buyer, factory); each must sign up and receive
+a **real** code by email. Test accounts, organizations and published RFQs
+cannot be deleted in the application, so name them clearly.
 
-```bash
-pc exec api python -m packly.cli.bootstrap_staff --email <founder address>
-# exit 0; 2 = no verified user with that address; 3 = staff org exists
-```
+1. The staff owner signs up on the site, then becomes staff, once:
+
+   ```bash
+   pc exec api python -m packly.cli.bootstrap_staff --email <staff owner address>
+   # exit 0; 2 = no verified user with that address; 3 = staff org exists
+   ```
+
+2. The factory signs up, creates its organization, fills in its profile and a
+   product, and uploads the three verification documents. Upload the EICAR
+   test string **inside a PDF** first: it must be refused as malware. (A
+   `.txt` or `.com` file is refused for its type, before any scan.)
+3. Staff approve the verification. The factory is emailed: this proves the
+   worker and the queue.
+4. The factory lists itself in the directory. Only a verified and listed
+   factory can be invited.
+5. The buyer signs up, creates its organization, then an RFQ, publishes it
+   and invites **only** the test factory, which accepts.
+6. Withdraw the test factory's listing before real users arrive.
 
 ## 6. Scheduled backups and alerting
 
 ### 6.1 Initialize the restic repository (CHANGES STATE, once)
 
 ```bash
+pc up -d backup-proxy && pc ps backup-proxy      # "healthy"
 pc --profile backup run --rm --no-deps --entrypoint restic backup init
 pc --profile backup run --rm --no-deps --entrypoint restic backup cat config >/dev/null && echo OK
 ```
 
-Run `init` with the credential the provider requires to create the
-repository. Then switch `backup.env` to the append-only credential.
+If `init` cannot connect, `pc logs backup-proxy` names the `host:port` that
+was refused; compare it with `PACKLY_BACKUP_EGRESS_ALLOW`. Add only a host
+the storage provider documents.
+
+**Cloudflare R2.** restic wants one URL with the S3 endpoint first and the
+bucket as its first path element (path style; restic uses it by itself for
+anything but Amazon and Google). The endpoint alone goes into the allowlist.
+`backup.env`, without quotes:
+
+```
+RESTIC_REPOSITORY=s3:https://<ENDPOINT>/<BUCKET>
+AWS_ACCESS_KEY_ID=<from the bucket's token>
+AWS_SECRET_ACCESS_KEY=<from the bucket's token>
+AWS_DEFAULT_REGION=auto
+```
+
+`prod.env`: `PACKLY_BACKUP_EGRESS_ALLOW=<ENDPOINT>:443`. The token is "Object
+Read & Write" for this bucket only.
+
+`<ENDPOINT>` is `<ACCOUNT_ID>.r2.cloudflarestorage.com`, unless the bucket was
+created with a **jurisdiction** (`eu`, `us`, `fedramp`): then it is
+`<ACCOUNT_ID>.<jurisdiction>.r2.cloudflarestorage.com`, and only that one. A
+**location** such as "Western Europe (WEUR)" is a placement hint, not a
+jurisdiction, and changes nothing. Cloudflare documents no way to look the
+jurisdiction up, so `init` proves it: with the wrong endpoint the bucket is
+not found.
+
+**Lock rules: not decided, set none yet.** The token above can delete, so
+without further protection an intruder on this server could delete the
+backups. Bucket lock rules could prevent that, but they also constrain restic:
+
+| Prefix | restic writes | restic deletes or replaces |
+|---|---|---|
+| `config`, `keys/` | at `init`; `keys/` on a password change | on a password change or a format upgrade |
+| `data/`, `index/` | every backup, new names only | `prune`, `repair index` |
+| `snapshots/` | every backup, new names only | `forget`, `tag`, `rewrite` |
+| `locks/` | every command | every command: it must **always** be deletable |
+
+So a rule on `locks/`, or one without a prefix, breaks every command. Rules on
+the others stop all maintenance while they stand. A rule that expires by age
+is no substitute: new snapshots reuse old `data/` objects, which would lose
+their protection while still needed.
+
+Try it on a **separate, empty bucket** with "test" in its name and a token of
+its own, never on the real one. From a machine with Docker and the backup image:
+
+```bash
+T=deploy/selfhosted/ops/s3-repository-test.sh
+bash $T plain test-bucket.env          # no rules
+# empty the test bucket, set the candidate rules on it, then:
+bash $T locked test-bucket.env
+bash deploy/selfhosted/ops/repository-lock-check.sh test-bucket.env
+# remove the rules, then:
+bash $T maintenance test-bucket.env
+```
+
+Only if all four pass may the founder decide to set the same rules on the
+real bucket. Record the decision here. Then, on the server, after the first
+backup by hand (section 6.2):
+
+```bash
+bash /opt/packly/current/deploy/selfhosted/ops/repository-lock-check.sh      # "append-only holds"
+```
+
+It tries to overwrite and delete one real object under each rule, and
+restores anything a missing rule let it delete. **Without** lock rules it
+must report problems: that is the accepted risk, to be recorded as such.
+
+Either way the backups are not operational before one real backup has passed
+
+```bash
+pc --profile backup run --rm --no-deps --entrypoint restic backup check --read-data   # "no errors were found"
+```
+
+and has been restored (section 7.1).
+
+With a provider that has an append-only mode: run `init` with the credential
+it requires to create the repository, then switch `backup.env` to the
+append-only one.
 
 ### 6.2 The jobs
 
@@ -417,8 +556,9 @@ PACKLY_HOSTCHECK_PING_URL=
 `PACKLY_BACKUP_WORK_DIR` must be the same value as in `prod.env`: the
 wrapper removes staging on the host path that compose mounts at `/backup`.
 The ping URLs come from an external dead-man's-switch service (founder's
-account): the backup check expects one ping a day (grace 2 h), the host
-check one every 15 minutes (grace 10 min). A missing ping alerts, so a job
+account): the backup check expects one ping a day, at 02:30 UTC
+(grace 5 h 30 min: a run may last until its 5 h limit), the host check one
+every 15 minutes (grace 10 min). A missing ping alerts, so a job
 that never starts alerts too; a `/fail` ping alerts at once.
 
 Install (CHANGES STATE):
@@ -432,6 +572,12 @@ systemctl start packly-backup.service          # first run by hand
 journalctl -u packly-backup -n 30 --no-pager   # "restorable; ... removed (confirmed)"
 systemctl start packly-hostcheck.service
 journalctl -u packly-hostcheck -n 30 --no-pager
+```
+
+Only when the backup above was restorable, its data was checked and it was
+restored (sections 6.1 and 7.1):
+
+```bash
 systemctl enable --now packly-backup.timer packly-hostcheck.timer
 systemctl list-timers 'packly-*'               # READ-ONLY
 ```
@@ -448,11 +594,106 @@ handling runs first.
 Root is needed for one thing: the Docker socket (the `docker` group would be
 root-equivalent too). What the backup itself can touch is limited by its
 container: UID 10001, read-only root file system, no capabilities,
-`no-new-privileges`; the files volume and its secrets mounted read-only; the
-network `backup_db`, which holds PostgreSQL and nothing else (not Redis, the
-API or ClamAV), plus its own egress network `backup_egress` for the
-off-server repository. The host-side wrapper writes only below
-`PACKLY_BACKUP_WORK_DIR`.
+`no-new-privileges`; the files volume and its secrets mounted read-only. The
+host-side wrapper writes only below `PACKLY_BACKUP_WORK_DIR`.
+
+**What the backup container can reach.** Two networks, both `internal` (no
+route out) and in gateway mode `isolated` (no address on the host; `internal`
+alone would still let it reach every service the host listens on, SSH
+included):
+
+| From the backup container | Allowed | Enforced by |
+|---|---|---|
+| PostgreSQL, port 5432 | yes | `backup_db` holds only PostgreSQL |
+| the off-server repository | yes, through `backup-proxy` | exact `host:port` in `PACKLY_BACKUP_EGRESS_ALLOW` |
+| any other internet host, external DNS | no | no route; Docker's resolver answers only container names there |
+| the host, its published ports, SSH | no | no bridge address on the host, no route |
+| Redis, API, worker, web, ClamAV | no | not on its networks; Docker isolates bridges |
+
+`backup-proxy` (`deploy/selfhosted/backup-proxy/proxy.py`) tunnels HTTPS
+without decrypting it, resolves the name itself and refuses private
+addresses. It runs from the backup image under its own UID, holds no secret
+and stays up with the stack; the host check watches it.
+
+Limits, stated plainly:
+
+- This is Docker networking plus an application-level allowlist, not a host
+  firewall. Root on the host, or a flaw in Docker or the kernel, bypasses it.
+  An egress rule on the host firewall would be a second layer; it is not part
+  of this setup.
+- The proxy could open other connections if its own code were subverted.
+- It cannot tell two customers of the same storage host apart: a compromised
+  backup container could write to someone else's bucket there, with that
+  bucket's credential.
+- Only private and internal addresses are refused. If the allowed name were
+  made to resolve to this server's own public address, the tunnel would reach
+  the port allowed (443, Caddy) and no other.
+- The backup container holds the `packly` database password, which can read
+  and change all application data. During a restore (section 7) it also holds
+  the superuser's, with which it could run commands inside the PostgreSQL
+  container and so reach Redis and the API. Restore only a snapshot you trust.
+
+**Prove it on the host (READ-ONLY)** after the first start and after every
+Docker or Compose upgrade. An internal network has no route out either way,
+so what shows the isolation is that its bridge has **no address on the
+host**:
+
+```bash
+for net in data backup_db backup_link; do
+  bridge=br-$(docker network inspect packly_$net -f '{{.Id}}' | cut -c1-12)
+  ip link show dev "$bridge" >/dev/null &&
+    echo "$net $bridge host address: [$(ip -4 -o addr show dev "$bridge" | awk '{print $4}')]"
+done
+# three lines, each ending in "host address: []"
+```
+
+Then from the backup container itself. The gateway addresses are the ones a
+missing isolation would open:
+
+```bash
+host_ip=$(hostname -I | awk '{print $1}')
+pc --profile backup run --rm --no-deps -T -e HOST_IP=$host_ip --entrypoint python backup - <<'PY'
+import os, socket, struct
+
+def tcp(host, port):
+    try:
+        socket.create_connection((host, port), 3).close()
+        return "REACHABLE"
+    except OSError as error:
+        # A refusal comes from a host that answered: it is reachable.
+        return "REACHABLE (refused)" if isinstance(error, ConnectionRefusedError) else "blocked"
+
+def address(name):
+    try:
+        return socket.gethostbyname(name)
+    except OSError:
+        return None
+
+checks = [("postgres", "postgres", 5432, True), ("backup-proxy", "backup-proxy", 3128, True),
+          ("host ssh", os.environ["HOST_IP"], 22, False), ("host https", os.environ["HOST_IP"], 443, False),
+          ("internet by address", "1.1.1.1", 443, False), ("internet by name", "example.com", 443, False)]
+checks += [(name, name, port, False) for name, port in
+           (("redis", 6379), ("api", 8000), ("worker", 9101), ("web", 8443), ("clamav", 3310))]
+for line in open("/proc/net/route").read().splitlines()[1:]:
+    fields = line.split()
+    network = struct.unpack("<L", bytes.fromhex(fields[1]))[0]
+    if fields[7] != "00000000":  # an attached subnet: its first address
+        gateway = socket.inet_ntoa(struct.pack(">L", network + 1))
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        probe.connect((gateway, 9))
+        # Isolated: no gateway exists, and a container may own that address.
+        peers = {probe.getsockname()[0], *map(address, ("postgres", "backup-proxy"))}
+        if gateway not in peers:
+            checks += [(f"gateway {gateway}", gateway, port, False) for port in (22, 443)]
+bad = 0
+for name, host, port, wanted in checks:
+    seen = tcp(host, port)
+    good = seen.startswith("REACHABLE") == wanted
+    bad += not good
+    print("ok  " if good else "FAIL", f"{name}:{port}", seen)
+print("isolation holds" if not bad else f"{bad} PROBLEM(S)")
+PY
+```
 
 ### 6.3 When a backup job fails
 
@@ -479,23 +720,39 @@ against the backup's manifest (`verify_restore`), revokes every session,
 cancels queued email, and only then gives the database its final name.
 
 The restore needs an administrative connection (it creates the database and
-the `packly_owner` role). For the duration of a restore only, add the
-superuser line to the backup `pgpass`, and remove it afterwards:
+the `packly_owner` role); the verification connects to the new database. The
+standing `pgpass` allows neither, and is **never edited**: the nightly backup
+mounts it. Instead, this helper gives one command a temporary `pgpass` of
+exactly one line. The file lives in a root-only directory on `/run` (memory,
+never on disk) and is removed when the command ends, fails or is
+interrupted. Define it in the same root shell as `pc` (section 0.2):
 
 ```bash
-su=$(sed -n 's/^PACKLY_PG_SUPERUSER_PASSWORD=//p' /opt/packly/env/prod.env)
-chmod 0600 /opt/packly/backup-secrets/pgpass
-printf 'postgres:5432:*:postgres:%s\n' "$su" >> /opt/packly/backup-secrets/pgpass
-chmod 0400 /opt/packly/backup-secrets/pgpass; unset su
-# ... restore ...
-sed -i '/^postgres:5432:\*:postgres:/d' /opt/packly/backup-secrets/pgpass
-```
-
-and use
-
-```
+with_pgpass() (   # PROD_ENV_NAME DATABASE USER, then `run` options and command
+  key=$1 database=$2 user=$3; shift 3
+  dir=$(mktemp -d /run/packly-cred.XXXXXX) || exit 1
+  trap 'rm -rf -- "$dir"' EXIT
+  trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
+  value=$(sed -n "s/^$key=//p" /opt/packly/env/prod.env)
+  [ -n "$value" ] || { echo "$key is not set" >&2; exit 1; }
+  (umask 077; printf 'postgres:5432:%s:%s:%s\n' "$database" "$user" "$value" > "$dir/pgpass") || exit 1
+  unset value
+  chmod 0400 "$dir/pgpass" && chown 10001:10001 "$dir/pgpass" || exit 1
+  pc --profile backup run --rm --no-deps -v "$dir/pgpass:/run/pgpass:ro" \
+    -e PGPASSFILE=/run/pgpass "$@"
+)
+table_sums() {   # DATABASE: every table's name, row count and content checksum
+  pc exec -T postgres psql -U postgres -d "$1" -v ON_ERROR_STOP=1 -tA <<'SQL'
+SELECT format('SELECT %L, count(*), md5(coalesce(string_agg(md5(t::text),  ORDER BY md5(t::text)), )) FROM public.%I t', tablename, tablename)
+FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'worker_heartbeats' ORDER BY tablename \gexec
+SQL
+}
 ADMIN='PACKLY_RESTORE_ADMIN_URL=postgresql://postgres@postgres:5432/postgres?sslmode=verify-full&sslrootcert=/run/packly/db-ca.pem'
 ```
+
+Only a killed shell (`kill -9`) or a power loss can skip the removal; a
+reboot clears `/run`. `ls -d /run/packly-cred.*` must find nothing when no
+restore is running.
 
 Use a digits-only stamp in names (`ts=$(date -u +%Y%m%d%H%M)`): PostgreSQL
 folds unquoted names to lower case.
@@ -503,21 +760,31 @@ folds unquoted names to lower case.
 ### 7.1 Restore into a NEW database and files target (drill; app keeps running)
 
 This leaves the live database and files untouched, so api and worker may keep
-running: they never connect to the new name.
+running: they never connect to the new name. Set `run` to the `run_id` of a
+`restorable` backup (`journalctl -u packly-backup`), then run the rest as it
+stands. Stop at the first result that differs from the comment.
 
 ```bash
+run=<run id>
 ts=$(date -u +%Y%m%d%H%M)
-pc --profile backup run --rm --no-deps -e "$ADMIN" backup \
-  packly.cli.restore --database packly_drill_$ts --files-target /backup/drill-$ts/files \
-  [--run <run id>]
+with_pgpass PACKLY_PG_SUPERUSER_PASSWORD '*' postgres -e "$ADMIN" backup \
+  packly.cli.restore --database packly_drill_$ts --files-target /backup/drill-$ts/files --run $run
 # exit 0, "ok": true, "problems": []
+read -r snapshot source < <(pc --profile backup run --rm --no-deps -T --entrypoint restic backup \
+  snapshots --json --tag "packly-backup,run:$run" |
+  python3 -c 'import json, sys; [s] = json.load(sys.stdin); print(s["id"], s["paths"][0])')
 pc --profile backup run --rm --no-deps --entrypoint sh backup -c \
-  "restic dump <data snapshot> /backup/<run dir>/manifest.json > /backup/drill-$ts/manifest.json"
-pc --profile backup run --rm --no-deps \
+  "restic dump $snapshot $source/manifest.json > /backup/drill-$ts/manifest.json"
+with_pgpass PACKLY_PG_APP_PASSWORD packly_drill_$ts packly \
   -e "PACKLY_VERIFY_DATABASE_URL=postgresql://packly@postgres:5432/packly_drill_$ts?sslmode=verify-full&sslrootcert=/run/packly/db-ca.pem" \
   backup packly.cli.verify_restore --manifest /backup/drill-$ts/manifest.json --files-root /backup/drill-$ts/files
-# "ok": true
+# exit 0, "ok": true
+ls -d /run/packly-cred.* 2>/dev/null                    # nothing
+stat -c '%u %a' /opt/packly/backup-secrets/pgpass       # 10001 400
 ```
+
+A failed `packly.cli.restore` drops its own database. It can leave a partial
+`/opt/packly/backup-work/drill-<ts>`, readable only by UID 10001 and root.
 
 Check ownership (READ-ONLY): the database and every object are owned by
 `packly_owner`, `public` by `pg_database_owner`, and `packly` is a member of
@@ -535,9 +802,11 @@ data, before launch.**
 is complete.** Otherwise they keep writing to the database being replaced.
 
 ```bash
+run=<run id>
 ts=$(date -u +%Y%m%d%H%M)
 systemctl stop packly-backup.timer
-pc stop web worker api
+pc stop web                 # no new requests
+pc stop api worker          # the worker finishes its running jobs
 pc exec postgres psql -U postgres -tAc \
   "select count(*) from pg_stat_activity where datname='packly' and backend_type='client backend'"
 # 0 (no connection left)
@@ -549,8 +818,9 @@ Restore into new targets: a new database and a new, empty files volume.
 docker volume create packly_files_restore_$ts
 docker run --rm --network none --user 0 -v packly_files_restore_$ts:/v \
   --entrypoint chown "$(sed -n 's/^PACKLY_POSTGRES_IMAGE=//p' /opt/packly/env/prod.env)" 10001:10001 /v
-pc --profile backup run --rm --no-deps -e "$ADMIN" -v packly_files_restore_$ts:/restore backup \
-  packly.cli.restore --database packly_restore_$ts --files-target /restore/files [--run <run id>]
+with_pgpass PACKLY_PG_SUPERUSER_PASSWORD '*' postgres -e "$ADMIN" \
+  -v packly_files_restore_$ts:/restore backup \
+  packly.cli.restore --database packly_restore_$ts --files-target /restore/files --run $run
 # exit 0, "ok": true
 ```
 
@@ -563,14 +833,35 @@ docker run --rm --network none --user 0 -v packly_files:/from:ro -v packly_files
   --entrypoint sh "$img" -c 'cp -a /from/. /to/ && diff -r /from /to && echo copied'
 ```
 
-Switch the database, then the files:
+**See what this restore discards.** Every table whose content differs from
+the backup is listed: rows added, changed or deleted since. The restore itself
+always changes `sessions` (all revoked) and may change `email_messages` and
+`jobs` (pending email cancelled). Anything else is data written after the
+backup:
 
 ```bash
-pc exec postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+changed=$(diff <(table_sums packly) <(table_sums packly_restore_$ts) | sed -n 's/^[<>] \([^|]*\)|.*/\1/p' | sort -u)
+differing=$(printf '%s' "$changed" | grep -c .)
+printf '%s\n' "$changed" "$differing table(s) differ"
+```
+
+If that list holds data someone needs, stop here: nothing has changed yet.
+Going on requires typing the number just printed. The discarded state is
+kept, in `packly_pre_restore_$ts` and its files volume, but the application
+will no longer show it.
+
+Switch the database, then the files. Both renames are one transaction, and
+the files follow only if it succeeded: without a restored database, or
+without the right number, this changes nothing.
+
+```bash
+accept=<the number of differing tables>
+[ -n "$differing" ] && [ "$accept" = "$differing" ] &&
+pc exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction \
   -c "ALTER DATABASE packly RENAME TO packly_pre_restore_$ts" \
-  -c "ALTER DATABASE packly_restore_$ts RENAME TO packly"
+  -c "ALTER DATABASE packly_restore_$ts RENAME TO packly" &&
 docker run --rm --network none --user 0 -v packly_files:/live -v packly_files_restore_$ts:/restored:ro \
-  --entrypoint sh "$img" -c 'find /live -mindepth 1 -delete && cp -a /restored/files/. /live/ && diff -r /restored/files /live && echo switched'
+  --entrypoint sh "$img" -c 'test -d /restored/files && find /live -mindepth 1 -delete && cp -a /restored/files/. /live/ && diff -r /restored/files /live && echo switched'
 ```
 
 The restored database is owned by `packly_owner`; the application's login
@@ -579,7 +870,7 @@ the rehearsal tests prove). Start, check, smoke test (everyone signs in
 again: every session was revoked):
 
 ```bash
-pc up -d api worker web
+pc up -d --wait api worker web
 pc ps
 pc exec api python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=5).read())"
 systemctl start packly-backup.timer
@@ -596,23 +887,119 @@ expire, and sessions live in PostgreSQL.
 
 ## 8. Releases and rollback
 
-A later release, in order: install it as a new release (section 0.2, which
-also repoints `current`); verify (section 1); build, scan and record
-(section 4); run a backup and require exit 0
-(`systemctl start packly-backup.service`); keep a copy of `prod.env`
-(`cp -p prod.env prod.env.$(date -u +%Y%m%d%H%M)`); set the new image IDs;
-`pc stop worker api`; migrate (section 5.2); `pc up -d api worker web`;
-readiness and smoke tests.
+### 8.1 Prepare (the site stays up)
 
-Rollback:
+1. Install the new commit (section 0.2) but do **not** make it current.
+2. Build, scan and record its images (section 4).
+3. Copy `prod.env` to `prod.env.next` (`cp -p`), set the new image IDs there,
+   and add any variable the new `.env.prod.example` introduces. Check it with
+   the new files: `docker compose -p packly -f
+   /opt/packly/releases/$sha/deploy/compose.prod.yml -f
+   /opt/packly/releases/$sha/deploy/selfhosted/compose.datastores.yml --env-file
+   /opt/packly/env/prod.env.next config --quiet`.
 
-- **The release had no migration:** point `current` back at the previous
-  release (`ln -sfn releases/<previous> /opt/packly/current.new && mv -T
-  /opt/packly/current.new /opt/packly/current`), put the previous image IDs
-  back (from the saved `prod.env.*`) and `pc up -d api worker web`.
-- **The release migrated the database:** downgrades are not a supported
-  operation (`a8c4e6f2b9d3` refuses once used). Restore the backup taken
-  just before the migration (section 7.2), with the previous image IDs.
+### 8.2 Close, back up, migrate (the site is down)
+
+The final backup is worth something only if nothing is written after it. So
+the order is: stop the edge, then the API and the worker (which finishes its
+running jobs), prove that nothing is connected, back up **with the old
+release**, prove it again, and only then switch and migrate. The API starts
+last, and alone: the edge and the worker stay down, so still nobody writes.
+The block stops at the first error. The host check will alert meanwhile.
+
+```bash
+sha=<the new commit, full 40 hex>
+(
+  set -euo pipefail
+  quiet() {   # no writer runs and nothing is connected to the database
+    test -z "$(pc ps -q --status running web api worker)"
+    test 0 = "$(pc exec -T postgres psql -U postgres -tAc \
+      "select count(*) from pg_stat_activity where datname='packly' and backend_type='client backend'")"
+  }
+  test -d /opt/packly/releases/$sha/deploy
+  test -s /opt/packly/env/prod.env.next
+  systemctl stop packly-backup.timer
+  pc stop web
+  pc stop api worker
+  # 0: the worker drained. 137: killed after 45 s with a job still running.
+  test 0 = "$(docker inspect -f '{{.State.ExitCode}}' "$(pc ps -aq worker)")"
+  quiet
+  systemctl start packly-backup.service
+  run=$(journalctl _SYSTEMD_INVOCATION_ID="$(systemctl show -p InvocationID --value packly-backup.service)" -o cat --no-pager |
+    sed -n '/"status": "restorable"/s/.*"run_id": "\([0-9a-f]*\)".*/\1/p')
+  test -n "$run"
+  echo "$run" > /opt/packly/releases/$sha.final-backup
+  quiet
+  cp -p /opt/packly/env/prod.env /opt/packly/env/prod.env.before-$sha
+  readlink /opt/packly/current > /opt/packly/releases/$sha.previous
+  mv /opt/packly/env/prod.env.next /opt/packly/env/prod.env
+  ln -sfn releases/$sha /opt/packly/current.new
+  mv -T /opt/packly/current.new /opt/packly/current
+  pc run --rm --no-deps -T api alembic upgrade head
+  quiet
+  pc up -d --wait api
+  pc exec -T api python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=5).read())"
+  echo "MIGRATED, STILL CLOSED: final backup $run"
+)
+```
+
+If it stopped before `MIGRATED`: before the switch, `pc up -d --wait` and
+`systemctl start packly-backup.timer` reopen the old release, and nothing was
+lost. After it (`/opt/packly/releases/$sha.previous` exists), use 8.4.
+
+If the release changes a **network** in a compose file, run `pc up -d
+--force-recreate --wait postgres redis backup-proxy api` next. Compose (seen
+with 5.8.1) otherwise recreates the network but reattaches the running
+containers without their service names: it exits 0, yet `postgres` and `redis`
+no longer resolve and the API answers 503. Then repeat the isolation check
+(section 6.2).
+
+### 8.3 Open
+
+**From this command on, users and the worker write.** Until now a rollback
+loses nothing; afterwards it discards what they wrote.
+
+```bash
+pc up -d --wait
+systemctl start packly-backup.timer
+```
+
+Then the smoke tests.
+
+### 8.4 Rollback
+
+**The release had no migration** (`alembic upgrade head` ran nothing): go back
+to the previous files and images. The database is not touched and nothing is
+lost.
+
+**The release migrated the database:** downgrades are not a supported
+operation (`a8c4e6f2b9d3` refuses once used). After 8.3, prefer a corrected
+release: going back discards every write since the final backup. If going back
+is the decision, do the block below, then restore the final backup with
+section 7.2, `run` being the value printed here. 7.2 lists every table that
+differs and does not switch until you type their number. If 8.3 never ran,
+only `sessions`, `email_messages`, `jobs`, `alembic_version` and the tables
+the migration changed may appear. Any other name means that something was
+written: stop and find out what.
+
+Both cases start with:
+
+```bash
+sha=<the commit to undo, full 40 hex>
+(
+  set -euo pipefail
+  systemctl stop packly-backup.timer
+  pc stop web
+  pc stop api worker
+  cp -p /opt/packly/env/prod.env.before-$sha /opt/packly/env/prod.env
+  ln -sfn "$(cat /opt/packly/releases/$sha.previous)" /opt/packly/current.new
+  mv -T /opt/packly/current.new /opt/packly/current
+  echo "back on $(readlink /opt/packly/current); final backup: $(cat /opt/packly/releases/$sha.final-backup)"
+)
+```
+
+Without a migration, `pc up -d --wait` and `systemctl start
+packly-backup.timer` finish the rollback. With one, section 7.2 does.
 
 Never, without an explicit decision: `pc down -v`, `docker volume rm`,
 `docker system prune --volumes`, `DROP DATABASE`, `restic forget`/`prune`,

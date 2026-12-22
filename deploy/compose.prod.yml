@@ -119,6 +119,10 @@ services:
     cap_add: [CHOWN, SETGID, SETUID, DAC_OVERRIDE]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
+    # The same cap as x-hardening's; Docker's default is unlimited.
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
     volumes:
       - clamav_db:/var/lib/clamav
     networks: [backend]

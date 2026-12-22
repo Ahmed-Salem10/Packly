@@ -13,7 +13,13 @@
 # Rules (checked by packly/tests/test_deploy_config.py):
 # * The datastores join only INTERNAL networks: no published port, no
 #   egress. `data`: both datastores, api and worker. `backup_db`: PostgreSQL
-#   and the backup job, which reaches nothing else in the stack.
+#   and the backup job.
+# * The backup job reaches PostgreSQL and, through `backup-proxy` only, the
+#   repository named in PACKLY_BACKUP_EGRESS_ALLOW.
+# * Internal networks are also in gateway mode `isolated`: an internal
+#   network alone still gives a container the host's bridge address, hence
+#   every host service. Needs Docker Engine 28 or later: 26 ignores the
+#   option SILENTLY (runbook, sections 1 and 6.2).
 # * Every connection uses verified TLS (the private CA in PACKLY_TLS_DIR)
 #   and a password (SCRAM for PostgreSQL, requirepass for Redis).
 #   pg_hba.conf allows only `hostssl` for network logins.
@@ -154,9 +160,9 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     restart: "no"
-    # restic's repository location and the storage provider's credentials
-    # (append-only credential for backups). The file is root-only, outside
-    # the repository. Never the delete credential.
+    # restic's repository location and the storage provider's credential for
+    # it. The file is root-only, outside the repository. Whether that
+    # credential can delete backups depends on the provider (runbook 6.1).
     env_file: ["${PACKLY_BACKUP_ENV_FILE:?PACKLY_BACKUP_ENV_FILE is required}"]
     environment:
       # libpq URL: verified TLS against the private CA. The password comes
@@ -171,6 +177,9 @@ services:
       TMPDIR: /backup/tmp
       STORAGE_ROOT: /data/files
       PACKLY_BACKUP_ROLES: /app/deploy/backup/roles.toml
+      # How restic finds the way out. This is not the enforcement: without
+      # the proxy there is no route and no external DNS at all.
+      HTTPS_PROXY: http://backup-proxy:3128
     tmpfs: [/tmp]
     volumes:
       - files:/data/files:ro
@@ -180,17 +189,49 @@ services:
       - ./backup/roles.toml:/app/deploy/backup/roles.toml:ro
       - ./backup/bootstrap_roles.sql:/app/deploy/backup/bootstrap_roles.sql:ro
     # backup_db: PostgreSQL and nothing else (not Redis, the API or ClamAV).
-    # backup_egress: its own way out to the off-server restic repository.
-    networks: [backup_db, backup_egress]
+    # backup_link: the egress proxy and nothing else.
+    networks: [backup_db, backup_link]
     depends_on:
       postgres: { condition: service_healthy }
+      backup-proxy: { condition: service_healthy }
+
+  # The backup job's only way out (backup-proxy/proxy.py): CONNECT tunnels to
+  # the exact host:port of the off-server repository. No secret, no volume
+  # but its own script, a UID that owns nothing.
+  backup-proxy:
+    image: ${PACKLY_BACKUP_IMAGE:?PACKLY_BACKUP_IMAGE (image ID or digest) is required}
+    pull_policy: never
+    entrypoint: ["python", "-I", "/proxy.py"]
+    user: "10003:10003"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    environment:
+      PACKLY_BACKUP_EGRESS_ALLOW: ${PACKLY_BACKUP_EGRESS_ALLOW:?PACKLY_BACKUP_EGRESS_ALLOW (host:port of the restic repository) is required}
+    volumes:
+      - ./selfhosted/backup-proxy/proxy.py:/proxy.py:ro
+    networks: [backup_link, backup_egress]
+    healthcheck:
+      test: ["CMD", "python", "-I", "-c", "import socket; socket.create_connection(('127.0.0.1', 3128), 2).close()"]
+      interval: 15s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+    logging: { driver: json-file, options: { max-size: "20m", max-file: "5" } }
 
 networks:
-  data:
-    internal: true # no egress and no published port
-  backup_db:
-    internal: true # PostgreSQL and the backup job only
-  backup_egress: {} # the backup job alone: egress to its repository
+  data: # no egress, no published port, no address on the host
+    internal: true
+    driver_opts: &no_host_address
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  backup_db: # PostgreSQL and the backup job only
+    internal: true
+    driver_opts: *no_host_address
+  backup_link: # the backup job and its proxy only
+    internal: true
+    driver_opts: *no_host_address
+  backup_egress: {} # the proxy alone
 
 volumes:
   pgdata: {}

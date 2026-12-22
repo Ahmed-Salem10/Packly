@@ -20,7 +20,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "deploy" / "selfhosted" / "ops" / "host-check.sh"
-SERVICES = ("web", "api", "worker", "clamav", "postgres", "redis")
+SERVICES = ("web", "api", "worker", "clamav", "postgres", "redis", "backup-proxy")
 READ_ONLY = {"info", "ps", "inspect"}
 
 FAKE_DOCKER = r"""#!/usr/bin/env bash
@@ -37,7 +37,7 @@ case "$1" in
     ;;
   inspect)
     id="${!#}"
-    var="FAKE_STATE_${id#id-}"
+    var="FAKE_STATE_${id#id-}"; var="${var//-/_}"
     echo "${!var:-running healthy false}"
     ;;
   *) echo "unexpected docker call: $*" >&2; exit 99 ;;
@@ -127,7 +127,8 @@ class Host:
             **env,
         }
         for name in ("PACKLY_HOSTCHECK_PING_URL", "PACKLY_COMPOSE_PROJECT"):
-            full.pop(name, None)
+            if name not in env:
+                full.pop(name, None)
         if "PACKLY_TLS_DIR" not in env:
             full.pop("PACKLY_TLS_DIR", None)
         # PATH set INSIDE bash: Git Bash's launcher reorders an outside PATH.
@@ -260,3 +261,17 @@ def test_refuses_a_group_writable_copy(host):
     assert result.returncode == 1
     assert "UNTRUSTED" in result.stderr
     assert host.log.read_text() == ""
+
+
+@pytest.mark.parametrize("healthy", [True, False])
+def test_pings_success_or_failure_and_never_prints_the_url(host, tmp_path, healthy):
+    _linux_host()
+    curl = host.bin / "curl"
+    curl.write_bytes(b'#!/usr/bin/env bash\necho "${@: -1}" >> "$FAKE_PINGS"\n')
+    curl.chmod(0o755)
+    pings, url = tmp_path / "pings.log", "https://ping.invalid/77aa-secret"
+    state = {} if healthy else {"FAKE_STATE_api": "running unhealthy false"}
+    result = host.run(PACKLY_HOSTCHECK_PING_URL=url, FAKE_PINGS=_posix(pings), **state)
+    assert result.returncode == (0 if healthy else 1)
+    assert pings.read_text().split() == [url if healthy else f"{url}/fail"]
+    assert url not in result.stdout + result.stderr

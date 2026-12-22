@@ -245,6 +245,57 @@ def test_unsafe_work_directory_is_refused_before_anything_runs(env, work_dir):
     _untouched(env)
 
 
+# ──────────────────────────────── pings ────────────────────────────────
+FAKE_CURL = (
+    '#!/usr/bin/env bash\necho "${@: -1}" >> "$FAKE_PINGS"\nexit ${FAKE_CURL_EXIT:-0}\n'
+)
+PING = "https://ping.invalid/0b7d-secret"
+
+
+def _pings(
+    env: Env, exit_code: str, curl_exit: str = "0"
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    _file(env.bin / "curl", FAKE_CURL, 0o755)
+    log = _file(env.tmp / "pings.log", "")
+    result = env.run(
+        PACKLY_BACKUP_PING_URL=PING,
+        FAKE_PINGS=str(log),
+        FAKE_EXIT=exit_code,
+        FAKE_CURL_EXIT=curl_exit,
+    )
+    assert PING not in result.stdout + result.stderr  # the URL is a secret
+    return result, log.read_text().split()
+
+
+def test_success_ping_only_after_a_restorable_and_cleaned_up_run(env):
+    result, pings = _pings(env, "0")
+    assert (result.returncode, pings) == (0, [PING])
+
+
+@pytest.mark.parametrize("code", ["1", "2"])
+def test_a_run_that_is_not_restorable_pings_failure_only(env, code):
+    result, pings = _pings(env, code)
+    assert (result.returncode, pings) == (1, [f"{PING}/fail"])
+
+
+def test_failed_cleanup_pings_failure_only(env):
+    env.no_op_rm()
+    result, pings = _pings(env, "0")
+    assert (result.returncode, pings) == (3, [f"{PING}/fail"])
+
+
+def test_a_refused_run_sends_no_success_ping(env):
+    env.wrapper.chmod(0o775)  # untrusted: stops before anything runs
+    result, pings = _pings(env, "0")
+    assert (result.returncode, pings) == (1, [])  # seen as a MISSED ping
+
+
+def test_an_unreachable_ping_service_does_not_fail_a_good_backup(env):
+    result, _ = _pings(env, "0", curl_exit="7")
+    assert result.returncode == 0
+    assert "ping failed" in result.stderr
+
+
 # ───────────────────────────── trust guard ─────────────────────────────
 def test_group_writable_compose_file_is_refused(env):
     (env.release / "deploy" / "compose.prod.yml").chmod(0o664)

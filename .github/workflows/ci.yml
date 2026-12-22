@@ -561,10 +561,10 @@ jobs:
 
       # Entirely `docker`-marked: without the opt-in every item is deselected
       # and pytest exits 5, so this step cannot pass vacuously.
-      - name: TLS integration and image permission tests
+      - name: TLS integration, image permission and runbook tests
         env:
           PACKLY_RUN_DOCKER_TESTS: "1"
-        run: uv run pytest -q tests/test_tls_integration.py tests/test_production_image.py
+        run: uv run pytest -q tests/test_tls_integration.py tests/test_production_image.py tests/test_runbook_restore.py tests/test_runbook_deploy.py
 
       - name: Image verification (verify-image.ps1, PowerShell 7)
         shell: pwsh

@@ -41,7 +41,7 @@ while [ "$dir" != / ]; do
 done
 
 project="${PACKLY_COMPOSE_PROJECT:-packly}"
-services="${PACKLY_SERVICES:-web api worker clamav postgres redis}"
+services="${PACKLY_SERVICES:-web api worker clamav postgres redis backup-proxy}"
 disk_max="${PACKLY_DISK_MAX_PCT:-80}"
 mem_min="${PACKLY_MEM_MIN_PCT:-10}"
 cert_days="${PACKLY_CERT_MIN_DAYS:-30}"
