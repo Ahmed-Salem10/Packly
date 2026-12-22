@@ -113,26 +113,97 @@ def test_templates_hold_no_secret_values():
         assert not re.search(r"(?i)(password|secret|token)\s*=", text)
 
 
-@pytest.mark.skipif(
+# systemd-analyze also loads the machine's own units and prints their warnings.
+# On GitHub's Ubuntu 26.04 runner (systemd 259) three of them use an option that
+# systemd has removed. Exactly these lines are not about Packly; every other
+# line, from whatever file, still fails the test.
+HOST_WARNING = re.compile(
+    r"/usr/lib/systemd/system/"
+    r"(?:xfs_scrub_all\.service|system-xfs_scrub\.slice|walinuxagent\.service)"
+    r":\d+: Support for option CPUAccounting= has been removed and it is ignored"
+)
+
+needs_systemd = pytest.mark.skipif(
     shutil.which("systemd-analyze") is None, reason="systemd-analyze not installed"
 )
-def test_systemd_analyze_verify(tmp_path):
+
+
+def _complaints(stderr: str) -> list[str]:
+    """What systemd-analyze printed, without the known host warnings."""
+    lines = (line.strip() for line in stderr.splitlines())
+    return [line for line in lines if line and not HOST_WARNING.fullmatch(line)]
+
+
+def _verify(directory: Path, changes: dict[str, tuple[str, str]]) -> dict[str, str]:
+    """Verify all four units as installed (0644, next to a stub docker.service),
+    after replacing text in some; returns each unit's problems, if any."""
     for name in NAMES:
-        shutil.copyfile(UNITS / name, tmp_path / name)
-        (tmp_path / name).chmod(0o644)
-    stub = tmp_path / "docker.service"
+        text = (UNITS / name).read_text(encoding="utf-8")
+        if name in changes:
+            old, new = changes[name]
+            assert text.count(old) == 1, old
+            text = text.replace(old, new)
+        (directory / name).write_text(text, encoding="utf-8")
+        (directory / name).chmod(0o644)
+    stub = directory / "docker.service"
     stub.write_text("[Unit]\nDescription=stub\n[Service]\nExecStart=/usr/bin/true\n")
     stub.chmod(0o644)
+    problems = {}
     for name in NAMES:
         result = subprocess.run(
-            ["systemd-analyze", "verify", "--man=no", str(tmp_path / name)],
-            env={"SYSTEMD_UNIT_PATH": f"{tmp_path}:", "PATH": "/usr/bin:/bin"},
+            ["systemd-analyze", "verify", "--man=no", str(directory / name)],
+            env={"SYSTEMD_UNIT_PATH": f"{directory}:", "PATH": "/usr/bin:/bin"},
             capture_output=True,
             text=True,
             check=False,
         )
-        assert result.returncode == 0, f"{name}: {result.stderr}"
-        assert result.stderr.strip() == "", f"{name}: {result.stderr}"
+        complaints = _complaints(result.stderr)
+        if result.returncode != 0 or complaints:
+            problems[name] = f"exit {result.returncode}: " + "\n".join(complaints)
+    return problems
+
+
+@needs_systemd
+def test_systemd_analyze_verify(tmp_path):
+    assert _verify(tmp_path, {}) == {}
+
+
+@needs_systemd
+@pytest.mark.parametrize(
+    ("name", "old", "new"),
+    [
+        # An unknown option is only a warning: exit status 0.
+        ("packly-backup.service", "NoNewPrivileges=yes", "NoNewPrivilegs=yes"),
+        ("packly-hostcheck.service", "TimeoutStartSec=2min", "TimeoutStartSec=soon"),
+        ("packly-hostcheck.service", "=/usr/bin/bash ", "=/usr/bin/no-such-shell "),
+        ("packly-backup.timer", "OnCalendar=*-*-* 02:30:00 UTC", "OnCalendar=nightly"),
+        ("packly-hostcheck.timer", "[Timer]", "[Tmer]"),
+    ],
+)
+def test_systemd_analyze_still_catches_a_mistake_in_our_units(tmp_path, name, old, new):
+    problems = _verify(tmp_path, {name: (old, new)})
+    assert name in problems
+    assert name in problems[name] or new.strip("=[] ") in problems[name], problems
+
+
+def test_only_the_three_known_host_warnings_are_ignored():
+    """The runner's exact output, and near misses that must keep failing."""
+    text = "Support for option CPUAccounting= has been removed and it is ignored"
+    host = [
+        f"/usr/lib/systemd/system/xfs_scrub_all.service:26: {text}",
+        f"/usr/lib/systemd/system/system-xfs_scrub.slice:15: {text}",
+        f"/usr/lib/systemd/system/walinuxagent.service:21: {text}",
+    ]
+    assert _complaints("\n".join(host) + "\n") == []
+    kept = [
+        f"/tmp/x/packly-backup.service:41: {text}",  # the same warning, about ours
+        f"/etc/systemd/system/packly-hostcheck.service:9: {text}",
+        f"/usr/lib/systemd/system/other.service:3: {text}",  # another host unit
+        "/usr/lib/systemd/system/walinuxagent.service:21: Unknown key 'X' in section [Service], ignoring.",
+        "packly-backup.service: Command /usr/bin/no-such-shell is not executable: No such file or directory",
+        f"{host[0]} packly-backup.service:1: Unknown key",
+    ]
+    assert _complaints("\n".join([*host, *kept])) == kept
 
 
 def test_no_unit_refers_to_a_user_home():
