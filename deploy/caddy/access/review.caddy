@@ -25,6 +25,11 @@ handle @stranger {
 	# `route` keeps this order: without a valid password basic_auth answers
 	# 401 and the cookie is never sent.
 	route {
+		# Only opening a page can sign in. Anything else, such as a form that
+		# another site submits, gets a plain 401: no password prompt, no
+		# cookie, no redirect.
+		@action not method GET HEAD
+		respond @action 401
 		basic_auth {
 			import /run/packly-review/accounts
 		}

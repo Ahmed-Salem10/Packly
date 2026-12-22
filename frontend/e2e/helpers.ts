@@ -6,6 +6,7 @@ import path from "node:path";
 import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
 import { expect, request as playwrightRequest, test } from "@playwright/test";
 import { formatViolations, reportViolations } from "./axeReport";
+import { REVIEW, REVIEW_COOKIE } from "./review.mjs";
 
 export const APP = "https://localhost:5443";
 export const SAME_SITE = "https://localhost:5444";
@@ -118,6 +119,16 @@ export function backendEvents(name: string): number {
   return text.split("\n").filter((line) => line.includes(`"event": "${name}"`)).length;
 }
 
+/** Every request for `path` that reached the API, from its access log. */
+export function apiRequests(path_: string): { method: string; status: number }[] {
+  const text = fs.readFileSync(path.join(RUN, "backend.log"), "utf8");
+  return text
+    .split("\n")
+    .filter((line) => line.includes('"event": "request"') && line.includes(`"path": "${path_}"`))
+    .map((line) => JSON.parse(line) as { method: string; status: number })
+    .map(({ method, status }) => ({ method, status }));
+}
+
 export const home = (page: Page) => page.getByRole("heading", { level: 1, name: /^أهلاً/ });
 export const expiredDialog = (page: Page) => page.getByRole("dialog", { name: "انتهت الجلسة" });
 
@@ -162,9 +173,11 @@ export async function outsideClient(): Promise<APIRequestContext> {
   return playwrightRequest.newContext({ ignoreHTTPSErrors: true });
 }
 
+const gateCookie = REVIEW ? `${REVIEW_COOKIE.name}=${REVIEW_COOKIE.value}; ` : "";
+
 export async function refreshOutside(api: APIRequestContext, cookieValue: string) {
   return api.post(`${APP}/v1/auth/refresh`, {
-    headers: { Cookie: `${COOKIE}=${cookieValue}`, Origin: APP, "X-Packly-CSRF": "1" },
+    headers: { Cookie: `${gateCookie}${COOKIE}=${cookieValue}`, Origin: APP, "X-Packly-CSRF": "1" },
   });
 }
 

@@ -97,6 +97,9 @@ cd packly && PACKLY_RUN_DOCKER_TESTS=1 uv run pytest -q tests/test_edge_caddy.py
 cd frontend && node e2e/prepare.mjs && npx playwright test -c playwright.prod.config.ts --project=chromium
 ```
 
+`-c playwright.review.config.ts` runs the same specs behind the reviewers' gate
+([review-deployment.md](review-deployment.md)).
+
 ### Why WebKit is tested on the production build
 
 In CI, Chromium runs against both the dev server and the production build,

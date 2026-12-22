@@ -134,7 +134,7 @@ def test_a_stranger_gets_nothing_and_never_the_cookie(gate, method, path, header
     status, answer, body = request(gate, method, path, headers=headers)
     assert status == 401
     assert "set-cookie" not in answer
-    assert answer["www-authenticate"].startswith("Basic")
+    assert ("www-authenticate" in answer) == (method == "GET")
     assert COOKIE.encode() not in body and b"<html" not in body
 
 
@@ -151,6 +151,15 @@ def test_a_reviewer_gets_the_cookie_and_returns_to_the_same_page(gate):
         gate, "GET", "//evil.example/x", headers=basic("manager", PASSWORD)
     )
     assert (status, answer["location"]) == (303, f"https://{SITE}//evil.example/x")
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "DELETE", "OPTIONS"])
+def test_only_opening_a_page_signs_in_even_with_the_right_password(gate, method):
+    status, answer, body = request(
+        gate, method, "/v1/auth/refresh", headers=basic("manager", PASSWORD)
+    )
+    assert (status, body) == (401, b"")
+    assert not {"set-cookie", "location", "www-authenticate"} & set(answer)
 
 
 def test_with_the_cookie_the_site_works_as_usual(gate):
