@@ -7,9 +7,11 @@
 #   not_applicable  the affected code cannot run in this image; `evidence`
 #                   says why and can be checked again
 #   accepted        a residual risk that a named person accepted; also needs
-#                   approved_by = "name" and accepted_for = "review" (the
-#                   invite-only review site) or "production". Only that
-#                   person's decision, in a reviewed pull request, may set this.
+#                   approved_by = "name", versions = [exact versions] and
+#                   accepted_for = "review" (the invite-only review site) or
+#                   "production". Only that person's decision, in a reviewed
+#                   pull request, may set this. Another version of the package
+#                   is not covered.
 #                   PACKLY_RELEASE_GATE=1 (production) fails on "review"
 #   pending         a residual risk nobody has decided on. Allowed in a pull
 #                   request; every release gate fails on it

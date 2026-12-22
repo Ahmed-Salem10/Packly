@@ -655,6 +655,7 @@ def triage_entry(status="not_applicable", **changes) -> str:
     if status == "accepted":
         fields["approved_by"] = '"founder"'
         fields["accepted_for"] = '"production"'
+        fields["versions"] = '["3.0.1-1"]'
     fields |= changes
     lines = [f"{k} = {v}" for k, v in fields.items() if v is not None]
     return "[[finding]]\n" + "\n".join(lines) + "\n"
@@ -726,6 +727,9 @@ def test_triage_reports_entries_that_match_nothing(images, capsys):
         triage_entry("accepted", approved_by='" "'),
         triage_entry("accepted", accepted_for=None),  # for what?
         triage_entry("accepted", accepted_for='"everything"'),
+        triage_entry("accepted", versions=None),  # of what?
+        triage_entry("accepted", versions="[]"),
+        triage_entry("pending", versions='["3.0.1-1"]'),
         triage_entry("pending", accepted_for='"review"'),
         triage_entry(approved_by='"x"'),  # only an accepted risk has an approver
         triage_entry("ignored"),
@@ -770,6 +774,38 @@ def test_a_risk_accepted_for_review_never_passes_the_production_gate(images, cap
     assert "1 accepted for review only" in capsys.readouterr().out
     assert run_triage(images, text, "--release", "production") == 1
     assert "FAIL (accepted for review only)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"version": "3.0.1-2"},  # rebuilt with another package version
+        {"identifier": CVE_B},  # a new vulnerability in the same package
+        {"package": "libssl3"},  # the same one in another package
+        {"fix_state": "fixed"},  # Debian published a fix
+    ],
+    ids=lambda c: next(iter(c)),
+)
+@pytest.mark.parametrize("extra", [(), ("--release", "review")])
+def test_an_acceptance_does_not_survive_a_change(images, changed, extra):
+    text = triage_entry("accepted", accepted_for='"review"')
+    match = {"fix_state": "wont-fix"}
+    images.image("api", grype_report(grype_match(**match)))
+    assert run_triage(images, text, *extra) == 0
+    images.image("api", grype_report(grype_match(**(match | changed))))
+    assert run_triage(images, text, *extra) == 1
+    images.image("api", grype_report())  # nor for another image
+    images.image("web", grype_report(grype_match(**match)))
+    assert run_triage(images, text, *extra) == 1
+
+
+def test_the_pull_request_check_says_that_it_is_not_a_release_verdict(images, capsys):
+    images.image("api", grype_report())
+    note = "Pull-request check only: it does not allow running the images."
+    assert run_triage(images, "") == 0
+    assert note in capsys.readouterr().out
+    assert run_triage(images, "", "--release", "production") == 0
+    assert note not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("extra", [(), ("--release", "review")])

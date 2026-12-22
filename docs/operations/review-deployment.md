@@ -86,6 +86,13 @@ pc config --quiet && echo OK
 Sections 5.1 to 5.4 of the runbook, with this `pc`. `web` comes last, so
 nothing is reachable before the gate exists.
 
+Before the very first `pc up`, this must print nothing. Any line is a volume
+with older data: stop and find out what it is, delete nothing.
+
+```bash
+docker volume ls -q --filter label=com.docker.compose.project=packly
+```
+
 ### 5. Check that it is closed
 
 On the server, then once more from another network:
@@ -99,6 +106,43 @@ done
 
 Any other answer: `pc stop web` and find out why. Then open the site in a
 browser, enter a reviewer's name and password, and do section 5.5.
+
+### 6. Check that only the web server is reachable
+
+On the server (READ-ONLY). First command: only `web` shows `0.0.0.0` or `[::]`,
+with ports 80 and 443. Second: `published` is empty for both. Third: prints
+nothing.
+
+```bash
+docker ps --format '{{.Names}}: {{.Ports}}'
+for s in postgres redis; do echo "$s published: [$(docker port "$(pc ps -q $s)")]"; done
+ss -ltnH | grep -E ':(5432|6379|8000|9101|3310|2019) '
+```
+
+From a computer outside the server's network (PowerShell). 80 and 443 answer
+`True`, every other port `False`:
+
+```powershell
+foreach ($port in 80,443,5432,6379,8000,9101,3310,2019) {
+  "$port " + (Test-NetConnection <server address> -Port $port -InformationLevel Quiet -WarningAction SilentlyContinue)
+}
+```
+
+Repeat it with the IPv6 address if the server has one.
+
+### 7. Check the data
+
+No program can prove that data is invented; a person reads this list (READ-ONLY)
+after setting up the demonstration and before inviting anybody, and again before
+each new group. Every organization and factory must be one you made up; the only
+real addresses are the reviewers' own.
+
+```bash
+pc exec -T postgres psql -U postgres -d packly -P pager=off \
+  -c "select email, created_at from users order by 2" \
+  -c "select name, type, created_at from organizations order by 3" \
+  -c "select (select count(*) from factories) factories, (select count(*) from files) files"
+```
 
 ## Changing reviewers
 

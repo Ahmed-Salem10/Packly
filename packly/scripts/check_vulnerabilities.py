@@ -42,7 +42,8 @@ the triage file has an entry for that id, package and image:
 * ``not_applicable``: the affected code cannot run here (``evidence`` says why);
 * ``accepted``: a residual risk that a named person accepted (``approved_by``)
   for one purpose (``accepted_for``): ``review``, the invite-only review site,
-  or ``production``;
+  or ``production``, in the exact ``versions`` named. Another version of the
+  package is a new finding;
 * ``pending``: a residual risk nobody has decided on yet.
 
 A pull request lists all three. ``--release review`` fails on ``pending``;
@@ -226,7 +227,16 @@ class Triage:
     packages: set[str]
     images: set[str]
     status: str
+    versions: set[str] | None = None  # accepted risks only: the exact versions
     used: bool = field(default=False)
+
+    def covers(self, finding: Finding) -> bool:
+        return (
+            self.id in finding.ids
+            and finding.package in self.packages
+            and finding.where in self.images
+            and (self.versions is None or finding.version in self.versions)
+        )
 
 
 TRIAGE_STATUSES = ("not_applicable", "accepted", "pending")
@@ -261,10 +271,10 @@ def load_triage(path: Path, today: datetime.date) -> list[Triage]:
         }
         # Only an accepted risk names a person and a purpose, and it must.
         if entry.get("status") == "accepted":
-            required |= {"approved_by", "accepted_for"}
+            required |= {"approved_by", "accepted_for", "versions"}
         if set(entry) != required:
             raise PolicyError(f"{where}: needs exactly the fields {sorted(required)}")
-        for name in ("ids", "packages", "images"):
+        for name in required & {"ids", "packages", "images", "versions"}:
             values = entry[name]
             if (
                 not isinstance(values, list)
@@ -305,7 +315,15 @@ def load_triage(path: Path, today: datetime.date) -> list[Triage]:
             if keys & seen:
                 raise PolicyError(f"{where}: {identifier} is already covered")
             seen |= keys
-            result.append(Triage(identifier, packages, set(entry["images"]), status))
+            result.append(
+                Triage(
+                    identifier,
+                    packages,
+                    set(entry["images"]),
+                    status,
+                    set(entry["versions"]) if "versions" in entry else None,
+                )
+            )
     return result
 
 
@@ -323,14 +341,10 @@ def apply_triage(
     for f in findings:
         if f.fixable or f.effective_severity not in FAILING:
             continue
-        found = {
-            t.status
-            for t in triage
-            if t.id in f.ids and f.package in t.packages and f.where in t.images
-        }
-        for t in triage:
-            if t.id in f.ids and f.package in t.packages and f.where in t.images:
-                t.used = True
+        covering = [t for t in triage if t.covers(f)]
+        for t in covering:
+            t.used = True
+        found = {t.status for t in covering}
         f.triage = next((s for s in strictest if s in found), "untriaged")
         f.blocked = f.triage in stops
 
@@ -762,6 +776,11 @@ def image_main(argv: list[str], today: datetime.date | None = None) -> int:
             (
                 f"{len(findings)} finding(s) in {len(reports)} image(s); "
                 f"{unfixed} High/Critical without a fix ({counts})"
+            ),
+            *(
+                ["Pull-request check only: it does not allow running the images."]
+                if args.triage and not args.release
+                else []
             ),
             *(
                 ["A 'pending' finding needs a human decision before a release."]

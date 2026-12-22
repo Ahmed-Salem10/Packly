@@ -40,6 +40,7 @@ packages = ["lib"]
 images = ["postgres"]
 status = "accepted"
 accepted_for = "review"
+versions = ["1"]
 approved_by = "somebody"
 evidence = "Only behind the reviewers' gate."
 reviewed = {today}
