@@ -654,6 +654,7 @@ def triage_entry(status="not_applicable", **changes) -> str:
     }
     if status == "accepted":
         fields["approved_by"] = '"founder"'
+        fields["accepted_for"] = '"production"'
     fields |= changes
     lines = [f"{k} = {v}" for k, v in fields.items() if v is not None]
     return "[[finding]]\n" + "\n".join(lines) + "\n"
@@ -677,7 +678,8 @@ def test_triage_status_decides_an_unfixed_finding(
     assert run_triage(images, text) == pull_request
     out = capsys.readouterr().out
     assert f"1 {status}" in out and f"listed ({status})" in out
-    assert run_triage(images, text, "--release") == release
+    for target in ("review", "production"):
+        assert run_triage(images, text, "--release", target) == release
     assert ("needs a human decision" in out) == (status == "pending")
 
 
@@ -722,6 +724,9 @@ def test_triage_reports_entries_that_match_nothing(images, capsys):
         "[other]\n",
         triage_entry("accepted", approved_by=None),  # nobody's name
         triage_entry("accepted", approved_by='" "'),
+        triage_entry("accepted", accepted_for=None),  # for what?
+        triage_entry("accepted", accepted_for='"everything"'),
+        triage_entry("pending", accepted_for='"review"'),
         triage_entry(approved_by='"x"'),  # only an accepted risk has an approver
         triage_entry("ignored"),
         triage_entry(evidence='""'),
@@ -745,7 +750,7 @@ def test_an_invalid_triage_file_fails(images, capsys, text):
 def test_release_mode_needs_the_triage_file(images):
     images.image("api", grype_report())
     with pytest.raises(SystemExit) as error:
-        images.run("--release")
+        images.run("--release", "review")
     assert error.value.code == 2
 
 
@@ -755,6 +760,25 @@ def test_the_repository_triage_file_is_valid_and_accepts_nothing_silently():
     assert cv.load_triage(path, max(e["reviewed"] for e in entries))
     for entry in entries:
         assert (entry["status"] == "accepted") == ("approved_by" in entry)
+
+
+def test_a_risk_accepted_for_review_never_passes_the_production_gate(images, capsys):
+    images.image("api", grype_report(grype_match(fix_state="wont-fix")))
+    text = triage_entry("accepted", accepted_for='"review"')
+    assert run_triage(images, text) == 0
+    assert run_triage(images, text, "--release", "review") == 0
+    assert "1 accepted for review only" in capsys.readouterr().out
+    assert run_triage(images, text, "--release", "production") == 1
+    assert "FAIL (accepted for review only)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("extra", [(), ("--release", "review")])
+def test_an_accepted_risk_stops_every_gate_after_its_last_day(images, extra):
+    images.image("api", grype_report(grype_match(fix_state="wont-fix")))
+    last_day = triage_entry("accepted", accepted_for='"review"', expires="2026-12-07")
+    assert run_triage(images, last_day, *extra) == 0  # TODAY
+    ended = triage_entry("accepted", accepted_for='"review"', expires="2026-12-06")
+    assert run_triage(images, ended, *extra) == 1
 
 
 def test_image_one_failing_image_fails_the_build(images):

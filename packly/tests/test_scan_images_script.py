@@ -33,6 +33,17 @@ status = "pending"
 evidence = "Nobody decided."
 reviewed = {today}
 expires = {today}
+
+[[finding]]
+ids = ["CVE-2026-3333"]
+packages = ["lib"]
+images = ["postgres"]
+status = "accepted"
+accepted_for = "review"
+approved_by = "somebody"
+evidence = "Only behind the reviewers' gate."
+reviewed = {today}
+expires = {today}
 """
 
 
@@ -57,6 +68,7 @@ def report(*findings: tuple[str, str]) -> str:
 
 
 PENDING = ("CVE-2026-1111", "not-fixed")
+REVIEW_ONLY = ("CVE-2026-3333", "not-fixed")
 
 
 @pytest.mark.parametrize(
@@ -65,6 +77,9 @@ PENDING = ("CVE-2026-1111", "not-fixed")
         ([], "1", 0, 0, "PASS"),
         ([PENDING], None, 0, 0, "PASS"),
         ([PENDING], "1", 0, 1, "FAIL"),  # undecided: not for a release
+        ([PENDING], "review", 0, 1, "FAIL"),
+        ([REVIEW_ONLY], "review", 0, 0, "PASS"),
+        ([REVIEW_ONLY], "1", 0, 1, "FAIL"),  # never for production
         ([("CVE-2026-2222", "not-fixed")], None, 0, 1, "FAIL"),  # untriaged
         ([("CVE-2026-1111", "fixed")], None, 0, 1, "FAIL"),
         ([], None, 1, 2, "AUDIT ERROR"),  # the scanner itself failed

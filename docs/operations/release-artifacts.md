@@ -23,9 +23,11 @@ The CI job **Release dry run** builds all three images and runs
   fails closed.
 - A High or Critical finding **without** a fix fails too, unless
   `security/image-triage.toml` says it is `not_applicable` (with evidence),
-  `accepted` (by a named person) or `pending`. A `pending` finding passes a
-  pull request but fails a release: `PACKLY_RELEASE_GATE=1`, set by the
-  publish workflow and by the runbook. The result is kept in `gate.txt`.
+  `accepted` (by a named person, for `review` or `production`) or `pending`. A
+  `pending` finding passes a pull request but fails every release.
+  `PACKLY_RELEASE_GATE=1`, set by the publish workflow and by the runbook, also
+  fails on a risk accepted for `review` only; `PACKLY_RELEASE_GATE=review` is
+  for the invite-only site. The result is kept in `gate.txt`.
 - The SBOMs and Grype reports are uploaded as the `release-dry-run-sbom`
   artifact, kept for 7 days.
 - Nothing is pushed, signed or attested. The job has no write scope.

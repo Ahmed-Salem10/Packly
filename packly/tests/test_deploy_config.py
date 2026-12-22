@@ -360,7 +360,7 @@ def test_production_images_pass_the_release_gate_not_only_the_pull_request_gate(
     script = (ROOT / "packly" / "scripts" / "scan_images.sh").read_text(
         encoding="utf-8"
     )
-    assert "--triage" in script and "release=(--release)" in script
+    assert "--triage" in script and "1) release=(--release production)" in script
     workflow = yaml.safe_load(
         (ROOT / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
     )

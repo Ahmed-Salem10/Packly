@@ -11,11 +11,12 @@
 # the Docker socket, on the saved archive mounted read-only. Grype runs
 # WITHOUT --fail-on: the threshold is applied by check_vulnerabilities.py
 # (`image` mode) with the reviewed ignores and the triage of the findings that
-# have no fix, and any scanner error fails closed. PACKLY_RELEASE_GATE=1 is for
-# images about to run in production: a finding still `pending` in
-# security/image-triage.toml then fails too. The result is printed and kept in
-# OUT_DIR/gate.txt. Exit status: the gate's (0 pass, 1 policy failure, 2 audit
-# error).
+# have no fix, and any scanner error fails closed. For images about to run,
+# set PACKLY_RELEASE_GATE: `1` for production, `review` for the invite-only
+# review site. A finding still `pending` in security/image-triage.toml then
+# fails too, and with `1` also one that was accepted for review only. The
+# result is printed and kept in OUT_DIR/gate.txt. Exit status: the gate's
+# (0 pass, 1 policy failure, 2 audit error).
 set -euo pipefail
 
 GRYPE="anchore/grype:v0.124.0-nonroot@sha256:1f1dad752e12491125b49047ad830c58b511b9a1346111d9136e91b52ff71da2"
@@ -62,8 +63,9 @@ done
 release=()
 case "${PACKLY_RELEASE_GATE:-}" in
   "") ;;
-  1) release=(--release) ;;
-  *) echo "PACKLY_RELEASE_GATE must be 1 or unset" >&2; exit 2 ;;
+  1) release=(--release production) ;;
+  review) release=(--release review) ;;
+  *) echo "PACKLY_RELEASE_GATE must be 1, review or unset" >&2; exit 2 ;;
 esac
 summary=()
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then summary=(--summary "$GITHUB_STEP_SUMMARY"); fi

@@ -13,7 +13,8 @@ Packly itself as usual, with a code sent by email. Rules:
 `deploy/caddy/access/review.caddy`; tests: `test_edge_review_gate.py`.
 
 **What it skips.** Sections 6 to 8 of the runbook (backups, monitoring,
-rollback) are not done, so review data has no backup and must be expendable.
+rollback) are not done, so review data has no backup and must be expendable:
+invented companies, prices and documents, never a real customer's.
 All of them are required before real customers.
 
 ## Steps
@@ -24,7 +25,9 @@ with these differences:
 - In section 2, no backup repository is needed yet. Set
   `PACKLY_BACKUP_EGRESS_ALLOW=backup.invalid:443` and create an empty
   `/opt/packly/env/backup.env` (root, 0600). Do not run `restic init`.
-- In section 4, the scan gate must exit 0, as for production.
+- In section 4, write `PACKLY_RELEASE_GATE=review` instead of `=1`. The gate
+  must still exit 0. It passes a finding that a named person accepted for the
+  review site only; the production gate (`=1`) never does.
 
 ### 1. The gate's secrets (CHANGES STATE, once)
 
@@ -110,5 +113,8 @@ pc up -d --force-recreate web
 
 ## Going public later
 
-Only after sections 5 to 8 of the runbook: define the runbook's own `pc`
+Only after sections 5 to 8 of the runbook, and only when the images pass the
+production gate (`PACKLY_RELEASE_GATE=1`, section 4), which refuses every
+review-only acceptance. Start with an empty database: no review data goes
+public. Then define the runbook's own `pc`
 again, run `pc up -d web`, and delete `/opt/packly/review`.

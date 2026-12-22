@@ -7,10 +7,12 @@
 #   not_applicable  the affected code cannot run in this image; `evidence`
 #                   says why and can be checked again
 #   accepted        a residual risk that a named person accepted; also needs
-#                   approved_by = "name". Only that person's decision, in a
-#                   reviewed pull request, may set this
+#                   approved_by = "name" and accepted_for = "review" (the
+#                   invite-only review site) or "production". Only that
+#                   person's decision, in a reviewed pull request, may set this.
+#                   PACKLY_RELEASE_GATE=1 (production) fails on "review"
 #   pending         a residual risk nobody has decided on. Allowed in a pull
-#                   request; a release (PACKLY_RELEASE_GATE=1) fails on it
+#                   request; every release gate fails on it
 #
 # Entries name exact ids, packages and images, and expire at most 90 days
 # after `reviewed`. "Unused" entries are reported and should be deleted. Prefer
@@ -34,12 +36,15 @@ packages = ["libxml2"]
 images = ["postgres"]
 status = "pending"
 evidence = """
-The PostgreSQL server is linked against libxml2 and uses it for the xml type
-and functions, so the library cannot be removed. Packly has no xml column and
-calls no xml function (packly/src, packly/migrations), so user data never
-reaches it. Someone who can already run SQL of their own as a database user
-could. The server is reachable only from the internal networks, over TLS with
-a password. Debian plans a point release for some of these."""
+The PostgreSQL server is linked against libxml2 for the xml type and functions,
+so the library cannot be removed. Packly has no xml column, calls no xml
+function and builds no SQL from request data, so user data never reaches it.
+Someone who can already run SQL of their own as the application role can parse
+XML, DTDs included (tested): that reaches the parser (6653, 86138) and the
+serializer (86143). The server imports no validation, XPointer or XInclude
+function (86140, 86142, 86144); only the xml2 extension does through libxslt,
+and the application role may not create it (tested). 74860 is in the Python
+bindings, which are not installed. The server publishes no port."""
 reviewed = 2026-12-22
 expires = 2027-03-22
 

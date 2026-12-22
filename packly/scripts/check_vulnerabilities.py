@@ -40,9 +40,13 @@ With ``--triage`` a High or Critical finding WITHOUT a fix also fails unless
 the triage file has an entry for that id, package and image:
 
 * ``not_applicable``: the affected code cannot run here (``evidence`` says why);
-* ``accepted``: a residual risk that a named person accepted (``approved_by``);
-* ``pending``: a residual risk nobody has decided on yet. Listed in a pull
-  request, but with ``--release`` it fails: a release needs the decision.
+* ``accepted``: a residual risk that a named person accepted (``approved_by``)
+  for one purpose (``accepted_for``): ``review``, the invite-only review site,
+  or ``production``;
+* ``pending``: a residual risk nobody has decided on yet.
+
+A pull request lists all three. ``--release review`` fails on ``pending``;
+``--release production`` also fails on a risk accepted only for ``review``.
 
 An entry never covers a finding that has a fix, and expires after at most 90
 days. Without ``--triage`` unfixed findings are only listed, unless
@@ -226,6 +230,8 @@ class Triage:
 
 
 TRIAGE_STATUSES = ("not_applicable", "accepted", "pending")
+REVIEW_ONLY = "accepted for review only"
+RELEASES = ("review", "production")
 
 
 def load_triage(path: Path, today: datetime.date) -> list[Triage]:
@@ -253,9 +259,9 @@ def load_triage(path: Path, today: datetime.date) -> list[Triage]:
             "reviewed",
             "expires",
         }
-        # Only an accepted risk names a person, and it must.
+        # Only an accepted risk names a person and a purpose, and it must.
         if entry.get("status") == "accepted":
-            required.add("approved_by")
+            required |= {"approved_by", "accepted_for"}
         if set(entry) != required:
             raise PolicyError(f"{where}: needs exactly the fields {sorted(required)}")
         for name in ("ids", "packages", "images"):
@@ -274,6 +280,11 @@ def load_triage(path: Path, today: datetime.date) -> list[Triage]:
             raise PolicyError(f"{where}: 'images' must be exact image names")
         if entry["status"] not in TRIAGE_STATUSES:
             raise PolicyError(f"{where}: 'status' must be one of {TRIAGE_STATUSES}")
+        if entry.get("accepted_for", "production") not in RELEASES:
+            raise PolicyError(f"{where}: 'accepted_for' must be one of {RELEASES}")
+        status = entry["status"]
+        if entry.get("accepted_for") == "review":
+            status = REVIEW_ONLY
         for name in required & {"evidence", "approved_by"}:
             if not isinstance(entry[name], str) or not entry[name].strip():
                 raise PolicyError(f"{where}: '{name}' must be a non-empty string")
@@ -294,18 +305,21 @@ def load_triage(path: Path, today: datetime.date) -> list[Triage]:
             if keys & seen:
                 raise PolicyError(f"{where}: {identifier} is already covered")
             seen |= keys
-            result.append(
-                Triage(identifier, packages, set(entry["images"]), entry["status"])
-            )
+            result.append(Triage(identifier, packages, set(entry["images"]), status))
     return result
 
 
 def apply_triage(
-    findings: list[Finding], triage: list[Triage], *, release: bool
+    findings: list[Finding], triage: list[Triage], *, release: str | None
 ) -> None:
     """Give every unfixed High/Critical finding its status. Never touches a
     finding that has a fix. When entries disagree the strictest one counts."""
-    strictest = ("pending", "accepted", "not_applicable")
+    strictest = ("pending", REVIEW_ONLY, "accepted", "not_applicable")
+    stops = {
+        None: {"untriaged"},
+        "review": {"untriaged", "pending"},
+        "production": {"untriaged", "pending", REVIEW_ONLY},
+    }[release]
     for f in findings:
         if f.fixable or f.effective_severity not in FAILING:
             continue
@@ -318,7 +332,7 @@ def apply_triage(
             if t.id in f.ids and f.package in t.packages and f.where in t.images:
                 t.used = True
         f.triage = next((s for s in strictest if s in found), "untriaged")
-        f.blocked = f.triage == "untriaged" or (release and f.triage == "pending")
+        f.blocked = f.triage in stops
 
 
 # ───────────────────────── OSV ─────────────────────────
@@ -681,7 +695,7 @@ def image_main(argv: list[str], today: datetime.date | None = None) -> int:
     parser.add_argument("--exit", action="append", default=[], required=True)
     parser.add_argument("--ignores", type=Path, required=True)
     parser.add_argument("--triage", type=Path)
-    parser.add_argument("--release", action="store_true")
+    parser.add_argument("--release", choices=RELEASES)
     parser.add_argument("--fail-unfixed", action="store_true")
     parser.add_argument("--summary", type=Path)
     args = parser.parse_args(argv)
@@ -717,7 +731,9 @@ def image_main(argv: list[str], today: datetime.date | None = None) -> int:
     code, lines = evaluate(findings, ignores)
     rule = "High/Critical" + ("" if args.fail_unfixed else " with a fix available")
     if args.triage:
-        rule += ", untriaged" + (" or undecided" if args.release else "")
+        rule += ", untriaged" + (
+            f" or not accepted for {args.release}" if args.release else ""
+        )
         lines += [
             f"unused triage entry: {t.id} for {', '.join(sorted(t.packages))}"
             for t in triage
@@ -738,7 +754,7 @@ def image_main(argv: list[str], today: datetime.date | None = None) -> int:
         serious = [f for f in findings if f.triage and f.ignored_by is None]
         counts = ", ".join(
             f"{sum(f.triage == s for f in serious)} {s}"
-            for s in ("untriaged", *TRIAGE_STATUSES)
+            for s in ("untriaged", *TRIAGE_STATUSES, REVIEW_ONLY)
         )
     output = "\n".join(
         [
