@@ -12,6 +12,8 @@
 #                        browser run appends "; report-uri /csp-report" so any
 #                        policy violation appears in the access log
 #   PACKLY_HSTS_MAX_AGE  HSTS max-age (default 300; the FD-B3 ramp)
+#   PACKLY_EDGE_ACCESS   "open" (default) or "review": which file of
+#                        /etc/caddy/access/ applies. Any other value stops Caddy
 #
 # Routing (first match wins; Caddy matches the CLEANED path: case-insensitive,
 # dot-segments resolved, slashes merged, percent-decoded):
@@ -57,6 +59,9 @@ https://{$PACKLY_SITE_ADDRESS} {
 
 	# No server banner on any response (static or proxied).
 	header -Server
+
+	# Who may use the site. Must stay above every other `handle`.
+	import /etc/caddy/access/{$PACKLY_EDGE_ACCESS:open}.caddy
 
 	@blocked path /readyz /readyz/* /metrics /metrics/* /docs /docs/* /redoc /redoc/* /openapi.json /openapi.json/*
 	handle @blocked {

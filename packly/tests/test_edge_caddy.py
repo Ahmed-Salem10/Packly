@@ -476,7 +476,9 @@ def test_eb10_caddy_is_the_patched_build(edge):
     info = docker("exec", edge.web, "caddy", "build-info")
     assert info.code == 0
     assert re.search(r"^go\s+go1\.27\.5$", info.out, re.MULTILINE), info.out[:200]
-    assert re.search(r"golang\.org/x/net\s+v0\.64\.0", info.out)
+    assert re.search(r"golang\.org/x/net\s+v0\.65\.0", info.out)
+    # No release of go-jose/v3 fixes GHSA-mgcc-cww5-fp2q.
+    assert "go-jose/go-jose/v3" not in info.out
     assert re.search(r"github\.com/klauspost/compress\s+v1\.20\.2", info.out)
 
 

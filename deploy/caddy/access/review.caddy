@@ -1,0 +1,44 @@
+# Invited reviewers only (deploy/review/compose.review.yml sets
+# PACKLY_EDGE_ACCESS=review). See docs/operations/review-deployment.md.
+#
+# Basic authentication alone cannot protect the whole site: the application
+# sends its own `Authorization: Bearer` header, which replaces the browser's
+# credentials. So a reviewer's name and password are exchanged once for a
+# cookie, and the cookie opens the site. Everything else gets a 401: pages,
+# assets, the API and /healthz.
+#
+#   PACKLY_REVIEW_COOKIE          secret cookie value (openssl rand -hex 32)
+#   /run/packly-review/accounts   one "name bcrypt-hash" per line; without
+#                                 this file Caddy does not start
+
+header X-Robots-Tag "noindex, nofollow"
+
+@stranger {
+	# Resend's delivery webhook cannot sign in; the API checks its signature.
+	not {
+		method POST
+		path /v1/webhooks/resend
+	}
+	not header_regexp Cookie "(?:^|;\s*)__Host-packly_review={$PACKLY_REVIEW_COOKIE}(?:;|$)"
+}
+handle @stranger {
+	# `route` keeps this order: without a valid password basic_auth answers
+	# 401 and the cookie is never sent.
+	route {
+		basic_auth {
+			import /run/packly-review/accounts
+		}
+		header Cache-Control "no-store"
+		header Set-Cookie "__Host-packly_review={$PACKLY_REVIEW_COOKIE}; Path=/; Max-Age=1209600; Secure; HttpOnly; SameSite=Lax"
+		# With the host: a path like //other.example must not leave this site.
+		redir https://{hostport}{uri} 303
+	}
+}
+
+# The browser keeps sending the reviewer's password to this site. The API has
+# no use for it.
+@reviewer_password {
+	header_regexp Cookie "(?:^|;\s*)__Host-packly_review={$PACKLY_REVIEW_COOKIE}(?:;|$)"
+	header Authorization "Basic *"
+}
+request_header @reviewer_password -Authorization

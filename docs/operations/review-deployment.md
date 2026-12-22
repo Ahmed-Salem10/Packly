@@ -1,0 +1,107 @@
+# Review deployment (invited people only)
+
+The production stack on the production host name, closed to everyone without a
+reviewer password. For showing the site before launch. It uses the same
+images, checks and secrets as [production-selfhosted.md](production-selfhosted.md);
+this page only says what differs. Use test data only.
+
+**How it is closed.** A visitor gets a browser password prompt. A correct name
+and password are exchanged for a cookie (14 days) that opens the site.
+Without it every path answers 401: pages, files, the API and `/healthz`. The
+only exception is Resend's signed delivery webhook. Reviewers then sign in to
+Packly itself as usual, with a code sent by email. Rules:
+`deploy/caddy/access/review.caddy`; tests: `test_edge_review_gate.py`.
+
+**What it skips.** Sections 6 to 8 of the runbook (backups, monitoring,
+rollback) are not done, so review data has no backup and must be expendable.
+All of them are required before real customers.
+
+## Steps
+
+As root on the server, in one shell. Do sections 0 to 4 of the runbook first,
+with these differences:
+
+- In section 2, no backup repository is needed yet. Set
+  `PACKLY_BACKUP_EGRESS_ALLOW=backup.invalid:443` and create an empty
+  `/opt/packly/env/backup.env` (root, 0600). Do not run `restic init`.
+- In section 4, the scan gate must exit 0, as for production.
+
+### 1. The gate's secrets (CHANGES STATE, once)
+
+```bash
+(
+umask 077
+install -d -m 0700 -o root -g root /opt/packly/review
+grep -q '^PACKLY_REVIEW_COOKIE=' /opt/packly/env/prod.env ||
+  printf 'PACKLY_REVIEW_COOKIE=%s\nPACKLY_REVIEW_ACCOUNTS_FILE=/opt/packly/review/accounts\n' \
+    "$(openssl rand -hex 32)" >> /opt/packly/env/prod.env
+[ -e /opt/packly/review/accounts ] ||
+  install -m 0440 -o root -g 10002 /dev/null /opt/packly/review/accounts
+)
+```
+
+### 2. One password per reviewer (CHANGES STATE)
+
+Repeat with another `name` for each person. The password is generated, printed
+once and stored only as a hash. Send it privately, not with the link.
+
+```bash
+name=manager
+password=$(openssl rand -hex 12)
+image=$(sed -n 's/^PACKLY_WEB_IMAGE=//p' /opt/packly/env/prod.env)
+hash=$(docker run --rm --network none --entrypoint caddy "$image" hash-password --plaintext "$password") &&
+  printf '%s %s\n' "$name" "$hash" >> /opt/packly/review/accounts &&
+  echo "reviewer: $name   password: $password"
+unset password hash
+```
+
+### 3. The helper with the gate (define it again in every new shell)
+
+**Always use this `pc`, not the runbook's.** The runbook's version leaves the
+gate out, and its next `pc up` would open the site to everyone.
+
+```bash
+pc() {
+  docker compose -p packly \
+    -f /opt/packly/current/deploy/compose.prod.yml \
+    -f /opt/packly/current/deploy/selfhosted/compose.datastores.yml \
+    -f /opt/packly/current/deploy/review/compose.review.yml \
+    --env-file /opt/packly/env/prod.env "$@"
+}
+pc config --quiet && echo OK
+```
+
+### 4. Start
+
+Sections 5.1 to 5.4 of the runbook, with this `pc`. `web` comes last, so
+nothing is reachable before the gate exists.
+
+### 5. Check that it is closed
+
+On the server, then once more from another network:
+
+```bash
+site=$(sed -n 's/^PACKLY_SITE_ADDRESS=//p' /opt/packly/env/prod.env)
+for path in / /healthz /v1/me /index.html; do
+  curl -s -o /dev/null -w "%{http_code} $path\n" "https://$site$path"     # 401 for each
+done
+```
+
+Any other answer: `pc stop web` and find out why. Then open the site in a
+browser, enter a reviewer's name and password, and do section 5.5.
+
+## Changing reviewers
+
+To remove somebody, delete their line from the accounts file **and** replace
+the cookie value, which signs every reviewer out. After any change, recreate
+the container:
+
+```bash
+sed -i "s|^PACKLY_REVIEW_COOKIE=.*|PACKLY_REVIEW_COOKIE=$(openssl rand -hex 32)|" /opt/packly/env/prod.env   # only when removing
+pc up -d --force-recreate web
+```
+
+## Going public later
+
+Only after sections 5 to 8 of the runbook: define the runbook's own `pc`
+again, run `pc up -d web`, and delete `/opt/packly/review`.
