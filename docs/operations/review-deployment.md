@@ -42,18 +42,25 @@ grep -q '^PACKLY_REVIEW_COOKIE=' /opt/packly/env/prod.env ||
 
 ### 2. One password per reviewer (CHANGES STATE)
 
-Repeat with another `name` for each person. The password is generated, printed
-once and stored only as a hash. Send it privately, not with the link.
+Let your password manager generate a password of at least 20 characters, and
+save it there. Repeat with another `name` for each person.
 
 ```bash
 name=manager
-password=$(openssl rand -hex 12)
 image=$(sed -n 's/^PACKLY_WEB_IMAGE=//p' /opt/packly/env/prod.env)
-hash=$(docker run --rm --network none --entrypoint caddy "$image" hash-password --plaintext "$password") &&
-  printf '%s %s\n' "$name" "$hash" >> /opt/packly/review/accounts &&
-  echo "reviewer: $name   password: $password"
+read -rsp "Password for $name (not shown): " password; echo
+if [ "${#password}" -ge 20 ] &&
+  hash=$(printf '%s\n' "$password" | docker run --rm -i --network none --entrypoint caddy "$image" hash-password)
+then printf '%s %s\n' "$name" "$hash" >> /opt/packly/review/accounts && echo "added $name"
+else echo "STOP: nothing added (at least 20 characters are needed)" >&2; fi
 unset password hash
 ```
+
+Paste the password at the prompt. It is never printed, never part of a
+command and never in the shell history; the server keeps only a bcrypt hash.
+Send each reviewer the link and the name in one message and the password
+through another channel (a password manager's share link or a call). Never put
+the password in the URL.
 
 ### 3. The helper with the gate (define it again in every new shell)
 
