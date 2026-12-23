@@ -330,6 +330,9 @@ def test_unneeded_vulnerable_tools_are_removed_last_from_the_debian_images():
             assert package in stage[stage.index("dpkg --purge") : removal], name
         assert "perl-base" in stage[removal:], name
         assert 'command -v "$tool" || exit 1' in stage[removal:], name
+        # Its certificate callback accepts every error (CVE-2026-120664).
+        assert "rm /usr/bin/openssl" in stage[removal:], name
+        assert re.search(r"for tool in [a-z ]*\bopenssl;", stage[removal:]), name
         assert "apt-get" not in stage[removal:].split("\n", 1)[1], name
 
 

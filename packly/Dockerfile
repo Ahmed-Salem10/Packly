@@ -114,12 +114,15 @@ COPY --from=restic-build /restic /usr/local/bin/restic
 # Tools the backup never runs, with High or Critical findings that Debian 13
 # has no fix for (see `runtime` below). perl came with the /usr/bin client
 # wrappers of postgresql-client-common; PATH uses the real programs.
+# Of openssl only the program goes: its package owns /usr/lib/ssl, the links
+# to the trusted certificates.
 RUN dpkg --purge --force-depends --force-remove-essential --force-remove-protected \
        util-linux mount bsdutils login liblastlog2-2 libmount1 libsmartcols1 \
        libblkid1 libsqlite3-0 ncurses-bin postgresql-client-common \
        perl perl-modules-5.40 libperl5.40 \
     && dpkg --purge --force-depends --force-remove-essential --force-remove-protected perl-base \
-    && for tool in perl mount nsenter infocmp; do ! command -v "$tool" || exit 1; done \
+    && rm /usr/bin/openssl \
+    && for tool in perl mount nsenter infocmp openssl; do ! command -v "$tool" || exit 1; done \
     && /usr/lib/postgresql/16/bin/pg_dump --version \
     && /usr/lib/postgresql/16/bin/pg_restore --version \
     && /usr/lib/postgresql/16/bin/psql --version
@@ -160,12 +163,15 @@ RUN apt-get update \
 # Critical findings that Debian 13 has no fixed version for, so `apt-get
 # upgrade` cannot help (security/image-triage.toml). perl-base goes last:
 # other packages' removal scripts use it. The image is final: nothing is
-# installed after this step. A tool that comes back fails the build.
+# installed after this step. A tool that comes back fails the build. Of
+# openssl only the program goes: its package owns /usr/lib/ssl, the links to
+# the trusted certificates.
 RUN dpkg --purge --force-depends --force-remove-essential --force-remove-protected \
        util-linux mount bsdutils login liblastlog2-2 libmount1 libsmartcols1 \
        libblkid1 libsqlite3-0 ncurses-bin \
     && dpkg --purge --force-depends --force-remove-essential --force-remove-protected perl-base \
-    && for tool in perl mount nsenter infocmp; do ! command -v "$tool" || exit 1; done
+    && rm /usr/bin/openssl \
+    && for tool in perl mount nsenter infocmp openssl; do ! command -v "$tool" || exit 1; done
 
 ENV PATH="/app/.venv/bin:${PATH}" \
     STORAGE_ROOT=/data/files \
