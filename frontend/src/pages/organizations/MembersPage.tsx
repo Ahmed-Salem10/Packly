@@ -561,7 +561,7 @@ function TransferDialog({
               const next = candidates.find((m) => m.user.id === e.target.value);
               if (next?.role === "owner" && choice === "keep_owner") setChoice(null);
             }}
-            className="h-11 w-full rounded-control border border-outline bg-surface-lowest px-3 text-body hover:border-outline-strong focus:border-primary focus:outline-2 focus:outline-primary/25"
+            className="h-11 w-full rounded-control border border-outline bg-surface-lowest px-3 text-field hover:border-outline-strong focus:border-primary focus:outline-2 focus:outline-primary/25"
           >
             <option value="">اختر عضواً</option>
             {candidates.map((m) => (
