@@ -14,6 +14,8 @@
 #   PACKLY_HSTS_MAX_AGE  HSTS max-age (default 300; the FD-B3 ramp)
 #   PACKLY_EDGE_ACCESS   "open" (default) or "review": which file of
 #                        /etc/caddy/access/ applies. Any other value stops Caddy
+#   PACKLY_EDGE_WWW      "off" (default) or "on": redirect www.<site> to the
+#                        site (/etc/caddy/www/). Any other value stops Caddy
 #
 # Routing (first match wins; Caddy matches the CLEANED path: case-insensitive,
 # dot-segments resolved, slashes merged, percent-decoded):
@@ -48,6 +50,8 @@
 http://{$PACKLY_SITE_ADDRESS} {
 	redir https://{host}{uri} 308
 }
+
+import /etc/caddy/www/{$PACKLY_EDGE_WWW:off}.caddy
 
 https://{$PACKLY_SITE_ADDRESS} {
 	tls {$PACKLY_TLS_ISSUER}

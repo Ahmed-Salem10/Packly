@@ -35,11 +35,11 @@ describe("LandingPage", () => {
     for (const cta of ctas) expect(cta).toHaveAttribute("href", "/register");
   });
 
-  it("sends factories to registration, then organization creation", () => {
+  it("sends factories to registration as a factory", () => {
     renderLanding();
     expect(screen.getByRole("link", { name: /سجل مصنعك الآن/ })).toHaveAttribute(
       "href",
-      "/register?next=%2Forganizations%2Fnew",
+      "/register?type=factory",
     );
   });
 

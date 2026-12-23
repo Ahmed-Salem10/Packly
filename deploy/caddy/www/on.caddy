@@ -1,0 +1,14 @@
+# www.<site> sends every visitor to the site itself, in one step. Turn it on
+# (PACKLY_EDGE_WWW=on) only once the DNS record of www points to this server:
+# Caddy then requests a certificate for that name as well. Nothing is served
+# here and no access rule is needed: the site applies its own.
+http://www.{$PACKLY_SITE_ADDRESS} {
+	header -Server
+	redir https://{$PACKLY_SITE_ADDRESS}{uri} 308
+}
+
+https://www.{$PACKLY_SITE_ADDRESS} {
+	tls {$PACKLY_TLS_ISSUER}
+	header -Server
+	redir https://{$PACKLY_SITE_ADDRESS}{uri} 308
+}

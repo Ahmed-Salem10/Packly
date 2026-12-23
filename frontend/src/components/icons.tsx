@@ -23,6 +23,19 @@ function Icon({ size = 20, children, ...rest }: IconProps & { children: React.Re
   );
 }
 
+export const EyeIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+    <circle cx="12" cy="12" r="3" />
+  </Icon>
+);
+export const EyeOffIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+    <circle cx="12" cy="12" r="3" />
+    <path d="m4 20 16-16" />
+  </Icon>
+);
 export const BoxIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z" />

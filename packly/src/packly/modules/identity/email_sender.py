@@ -70,9 +70,9 @@ class EmailSender(Protocol):
 def _otp_text(code: str, ttl_seconds: int) -> str:
     minutes = max(1, ttl_seconds // 60)
     return (
-        f"Your Packly sign-in code is {code}.\n\n"
-        f"It expires in {minutes} minutes. If you did not request it, "
-        "ignore this email."
+        f"كود التأكيد الخاص بك على Packly هو: {code}\n\n"
+        f"الكود صالح لمدة {minutes} دقائق. متشاركوش مع أي حد، وفريق Packly "
+        "عمره ما هيطلبه منك. لو مش إنت اللي طلبته، تجاهل الرسالة."
     )
 
 
@@ -140,7 +140,7 @@ class ResendEmailSender:
         payload = {
             "from": self._sender,
             "to": [to],
-            "subject": "Your Packly sign-in code",
+            "subject": "كود التأكيد على Packly",
             "text": _otp_text(code, ttl_seconds),
             "tags": [{"name": TAG_KIND, "value": "otp"}],
         }

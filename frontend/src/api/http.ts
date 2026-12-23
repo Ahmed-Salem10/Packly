@@ -58,6 +58,7 @@ export type DocumentWrite = Schemas["DocumentWrite"];
 export type StaffRequest = Schemas["StaffRequest"];
 export type StaffQueue = Schemas["Queue"];
 export type StaffOrganizationVerification = Schemas["StaffOrganizationVerification"];
+export type NewOrganization = Schemas["NewOrganization"];
 export type FilePurpose = "general" | "gallery" | "verification" | "rfq" | "quotation";
 // Phase 5: RFQs (Step 5.1)
 export type Rfq = Schemas["RfqRead"];
@@ -245,14 +246,33 @@ export const api = {
   requestCode: (email: string) =>
     publicRequest<Schemas["OTPRequestResponse"]>("POST", "/v1/auth/email/otp/request", { email }),
 
-  async verifyCode(email: string, code: string): Promise<void> {
+  async login(email: string, password: string): Promise<void> {
+    session.accept(await publicRequest<AccessToken>("POST", "/v1/auth/login", { email, password }));
+  },
+
+  /** With an emailed code; every other session of the account ends. */
+  async resetPassword(email: string, code: string, password: string): Promise<void> {
     session.accept(
-      await publicRequest<AccessToken>("POST", "/v1/auth/email/otp/verify", { email, code }),
+      await publicRequest<AccessToken>("POST", "/v1/auth/password/reset", { email, code, password }),
     );
   },
 
-  async register(input: { email: string; code: string; name: string; phone?: string }) {
+  async register(input: {
+    email: string;
+    code: string;
+    name: string;
+    password: string;
+    phone?: string;
+    organization?: NewOrganization;
+  }) {
     session.accept(await publicRequest<AccessToken>("POST", "/v1/auth/register", input));
+  },
+
+  signInOptions: () => publicRequest<Schemas["SignInOptions"]>("GET", "/v1/auth/options"),
+  googlePending: () => publicRequest<Schemas["GooglePending"]>("GET", "/v1/auth/google/pending"),
+
+  async googleRegister(input: { name: string; phone?: string; organization?: NewOrganization }) {
+    session.accept(await publicRequest<AccessToken>("POST", "/v1/auth/google/register", input));
   },
 
   me: () => authRequest<Me>("GET", "/v1/me"),

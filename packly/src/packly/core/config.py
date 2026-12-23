@@ -364,6 +364,10 @@ class Settings(BaseSettings):
     # end-to-end tests can read it. Accepted ONLY under APP_ENV=test.
     email_outbox_dir: str | None = None
 
+    # Sign-in with Google (OpenID Connect). Both or neither; unset = off.
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -412,6 +416,7 @@ class Settings(BaseSettings):
 
         self._validate_email_provider()
         self._validate_auth()
+        self._validate_google()
         if self.rfq_min_deadline_seconds != 3600 and self.app_env != "test":
             raise ConfigError(
                 "RFQ_MIN_DEADLINE_SECONDS may differ from 3600 only with APP_ENV=test."
@@ -435,6 +440,24 @@ class Settings(BaseSettings):
         if self.auth_cookie_secure is None:
             return TEST_DEFAULT_COOKIE_SECURE  # only reachable under APP_ENV=test
         return self.auth_cookie_secure
+
+    def _validate_google(self) -> None:
+        # Compose passes unset optional values as empty strings.
+        self.google_client_id = (self.google_client_id or "").strip() or None
+        secret = self.google_client_secret
+        if secret is not None and not secret.get_secret_value().strip():
+            self.google_client_secret = None
+        if (self.google_client_id is None) != (self.google_client_secret is None):
+            raise ConfigError(
+                "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together."
+            )
+        if self.google_client_id is not None and not self.google_client_id.endswith(
+            ".apps.googleusercontent.com"
+        ):
+            raise ConfigError(
+                "GOOGLE_CLIENT_ID must be an OAuth client id ending in "
+                ".apps.googleusercontent.com."
+            )
 
     def _validate_auth(self) -> None:
         if self.app_env != "test":

@@ -6,6 +6,11 @@ const UNEXPECTED = "حدث خطأ غير متوقع. حاول مرة أخرى، 
 
 const BY_CODE: Record<string, string | undefined> = {
   unauthorized: "الكود غير صحيح أو انتهت صلاحيته. تأكد منه أو اطلب كوداً جديداً.",
+  invalid_credentials:
+    "البريد أو كلمة المرور غير صحيحة. لو حسابك قديم وملوش كلمة مرور، اضغط «نسيت كلمة المرور؟».",
+  weak_password: "كلمة المرور سهلة التخمين أو قصيرة. اختر كلمة أقوى، 8 حروف على الأقل.",
+  registration_required: "لا يوجد حساب بهذا البريد. أنشئ حساباً جديداً.",
+  google_expired: "انتهت مهلة التسجيل بحساب Google. اضغط على زرار Google وابدأ من جديد.",
   rate_limited: "محاولات كثيرة في وقت قصير. انتظر قليلاً ثم حاول مرة أخرى.",
   otp_unavailable: "تسجيل الدخول غير متاح مؤقتاً. حاول مرة أخرى بعد دقائق.",
   email_unavailable: "تعذر إرسال الكود الآن. حاول مرة أخرى بعد دقائق.",
@@ -288,4 +293,16 @@ export function invitationLimitMessage(error: unknown): string | null {
   if (!(error instanceof ApiError) || error.code !== "rate_limited") return null;
   const wait = error.retryAfter ? ` حاول مرة أخرى بعد ${formatSeconds(error.retryAfter)}.` : "";
   return `وصلت المنشأة إلى الحد المسموح للدعوات (30 دعوة في الساعة).${wait}`;
+}
+
+/** Why Google sign-in returned to the sign-in page (`/login?google=…`). */
+const GOOGLE_FAILURES: Record<string, string | undefined> = {
+  cancelled: "تم إلغاء الدخول بحساب Google.",
+  email: "لا يمكن الدخول بهذا البريد عن طريق Google. سجّل الدخول بالبريد وكلمة المرور.",
+  account: "لا يمكن ربط حساب Google هذا بحسابك. سجّل الدخول بالبريد وكلمة المرور.",
+  unavailable: SERVICE_UNAVAILABLE,
+};
+export function googleFailure(code: string | null): string | undefined {
+  if (code === null) return undefined;
+  return GOOGLE_FAILURES[code] ?? "تعذر الدخول بحساب Google. حاول مرة أخرى.";
 }

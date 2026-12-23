@@ -83,6 +83,13 @@ ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/v1/auth/email/otp/request"): "public",
     ("POST", "/v1/auth/email/otp/verify"): "public",
     ("POST", "/v1/auth/register"): "public",
+    ("POST", "/v1/auth/login"): "public",
+    ("POST", "/v1/auth/password/reset"): "public",
+    ("GET", "/v1/auth/options"): "public",
+    ("GET", "/v1/auth/google/start"): "public",
+    ("GET", "/v1/auth/google/callback"): "public",
+    ("GET", "/v1/auth/google/pending"): "public",
+    ("POST", "/v1/auth/google/register"): "public",
     # Refresh cookie, no bearer token (Step 2.1); CSRF-guarded like every
     # unsafe method under /v1/auth.
     ("POST", "/v1/auth/refresh"): "public",

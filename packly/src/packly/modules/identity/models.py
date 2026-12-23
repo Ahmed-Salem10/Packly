@@ -42,6 +42,14 @@ class Users(Base, IdMixin, TimestampMixin):
     email_verified_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Argon2id (PHC format); NULL until the owner chooses a password.
+    password_hash: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, deferred=True, deferred_raiseload=True
+    )
+    # Google's stable account id, once the owner signed in with Google.
+    google_subject: Mapped[str | None] = mapped_column(
+        String(255), unique=True, nullable=True
+    )
 
 
 # Case-insensitive uniqueness of email (the column's own unique constraint is
@@ -148,6 +156,8 @@ SESSION_REVOKE_REASONS = (
     "migration",
     # Phase 7.1C-2: every session is revoked after a restore from backup.
     "restore",
+    # The owner set a new password with an emailed code.
+    "password_reset",
 )
 
 

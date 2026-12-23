@@ -26,6 +26,7 @@ from packly.modules.catalog.vocabulary.router import router as vocabulary_router
 from packly.modules.files.router import UPLOAD_PATH_PATTERN
 from packly.modules.files.router import router as files_router
 from packly.modules.identity.admin_router import router as admin_router
+from packly.modules.identity.google_router import router as google_router
 from packly.modules.identity.invitations_router import router as invitations_router
 from packly.modules.identity.members_router import router as members_router
 from packly.modules.identity.organizations_router import router as orgs_router
@@ -88,6 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_exception_handlers(app)
     app.include_router(router)
     app.include_router(auth_router)
+    app.include_router(google_router)  # sign-in with Google
     app.include_router(me_router)
     app.include_router(orgs_router)
     app.include_router(members_router)

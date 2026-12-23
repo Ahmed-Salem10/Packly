@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { Logo } from "../components/Logo";
+import { BrandLockup, BrandLogo } from "../components/BrandLogo";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from "react-router";
@@ -74,14 +74,14 @@ export function AppShell({ me }: { me: Me }) {
           >
             <MenuIcon />
           </button>
-          <Logo variant="mark" size="sm" className="lg:hidden" />
+          <BrandLogo className="h-8 lg:hidden" />
           <OrgSwitcher me={me} active={active} />
           <div className="flex-1" />
           <NotificationsLink />
           <InvitationsLink />
           <UserMenu me={me} />
         </header>
-        <main id="main" className="mx-auto w-full max-w-[90rem] flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        <main id="main" className="mx-auto w-full max-w-[90rem] flex-1 px-4 pb-24 pt-6 sm:px-6 sm:pt-8">
           <Outlet />
         </main>
       </div>
@@ -104,7 +104,7 @@ function SidebarContent({
   return (
     <div className="flex h-full flex-col gap-6 p-4">
       <div className="flex items-center px-2 pt-1">
-        <Logo size="sm" />
+        <BrandLockup />
       </div>
       {active && (
         <div className="flex flex-col gap-0.5 rounded-control bg-surface-low px-3 py-2.5">
