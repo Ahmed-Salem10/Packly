@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { BadgeCheckIcon, BuildingIcon, FactoryIcon, RefreshIcon } from "../../components/icons";
 import { Badge, Button, Card, Notice, Skeleton } from "../../components/ui";
+import type { AdminOrganization, ControlFilter } from "../../api/http";
 import type { DirectoryFilters } from "../../features/admin/queries";
 import { useDirectory } from "../../features/admin/queries";
 import { TYPE_LABEL } from "../../features/organizations/labels";
@@ -10,6 +11,14 @@ import { StaffOnly } from "./StaffOnly";
 
 const SELECT =
   "h-11 w-full rounded-control border border-outline bg-surface-lowest px-3 text-field hover:border-outline-strong focus:border-primary focus:outline-2 focus:outline-primary/25";
+
+const CONTROLS: { value: ControlFilter; label: string }[] = [
+  { value: "subscription_ending", label: "الاشتراك قرب ينتهي" },
+  { value: "subscription_ended", label: "الاشتراك انتهى" },
+  { value: "subscription_none", label: "مصانع بدون اشتراك" },
+  { value: "rfq_blocked", label: "ممنوع عنها الطلبات" },
+  { value: "suspended", label: "حسابات موقوفة" },
+];
 
 /** `/admin/organizations` (Step 2.7 design 6): the tenant directory. Not audited. */
 export function AdminOrganizationsPage() {
@@ -29,7 +38,7 @@ function Directory() {
         <h1 className="text-headline font-bold">المنشآت</h1>
         <p className="text-body text-on-surface-variant">كل منشآت المشترين والمصانع على Packly، الأحدث أولاً.</p>
       </div>
-      <Card className="grid gap-4 p-5 sm:grid-cols-2">
+      <Card className="grid gap-4 p-5 sm:grid-cols-3">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="filter-type" className="text-label font-semibold">
             النوع
@@ -64,6 +73,27 @@ function Directory() {
             <option value="">الكل</option>
             <option value="true">موثقة</option>
             <option value="false">غير موثقة</option>
+          </select>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="filter-control" className="text-label font-semibold">
+            الحساب والاشتراك
+          </label>
+          <select
+            id="filter-control"
+            className={SELECT}
+            value={filters.control ?? ""}
+            onChange={(e) => {
+              const control = CONTROLS.find((c) => c.value === e.target.value)?.value;
+              setFilters((f) => ({ ...f, control }));
+            }}
+          >
+            <option value="">الكل</option>
+            {CONTROLS.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
           </select>
         </div>
       </Card>
@@ -102,7 +132,7 @@ function DirectoryList({
   loadingMore,
   onMore,
 }: {
-  items: { id: string; name: string; type: string; verified: boolean; member_count: number }[];
+  items: AdminOrganization[];
   more: boolean;
   loadingMore: boolean;
   onMore: () => void;
@@ -120,7 +150,7 @@ function DirectoryList({
         <ul className="divide-y divide-outline-variant" aria-label="المنشآت">
           {items.map((org) => (
             <li key={org.id}>
-              <Link to={`/admin/organizations/${org.id}`} className="flex items-center gap-3 px-5 py-4 hover:bg-surface-low">
+              <Link to={`/admin/organizations/${org.id}`} className="flex flex-wrap items-center gap-3 px-5 py-4 hover:bg-surface-low">
                 <span className="grid size-10 shrink-0 place-items-center rounded-control bg-surface-low text-on-surface-variant">
                   {org.type === "factory" ? <FactoryIcon size={20} /> : <BuildingIcon size={20} />}
                 </span>
@@ -130,6 +160,8 @@ function DirectoryList({
                     {TYPE_LABEL[org.type as "buyer" | "factory"]} · {org.member_count} أعضاء
                   </span>
                 </span>
+                {org.suspended_at && <Badge tone="error">موقوفة</Badge>}
+                {org.rfq_blocked_at && <Badge tone="warning">ممنوع الطلبات</Badge>}
                 {org.verified ? (
                   <Badge tone="success">
                     <BadgeCheckIcon size={14} />

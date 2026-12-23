@@ -17,6 +17,7 @@ from packly.core.errors import AppError
 from packly.modules.identity.models import Organizations, OrgType
 from packly.modules.identity.repository import (
     AdminRepository,
+    ControlFilter,
     MembershipRepository,
 )
 from packly.modules.identity.schemas import (
@@ -35,6 +36,9 @@ def _directory_item(org: Organizations, member_count: int) -> AdminOrganizationR
     return AdminOrganizationRead(
         **OrganizationRead.model_validate(org).model_dump(),
         member_count=member_count,
+        suspended_at=org.suspended_at,
+        rfq_blocked_at=org.rfq_blocked_at,
+        subscription_ends_at=org.subscription_ends_at,
     )
 
 
@@ -49,11 +53,16 @@ class AdminService:
         *,
         org_type: OrgType | None,
         verified: bool | None,
+        control: ControlFilter | None = None,
         after: tuple[datetime, uuid.UUID] | None,
         limit: int,
     ) -> list[tuple[Organizations, int]]:
         return await self.admin.list_tenants_page(
-            org_type=org_type, verified=verified, after=after, limit=limit
+            org_type=org_type,
+            verified=verified,
+            control=control,
+            after=after,
+            limit=limit,
         )
 
     @staticmethod

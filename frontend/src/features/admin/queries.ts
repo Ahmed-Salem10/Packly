@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import type { ControlFilter } from "../../api/http";
 import { api } from "../../api/http";
 
 /** Staff data (Step 2.7). Opening one organization is recorded by the server. */
@@ -7,6 +8,7 @@ export const ADMIN_KEY = ["admin"] as const;
 export interface DirectoryFilters {
   type?: "buyer" | "factory" | undefined;
   verified?: boolean | undefined;
+  control?: ControlFilter | undefined;
 }
 
 export const directoryKey = (filters: DirectoryFilters) => [...ADMIN_KEY, "organizations", filters] as const;
@@ -66,6 +68,12 @@ export const ACTION_LABEL: Record<string, string> = {
   "membership.left": "مغادرة عضو",
   "ownership.transferred": "نقل الملكية",
   "staff.bootstrapped": "تأسيس فريق Packly",
+  "organization.suspended": "إيقاف الحساب",
+  "organization.reactivated": "إعادة تشغيل الحساب",
+  "organization.rfq_blocked": "منع وصول الطلبات",
+  "organization.rfq_unblocked": "السماح بوصول الطلبات",
+  "subscription.activated": "تسجيل اشتراك",
+  "subscription.cancelled": "إلغاء اشتراك",
   "admin.organization.viewed": "اطلاع فريق Packly على المنشأة",
   "admin.organization.members_viewed": "اطلاع فريق Packly على الأعضاء",
 };

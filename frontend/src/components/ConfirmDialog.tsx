@@ -54,7 +54,7 @@ export function ConfirmDialog({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-on-surface/40" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-scrim/50" />
         <Dialog.Content
           onOpenAutoFocus={(e) => {
             // Still the element that opened the dialog: focus has not moved yet.

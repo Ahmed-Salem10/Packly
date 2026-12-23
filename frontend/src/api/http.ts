@@ -28,6 +28,10 @@ export type MyInvitationAccepted = Schemas["MyInvitationAccepted"];
 export type AdminOrganization = Schemas["AdminOrganizationRead"];
 export type AdminOrganizationPage = Schemas["Page_AdminOrganizationRead_"];
 export type AdminOrganizationDetail = Schemas["AdminOrganizationDetail"];
+export type AccountControls = Schemas["AccountControls"];
+export type ControlFilter = "suspended" | "rfq_blocked" | "subscription_ending" | "subscription_ended" | "subscription_none";
+export type FactorySubscription = Schemas["FactorySubscription"];
+export type SubscriptionPeriod = Schemas["SubscriptionRead"]["period"];
 export type AuditEvent = Schemas["AuditEventRead"];
 export type AuditEventPage = Schemas["Page_AuditEventRead_"];
 export type AppNotification = Schemas["NotificationRead"];
@@ -342,10 +346,11 @@ export const api = {
 
   /** Platform staff (Step 2.7): the server answers 403 to anyone else. */
   admin: {
-    organizations: (filters: { type?: "buyer" | "factory" | undefined; verified?: boolean | undefined }, after: string | null, limit = 50) => {
+    organizations: (filters: { type?: "buyer" | "factory" | undefined; verified?: boolean | undefined; control?: ControlFilter | undefined }, after: string | null, limit = 50) => {
       const query = new URLSearchParams({ limit: String(limit) });
       if (filters.type) query.set("type", filters.type);
       if (filters.verified !== undefined) query.set("verified", String(filters.verified));
+      if (filters.control) query.set("control", filters.control);
       if (after) query.set("after", after);
       return authRequest<AdminOrganizationPage>("GET", `/v1/admin/organizations?${query.toString()}`);
     },
@@ -371,6 +376,30 @@ export const api = {
       if (after) query.set("after", after);
       return authRequest<AuditEventPage>("GET", `/v1/admin/audit-events?${query.toString()}`);
     },
+  },
+
+  /** Staff account controls, and a factory's own subscription. */
+  accounts: {
+    controls: (orgId: string) => authRequest<AccountControls>("GET", `/v1/admin/organizations/${enc(orgId)}/controls`),
+    /** A reason suspends; null lifts the suspension. */
+    setSuspension: (orgId: string, reason: string | null) =>
+      authRequest<AccountControls>("PUT", `/v1/admin/organizations/${enc(orgId)}/suspension`, {
+        suspended: reason !== null,
+        reason,
+      }),
+    setRfqBlock: (orgId: string, reason: string | null) =>
+      authRequest<AccountControls>("PUT", `/v1/admin/organizations/${enc(orgId)}/rfq-block`, {
+        blocked: reason !== null,
+        reason,
+      }),
+    activate: (orgId: string, body: Schemas["SubscriptionCreate"]) =>
+      authRequest<AccountControls>("POST", `/v1/admin/organizations/${enc(orgId)}/subscriptions`, body),
+    cancelSubscription: (orgId: string, id: string) =>
+      authRequest<AccountControls>("POST", `/v1/admin/organizations/${enc(orgId)}/subscriptions/${enc(id)}/cancel`),
+    deleteOrganization: (orgId: string) =>
+      authRequest<undefined>("DELETE", `/v1/admin/organizations/${enc(orgId)}`),
+    subscription: (orgId: string) =>
+      authRequest<FactorySubscription>("GET", `/v1/organizations/${enc(orgId)}/subscription`),
   },
 
   operations: {

@@ -21,7 +21,7 @@ export function SessionExpiredDialog({ previousUserId }: { previousUserId: strin
   return (
     <Dialog.Root open={expired}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-on-surface/40" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-scrim/50" />
         <Dialog.Content
           onEscapeKeyDown={(e) => { e.preventDefault(); }}
           onPointerDownOutside={(e) => { e.preventDefault(); }}

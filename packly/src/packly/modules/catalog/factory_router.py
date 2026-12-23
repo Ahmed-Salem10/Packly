@@ -27,7 +27,11 @@ from packly.core.protection import require_quota
 from packly.modules.catalog import profile
 from packly.modules.catalog.models import Factory, FactoryKind
 from packly.modules.catalog.schemas import Name150, StrictIn
-from packly.modules.identity.deps import ROLE_RANK, CurrentPrincipal
+from packly.modules.identity.deps import (
+    ROLE_RANK,
+    CurrentPrincipal,
+    require_active,
+)
 from packly.modules.identity.models import (
     Memberships,
     MembershipType,
@@ -61,7 +65,12 @@ def FactoryOrgAccess(
     ) -> FactoryContext:
         row = (
             await db.execute(
-                select(Memberships.role, Organizations.type)
+                select(
+                    Memberships.role,
+                    Organizations.type,
+                    Organizations.suspended_at,
+                    Organizations.suspension_reason,
+                )
                 .join(Organizations, Organizations.id == Memberships.organization_id)
                 .where(
                     Memberships.user_id == principal.user_id,
@@ -71,6 +80,7 @@ def FactoryOrgAccess(
         ).one_or_none()
         if row is None or OrgType(row.type) != OrgType.factory:
             raise NotFound("organization")
+        require_active(row.suspended_at, row.suspension_reason)
         role = MembershipType(row.role)
         if ROLE_RANK[role] < ROLE_RANK[min_role]:
             raise Forbidden("Insufficient role")

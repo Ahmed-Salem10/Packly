@@ -26,6 +26,112 @@
         "title": "AccessTokenResponse",
         "type": "object"
       },
+      "AccountControls": {
+        "description": "Staff view of one tenant's controls.",
+        "properties": {
+          "delete_blockers": {
+            "items": {
+              "enum": [
+                "rfqs",
+                "invitations",
+                "files",
+                "verification",
+                "payments"
+              ],
+              "type": "string"
+            },
+            "title": "Delete Blockers",
+            "type": "array"
+          },
+          "rfq_block_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rfq Block Reason"
+          },
+          "rfq_blocked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rfq Blocked At"
+          },
+          "subscription_ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subscription Ends At"
+          },
+          "subscription_state": {
+            "enum": [
+              "none",
+              "active",
+              "ending",
+              "ended"
+            ],
+            "title": "Subscription State",
+            "type": "string"
+          },
+          "subscriptions": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSubscriptionRead"
+            },
+            "title": "Subscriptions",
+            "type": "array"
+          },
+          "suspended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suspended At"
+          },
+          "suspension_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suspension Reason"
+          }
+        },
+        "required": [
+          "suspended_at",
+          "suspension_reason",
+          "rfq_blocked_at",
+          "rfq_block_reason",
+          "subscription_state",
+          "subscription_ends_at",
+          "subscriptions",
+          "delete_blockers"
+        ],
+        "title": "AccountControls",
+        "type": "object"
+      },
       "AddDocumentsWrite": {
         "additionalProperties": false,
         "properties": {
@@ -106,6 +212,42 @@
             "title": "Name",
             "type": "string"
           },
+          "rfq_blocked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rfq Blocked At"
+          },
+          "subscription_ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subscription Ends At"
+          },
+          "suspended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suspended At"
+          },
           "type": {
             "$ref": "#/components/schemas/OrgType"
           },
@@ -121,9 +263,84 @@
           "verified",
           "address",
           "created_at",
-          "member_count"
+          "member_count",
+          "suspended_at",
+          "rfq_blocked_at",
+          "subscription_ends_at"
         ],
         "title": "AdminOrganizationRead",
+        "type": "object"
+      },
+      "AdminSubscriptionRead": {
+        "properties": {
+          "amount_egp": {
+            "title": "Amount Egp",
+            "type": "integer"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "period": {
+            "enum": [
+              "month",
+              "quarter",
+              "year"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "period",
+          "amount_egp",
+          "starts_at",
+          "ends_at",
+          "note",
+          "created_at",
+          "cancelled_at"
+        ],
+        "title": "AdminSubscriptionRead",
         "type": "object"
       },
       "AdminVocabularyItem": {
@@ -2967,7 +3184,8 @@
               "security",
               "verification",
               "sourcing",
-              "orders"
+              "orders",
+              "account"
             ],
             "title": "Category",
             "type": "string"
@@ -3656,6 +3874,69 @@
           "updated_at"
         ],
         "title": "FactoryResponse",
+        "type": "object"
+      },
+      "FactorySubscription": {
+        "description": "What the factory's members see: the subscription and a staff block.",
+        "properties": {
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionRead"
+            },
+            "title": "Periods",
+            "type": "array"
+          },
+          "receives_rfqs": {
+            "title": "Receives Rfqs",
+            "type": "boolean"
+          },
+          "rfq_block_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rfq Block Reason"
+          },
+          "rfq_blocked": {
+            "title": "Rfq Blocked",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "none",
+              "active",
+              "ending",
+              "ended"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "ends_at",
+          "receives_rfqs",
+          "rfq_blocked",
+          "rfq_block_reason",
+          "periods"
+        ],
+        "title": "FactorySubscription",
         "type": "object"
       },
       "FactoryUpdate": {
@@ -7867,6 +8148,34 @@
         "title": "RfqAwardRef",
         "type": "object"
       },
+      "RfqBlockUpdate": {
+        "additionalProperties": false,
+        "description": "The reason is shown to the factory's members.",
+        "properties": {
+          "blocked": {
+            "title": "Blocked",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "blocked"
+        ],
+        "title": "RfqBlockUpdate",
+        "type": "object"
+      },
       "RfqItemRead": {
         "properties": {
           "attributes": {
@@ -10095,6 +10404,100 @@
         "title": "SubmitWrite",
         "type": "object"
       },
+      "SubscriptionCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_egp": {
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Amount Egp",
+            "type": "integer"
+          },
+          "current_ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Ends At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "period": {
+            "enum": [
+              "month",
+              "quarter",
+              "year"
+            ],
+            "title": "Period",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period",
+          "amount_egp",
+          "current_ends_at"
+        ],
+        "title": "SubscriptionCreate",
+        "type": "object"
+      },
+      "SubscriptionRead": {
+        "description": "A period as the factory sees it.",
+        "properties": {
+          "amount_egp": {
+            "title": "Amount Egp",
+            "type": "integer"
+          },
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "period": {
+            "enum": [
+              "month",
+              "quarter",
+              "year"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "period",
+          "amount_egp",
+          "starts_at",
+          "ends_at"
+        ],
+        "title": "SubscriptionRead",
+        "type": "object"
+      },
       "Suggestion": {
         "properties": {
           "factory": {
@@ -10271,6 +10674,34 @@
           "not_matched"
         ],
         "title": "SuggestionSummary",
+        "type": "object"
+      },
+      "SuspensionUpdate": {
+        "additionalProperties": false,
+        "description": "The reason is shown to the organization's members.",
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "suspended": {
+            "title": "Suspended",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "suspended"
+        ],
+        "title": "SuspensionUpdate",
         "type": "object"
       },
       "UnitItem": {
@@ -11373,7 +11804,7 @@
     },
     "/v1/admin/organizations": {
       "get": {
-        "description": "Tenant directory (buyer and factory organizations), newest first. Not\naudited (O6). ``type=staff`` lists nothing: the staff organization is\nnot a tenant.",
+        "description": "Tenant directory (buyer and factory organizations), newest first. Not\naudited (O6). ``type=staff`` lists nothing: the staff organization is\nnot a tenant. ``control`` keeps the accounts that need attention:\nsuspended, blocked, or by the state of their subscription.",
         "operationId": "list_organizations_v1_admin_organizations_get",
         "parameters": [
           {
@@ -11406,6 +11837,29 @@
                 }
               ],
               "title": "Verified"
+            }
+          },
+          {
+            "in": "query",
+            "name": "control",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "suspended",
+                    "rfq_blocked",
+                    "subscription_ending",
+                    "subscription_ended",
+                    "subscription_none"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Control"
             }
           },
           {
@@ -11483,6 +11937,57 @@
       }
     },
     "/v1/admin/organizations/{org_id}": {
+      "delete": {
+        "description": "Permanent. Refused when the organization has anything to keep.",
+        "operationId": "delete_organization_v1_admin_organizations__org_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden: not staff, or staff role too low"
+          },
+          "404": {
+            "description": "not_found: no such tenant organization"
+          },
+          "409": {
+            "description": "organization_in_use, with blockers"
+          },
+          "422": {
+            "description": "validation_error"
+          },
+          "429": {
+            "description": "rate_limited, with Retry-After"
+          },
+          "503": {
+            "description": "service_unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Organization",
+        "tags": [
+          "Admin - Accounts"
+        ]
+      },
       "get": {
         "description": "One tenant organization. Audited (``admin.organization.viewed``); the\nevent is committed before the data is returned.",
         "operationId": "get_organization_v1_admin_organizations__org_id__get",
@@ -11540,6 +12045,67 @@
         "summary": "Get Organization",
         "tags": [
           "Admin - Organizations"
+        ]
+      }
+    },
+    "/v1/admin/organizations/{org_id}/controls": {
+      "get": {
+        "description": "Suspension, RFQ block and subscription of one tenant organization.",
+        "operationId": "get_controls_v1_admin_organizations__org_id__controls_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountControls"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden: not staff, or staff role too low"
+          },
+          "404": {
+            "description": "not_found: no such tenant organization"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "service_unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Controls",
+        "tags": [
+          "Admin - Accounts"
         ]
       }
     },
@@ -11632,6 +12198,283 @@
         "summary": "List Organization Members",
         "tags": [
           "Admin - Organizations"
+        ]
+      }
+    },
+    "/v1/admin/organizations/{org_id}/rfq-block": {
+      "put": {
+        "description": "Stop, or allow again, new RFQs reaching a factory.",
+        "operationId": "set_rfq_block_v1_admin_organizations__org_id__rfq_block_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RfqBlockUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountControls"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden: not staff, or staff role too low"
+          },
+          "404": {
+            "description": "not_found: no such tenant organization"
+          },
+          "409": {
+            "description": "factory_required"
+          },
+          "422": {
+            "description": "validation_error"
+          },
+          "429": {
+            "description": "rate_limited, with Retry-After"
+          },
+          "503": {
+            "description": "service_unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Rfq Block",
+        "tags": [
+          "Admin - Accounts"
+        ]
+      }
+    },
+    "/v1/admin/organizations/{org_id}/subscriptions": {
+      "post": {
+        "description": "Record a paid or free period; payment itself happens outside Packly.",
+        "operationId": "activate_subscription_v1_admin_organizations__org_id__subscriptions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountControls"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden: not staff, or staff role too low"
+          },
+          "404": {
+            "description": "not_found: no such tenant organization"
+          },
+          "409": {
+            "description": "factory_required / subscription_changed"
+          },
+          "422": {
+            "description": "validation_error"
+          },
+          "429": {
+            "description": "rate_limited, with Retry-After"
+          },
+          "503": {
+            "description": "service_unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Activate Subscription",
+        "tags": [
+          "Admin - Accounts"
+        ]
+      }
+    },
+    "/v1/admin/organizations/{org_id}/subscriptions/{subscription_id}/cancel": {
+      "post": {
+        "description": "Undo the last period (recorded by mistake).",
+        "operationId": "cancel_subscription_v1_admin_organizations__org_id__subscriptions__subscription_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "subscription_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subscription Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountControls"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden: not staff, or staff role too low"
+          },
+          "404": {
+            "description": "not_found: no such tenant organization"
+          },
+          "409": {
+            "description": "subscription_not_last"
+          },
+          "422": {
+            "description": "validation_error"
+          },
+          "429": {
+            "description": "rate_limited, with Retry-After"
+          },
+          "503": {
+            "description": "service_unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Subscription",
+        "tags": [
+          "Admin - Accounts"
+        ]
+      }
+    },
+    "/v1/admin/organizations/{org_id}/suspension": {
+      "put": {
+        "description": "Suspend with a reason, or lift. Nothing is deleted.",
+        "operationId": "set_suspension_v1_admin_organizations__org_id__suspension_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspensionUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountControls"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden: not staff, or staff role too low"
+          },
+          "404": {
+            "description": "not_found: no such tenant organization"
+          },
+          "422": {
+            "description": "validation_error"
+          },
+          "429": {
+            "description": "rate_limited, with Retry-After"
+          },
+          "503": {
+            "description": "service_unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Suspension",
+        "tags": [
+          "Admin - Accounts"
         ]
       }
     },
@@ -19307,6 +20150,67 @@
         "summary": "Download Quotation Attachment",
         "tags": [
           "RFQs"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/subscription": {
+      "get": {
+        "description": "The factory's subscription, for all its members.",
+        "operationId": "get_subscription_v1_organizations__org_id__subscription_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactorySubscription"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "organization_suspended"
+          },
+          "404": {
+            "description": "not_found: not a member, or not a factory"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "service_unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Subscription",
+        "tags": [
+          "Subscription"
         ]
       }
     },

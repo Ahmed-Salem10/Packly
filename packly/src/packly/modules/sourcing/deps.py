@@ -19,7 +19,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from packly.core.db import get_db
 from packly.core.errors import AppError, Forbidden, NotFound
-from packly.modules.identity.deps import ROLE_RANK, CurrentPrincipal
+from packly.modules.identity.deps import (
+    ROLE_RANK,
+    CurrentPrincipal,
+    require_active,
+)
 from packly.modules.identity.models import (
     Memberships,
     MembershipType,
@@ -46,7 +50,12 @@ def SideAccess(
     ) -> SideContext:
         row = (
             await db.execute(
-                select(Memberships.role, Organizations.type)
+                select(
+                    Memberships.role,
+                    Organizations.type,
+                    Organizations.suspended_at,
+                    Organizations.suspension_reason,
+                )
                 .join(Organizations, Organizations.id == Memberships.organization_id)
                 .where(
                     Memberships.user_id == principal.user_id,
@@ -56,6 +65,7 @@ def SideAccess(
         ).one_or_none()
         if row is None or OrgType(row.type) != org_type:
             raise NotFound("organization")
+        require_active(row.suspended_at, row.suspension_reason)
         role = MembershipType(row.role)
         if ROLE_RANK[role] < ROLE_RANK[min_role]:
             raise Forbidden("Insufficient role")

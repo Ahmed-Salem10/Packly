@@ -69,7 +69,7 @@ async def _org(db_session, name="Org", address: str | None = "Cairo", type_="buy
 
 
 LATEST_AUDIT_MIGRATION = (
-    "migrations/versions/e9b3d7a5c2f8_staff_support_idempotency_tombstone.py"
+    "migrations/versions/d2f6a8c1e5b3_account_controls_subscriptions.py"
 )
 
 

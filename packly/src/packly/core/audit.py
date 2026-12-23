@@ -90,6 +90,13 @@ AuditAction = Literal[
     "order.completion_requested",
     "staff.sourcing_viewed",
     "staff.sourcing_file_downloaded",
+    "organization.suspended",
+    "organization.reactivated",
+    "organization.rfq_blocked",
+    "organization.rfq_unblocked",
+    "organization.deleted",
+    "subscription.activated",
+    "subscription.cancelled",
 ]
 
 ALLOWED_METADATA: dict[str, frozenset[str]] = {
@@ -181,6 +188,15 @@ ALLOWED_METADATA: dict[str, frozenset[str]] = {
     # support reason only: never search text, amounts, names or notes.
     "staff.sourcing_viewed": frozenset({"view", "reason"}),
     "staff.sourcing_file_downloaded": frozenset({"reason"}),
+    # Staff account controls and subscriptions (modules/accounts). The written
+    # reasons and notes are never audited; "amount_egp" is text.
+    "organization.suspended": frozenset(),
+    "organization.reactivated": frozenset(),
+    "organization.rfq_blocked": frozenset(),
+    "organization.rfq_unblocked": frozenset(),
+    "organization.deleted": frozenset({"type"}),
+    "subscription.activated": frozenset({"period", "amount_egp"}),
+    "subscription.cancelled": frozenset({"period", "amount_egp"}),
 }
 
 # Identifiers only: lower-case words, field names, uuids, OS user names.

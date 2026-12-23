@@ -2,4 +2,8 @@
 const WHATSAPP = "201070672604";
 const GREETING = "أهلًا، محتاج مساعدة في Packly";
 
-export const WHATSAPP_URL = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(GREETING)}`;
+export function whatsappUrl(text: string): string {
+  return `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(text)}`;
+}
+
+export const WHATSAPP_URL = whatsappUrl(GREETING);

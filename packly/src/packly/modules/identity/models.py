@@ -96,6 +96,27 @@ class Organizations(Base, IdMixin, TimestampMixin):
             "type = 'factory' OR verification_grant_id IS NULL",
             name="grant_only_for_factories",
         ),
+        CheckConstraint(
+            "(suspended_at IS NULL) = (suspension_reason IS NULL)",
+            name="suspension_has_reason",
+        ),
+        CheckConstraint(
+            "(rfq_blocked_at IS NULL) = (rfq_block_reason IS NULL)",
+            name="rfq_block_has_reason",
+        ),
+        CheckConstraint(
+            "type <> 'staff' OR suspended_at IS NULL", name="staff_never_suspended"
+        ),
+        CheckConstraint(
+            "type = 'factory' OR (rfq_blocked_at IS NULL"
+            " AND subscription_ends_at IS NULL)",
+            name="factory_only_controls",
+        ),
+        Index(
+            "ix_organizations_subscription_ends_at",
+            "subscription_ends_at",
+            postgresql_where=text("subscription_ends_at IS NOT NULL"),
+        ),
         ForeignKeyConstraint(
             ["verification_grant_id", "id", "verified"],
             [
@@ -120,6 +141,20 @@ class Organizations(Base, IdMixin, TimestampMixin):
     verification_grant_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     verification_seq: Mapped[int] = mapped_column(
         Integer, default=0, server_default="0", nullable=False
+    )
+    # Staff controls (modules/accounts): a suspended organization is closed to
+    # its members; a blocked factory, or one whose subscription ended, gets no
+    # new RFQs. ``subscription_ends_at`` NULL: no period was ever recorded.
+    suspended_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    suspension_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    rfq_blocked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    rfq_block_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    subscription_ends_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
 
 

@@ -42,6 +42,7 @@
   --color-outline-variant: #dce8f4;
 
   --color-success: #047857;
+  --color-on-success: #ffffff;
   --color-success-container: #ecfdf5;
   --color-on-success-container: #065f46;
   --color-warning: #b45309;
@@ -50,6 +51,9 @@
   --color-error: #dc2626;
   --color-error-container: #fef2f2;
   --color-on-error-container: #991b1b;
+
+  /* Behind dialogs and the drawer. */
+  --color-scrim: #102544;
 
   --font-sans: "Cairo", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
@@ -90,6 +94,43 @@
 
   --spacing-sidebar: 16rem;
   --spacing-header: 4rem;
+}
+
+/* Dark: the same tokens, other values (src/lib/theme.ts sets the attribute).
+   Text is 4.5:1 or more on every surface it is used on, as in light. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-primary: #5fb4f7;
+  --color-primary-hover: #82c5fa;
+  --color-on-primary: #06203a;
+  --color-primary-container: #12395c;
+  --color-on-primary-container: #cfe8ff;
+  --color-navy: #e8f0fa;
+
+  --color-surface: #0c1623;
+  --color-surface-lowest: #132030;
+  --color-surface-low: #1b2b3f;
+  --color-surface-container: #24374f;
+  --color-on-surface: #e8f0fa;
+  --color-on-surface-variant: #a9bbd1;
+  --color-outline: #6b829e;
+  --color-outline-strong: #91a7c1;
+  --color-outline-variant: #283b53;
+
+  --color-success: #3ecf96;
+  --color-on-success: #04291b;
+  --color-success-container: #0d3b2c;
+  --color-on-success-container: #a7f3d0;
+  --color-warning: #f5b041;
+  --color-warning-container: #42300c;
+  --color-on-warning-container: #fde3a7;
+  --color-error: #f98080;
+  --color-error-container: #4a1a1f;
+  --color-on-error-container: #fecaca;
+
+  --color-scrim: #000000;
+  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.3);
+  --shadow-raised: 0 6px 24px rgb(0 0 0 / 0.45);
 }
 
 /* iOS Safari zooms the page into a focused field whose text is under 16px and

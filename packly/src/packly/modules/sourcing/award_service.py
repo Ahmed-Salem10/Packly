@@ -253,6 +253,8 @@ async def _refusals(
             reason = "invitation_not_accepted"
         elif not factories[quotation.factory_org_id].verified:
             reason = "factory_not_verified"
+        elif factories[quotation.factory_org_id].suspended_at is not None:
+            reason = "factory_suspended"
         elif quotation.factory_org_id in conflicted:
             reason = "conflict_of_interest"
         elif quotation.id in awarded:
@@ -739,6 +741,8 @@ async def award(
     assert buyer is not None
     if factory is None or not factory.verified:
         raise _error("factory_not_verified", "The factory is no longer verified.")
+    if factory.suspended_at is not None:
+        raise _error("factory_suspended", "The factory's account is suspended.")
     # 9. conflict of interest (PD5-35)
     if await _conflicted(db, ctx.org_id, {quotation.factory_org_id}):
         raise _error(

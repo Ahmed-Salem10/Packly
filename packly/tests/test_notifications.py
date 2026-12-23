@@ -266,6 +266,8 @@ async def test_preferences_default_update_and_security_is_fixed(
         {"category": "sourcing", "email_enabled": True, "editable": True},
         # Step 5.3: order emails are transactional.
         {"category": "orders", "email_enabled": True, "editable": False},
+        # Account and subscription notices are transactional.
+        {"category": "account", "email_enabled": True, "editable": False},
     ]
     updated = await client.put(
         PREFS, json={"category": "invitations", "email_enabled": False}, headers=headers

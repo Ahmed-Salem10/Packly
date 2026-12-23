@@ -12,6 +12,7 @@
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Annotated
 
 import structlog
@@ -22,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from packly.core.db import get_db
 from packly.core.db_errors import is_db_unavailable, service_unavailable
-from packly.core.errors import Forbidden, NotFound
+from packly.core.errors import AppError, Forbidden, NotFound
 from packly.core.security import TokenError, decode_token
 from packly.modules.identity.models import (
     Memberships,
@@ -128,6 +129,18 @@ def StaffAccess(
     return check
 
 
+def require_active(suspended_at: datetime | None, reason: str | None) -> None:
+    """Every membership check on an organization ends here: members of a
+    suspended one are told so, with the reason staff wrote for them."""
+    if suspended_at is not None:
+        raise AppError(
+            "organization_suspended",
+            "This organization is suspended.",
+            403,
+            details={"reason": reason},
+        )
+
+
 def OrgAccess(
     min_role: MembershipType = MembershipType.viewer,
     *,
@@ -149,7 +162,12 @@ def OrgAccess(
     ) -> OrgContext:
         row = (
             await db.execute(
-                select(Memberships.role, Organizations.type)
+                select(
+                    Memberships.role,
+                    Organizations.type,
+                    Organizations.suspended_at,
+                    Organizations.suspension_reason,
+                )
                 .join(Organizations, Organizations.id == Memberships.organization_id)
                 .where(
                     Memberships.user_id == principal.user_id,
@@ -159,6 +177,7 @@ def OrgAccess(
         ).one_or_none()
         if row is None or (OrgType(row.type) == OrgType.staff and not staff_org):
             raise NotFound("organization")
+        require_active(row.suspended_at, row.suspension_reason)
         role = MembershipType(row.role)
         if ROLE_RANK[role] < ROLE_RANK[min_role]:
             raise Forbidden("Insufficient role")

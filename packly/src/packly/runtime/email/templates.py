@@ -177,6 +177,53 @@ def _order(context: dict[str, Any], name: str) -> tuple[str, str]:
     )
 
 
+# Staff account controls and subscriptions: what happened and the end date.
+# The written reason is shown after sign-in only.
+ACCOUNT_EVENTS: dict[str, tuple[str, str]] = {
+    "suspended": (
+        "تم إيقاف حساب منشأتك على Packly",
+        "أوقف فريق Packly حساب منشأتك. بياناتك محفوظة ولم يُحذف منها شيء.",
+    ),
+    "reactivated": (
+        "رجع حساب منشأتك على Packly للعمل",
+        "أعاد فريق Packly تشغيل حساب منشأتك.",
+    ),
+    "rfq_blocked": (
+        "توقف وصول الطلبات الجديدة لمصنعك على Packly",
+        "أوقف فريق Packly وصول الطلبات الجديدة لمصنعك. الأوردرات الحالية مستمرة.",
+    ),
+    "rfq_unblocked": (
+        "رجع وصول الطلبات لمصنعك على Packly",
+        "مصنعك يستقبل الطلبات الجديدة مرة أخرى.",
+    ),
+    "subscription_activated": (
+        "تم تفعيل اشتراك مصنعك على Packly",
+        "اشتراك مصنعك مفعّل حتى {ends_on}.",
+    ),
+    "subscription_ending": (
+        "اشتراك مصنعك على Packly قرب ينتهي",
+        "ينتهي اشتراك مصنعك يوم {ends_on}. جدّده حتى يستمر وصول الطلبات الجديدة.",
+    ),
+    "subscription_ended": (
+        "انتهى اشتراك مصنعك على Packly",
+        "انتهى اشتراك مصنعك يوم {ends_on}. الطلبات الجديدة متوقفة حتى التجديد.",
+    ),
+}
+
+
+def _account(context: dict[str, Any], name: str) -> tuple[str, str]:
+    subject, line = ACCOUNT_EVENTS[str(context["event"])]
+    ends_on = _clean(context["ends_on"], 10)
+    return (
+        subject,
+        (
+            f"أهلًا {_clean(name)}،\n\n"
+            f"{line.format(ends_on=ends_on)}\n"
+            "سجّل الدخول إلى Packly لمعرفة التفاصيل."
+        ),
+    )
+
+
 def _sourcing(context: dict[str, Any], name: str) -> tuple[str, str]:
     subject, line = SOURCING_EVENTS[str(context["event"])]
     rfq = _clean(context["rfq_number"], 20)
@@ -227,6 +274,13 @@ TEMPLATES: dict[str, Template] = {
             True,
             frozenset({"event", "order_number"}),
             _order,
+        ),
+        Template(
+            "account.updated",
+            "account",
+            True,
+            frozenset({"event", "ends_on"}),
+            _account,
         ),
     )
 }

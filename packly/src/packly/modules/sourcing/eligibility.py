@@ -7,7 +7,10 @@ Python. The first rule that fails gives invite's code:
 
 1. ``unknown``: not a factory organization with a profile;
 2. ``not_verified``: the organization is not verified;
-3. ``not_listed``: the profile is not opted in, or not active.
+3. ``not_listed``: the profile is not opted in, or not active;
+4. ``suspended``, ``rfq_blocked``: closed by staff (``modules/accounts``);
+5. ``subscription_ended``: its last period ended. A factory with no recorded
+   period passes.
 
 A factory passes every rule exactly when the directory lists it (PD5-02,
 PD5-40). The conflict-of-interest (PD5-35) and active-invitation queries
@@ -22,9 +25,10 @@ inline (``tests/phase6/test_eligibility_characterization.py`` and
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Final, final
 
-from sqlalchemy import ColumnElement, Select, select
+from sqlalchemy import ColumnElement, Select, func, or_, select
 
 # Internal SQLAlchemy API (not exported publicly, no stability guarantee):
 # see ProfileOrganizationIds and tests/phase6/test_eligibility_typing.py.
@@ -104,6 +108,32 @@ RULES: tuple[Rule, ...] = (
         lambda: (Factory.rfq_listing.is_(True), Factory.active.is_(True)),
         lambda org, factory: (
             factory is not None and bool(factory.rfq_listing) and bool(factory.active)
+        ),
+    ),
+    Rule(
+        "suspended",
+        lambda: (Organizations.suspended_at.is_(None),),
+        lambda org, factory: org is not None and org.suspended_at is None,
+    ),
+    Rule(
+        "rfq_blocked",
+        lambda: (Organizations.rfq_blocked_at.is_(None),),
+        lambda org, factory: org is not None and org.rfq_blocked_at is None,
+    ),
+    Rule(
+        "subscription_ended",
+        lambda: (
+            or_(
+                Organizations.subscription_ends_at.is_(None),
+                Organizations.subscription_ends_at > func.now(),
+            ),
+        ),
+        lambda org, factory: (
+            org is not None
+            and (
+                org.subscription_ends_at is None
+                or org.subscription_ends_at > datetime.now(UTC)
+            )
         ),
     ),
 )

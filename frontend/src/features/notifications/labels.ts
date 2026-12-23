@@ -81,9 +81,30 @@ export function notificationText(n: AppNotification): NotificationText {
       return factorySide(n, "اختار المشتري عرض مصنع آخر لطلب تسعير قدّمت عليه.");
     case "rfq.deadline_reminder":
       return factorySide(n, "يبقى أقل من 24 ساعة على آخر موعد لتقديم عرض سعر دُعيت إليه.");
+    // Staff account controls and subscriptions.
+    case "account.suspended":
+      return account(n, "أوقف فريق Packly حساب منشأتك.");
+    case "account.reactivated":
+      return account(n, "أعاد فريق Packly تشغيل حساب منشأتك.");
+    case "account.rfq_blocked":
+      return account(n, "أوقف فريق Packly وصول الطلبات الجديدة لمصنعك.");
+    case "account.rfq_unblocked":
+      return account(n, "رجع وصول الطلبات الجديدة لمصنعك.");
+    case "account.subscription_activated":
+      return account(n, "تم تفعيل اشتراك مصنعك.");
+    case "account.subscription_ending":
+      return account(n, "اشتراك مصنعك قرب ينتهي.");
+    case "account.subscription_ended":
+      return account(n, "انتهى اشتراك مصنعك، وتوقفت الطلبات الجديدة.");
     default:
       return { text: "إشعار جديد.", to: null };
   }
+}
+
+function account(n: AppNotification, text: string): NotificationText {
+  return n.organization
+    ? { text: `${text} («${n.organization.name}»)`, to: `/o/${n.organization.id}` }
+    : { text, to: null };
 }
 
 function order(n: AppNotification, text: string): NotificationText {
@@ -130,6 +151,10 @@ export const CATEGORY_LABEL: Record<string, { title: string; description: string
   orders: {
     title: "أوامر الشراء",
     description: "تُرسل دائماً عند صدور أمر شراء أو تغيّر حالته.",
+  },
+  account: {
+    title: "الحساب والاشتراك",
+    description: "تُرسل دائماً عند تغيّر حالة حساب منشأتك أو اشتراكها.",
   },
 };
 

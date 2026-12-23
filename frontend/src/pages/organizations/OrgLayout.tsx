@@ -10,6 +10,7 @@ import { rememberOrg } from "../../features/organizations/labels";
 import { useOrganization } from "../../features/organizations/queries";
 import { messageFor } from "../../lib/messages";
 import { NotFoundPage } from "../NotFoundPage";
+import { SuspendedPage } from "./SuspendedPage";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -33,6 +34,12 @@ function LoadedOrg({ orgId }: { orgId: string }) {
     if (notMember) void queryClient.invalidateQueries({ queryKey: ME_KEY });
   }, [notMember, queryClient]);
 
+  // First: after a refetch it replaces an organization that was open.
+  if (org.error instanceof ApiError && org.error.code === "organization_suspended") {
+    const details = org.error.details as { reason?: unknown } | null;
+    const reason = typeof details?.reason === "string" ? details.reason : null;
+    return <SuspendedPage reason={reason} onRetry={() => void org.refetch()} />;
+  }
   if (org.data) return <Outlet context={org.data} />;
   if (notMember) return <NotFoundPage />;
   if (org.isError) {

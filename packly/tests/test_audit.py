@@ -97,6 +97,13 @@ SAMPLE: dict[str, dict[str, object]] = {
     "order.completion_requested": {},
     "staff.sourcing_viewed": {"view": "rfq", "reason": "customer_request"},
     "staff.sourcing_file_downloaded": {"reason": "incident"},
+    "organization.suspended": {},
+    "organization.reactivated": {},
+    "organization.rfq_blocked": {},
+    "organization.rfq_unblocked": {},
+    "organization.deleted": {"type": "factory"},
+    "subscription.activated": {"period": "month", "amount_egp": "750"},
+    "subscription.cancelled": {"period": "month", "amount_egp": "750"},
 }
 
 
@@ -265,7 +272,7 @@ def test_writer_rejection_adds_nothing_to_the_session():
         ("organization.created", "{}", "metadata_allowed"),
         ("admin.organization.viewed", '{"x": 1}', "metadata_allowed"),
         ("organization.created", '["type"]', "metadata_allowed"),
-        ("organization.deleted", "{}", "action_known"),
+        ("organization.renamed", "{}", "action_known"),
     ],
 )
 async def test_database_rejects_metadata_and_actions_outside_the_rules(

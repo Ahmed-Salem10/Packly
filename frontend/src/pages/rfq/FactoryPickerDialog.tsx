@@ -16,6 +16,10 @@ const NOT_ELIGIBLE: Record<string, string> = {
   unknown: "ليس مصنعاً في الدليل",
   not_verified: "غير موثق",
   not_listed: "غير مُدرج في الدليل",
+  // The buyer is not told why Packly or the factory stopped new requests.
+  suspended: "لا يستقبل طلبات جديدة حالياً",
+  rfq_blocked: "لا يستقبل طلبات جديدة حالياً",
+  subscription_ended: "لا يستقبل طلبات جديدة حالياً",
 };
 
 /** Per-factory reasons a refusal carries (F-03), keyed by organization id. */
@@ -131,7 +135,7 @@ export function FactoryPickerDialog({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-on-surface/40" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-scrim/50" />
         <Dialog.Content
           className="fixed inset-x-0 top-8 z-50 mx-auto flex max-h-[90dvh] w-[calc(100%-2rem)] max-w-[44rem] flex-col gap-4 overflow-y-auto rounded-card border border-outline-variant bg-surface-lowest p-6 shadow-[var(--shadow-raised)]"
         >

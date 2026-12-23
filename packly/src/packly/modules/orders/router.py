@@ -23,7 +23,7 @@ from packly.core.errors import NotFound
 from packly.core.protection import require_quota
 from packly.modules.files import router as files_router
 from packly.modules.files import validation
-from packly.modules.identity.deps import CurrentPrincipal
+from packly.modules.identity.deps import CurrentPrincipal, require_active
 from packly.modules.identity.models import (
     Memberships,
     MembershipType,
@@ -69,7 +69,12 @@ async def party_access(
     (staff and non-members: 404). The order itself is checked per route."""
     row = (
         await db.execute(
-            select(Memberships.role, Organizations.type)
+            select(
+                Memberships.role,
+                Organizations.type,
+                Organizations.suspended_at,
+                Organizations.suspension_reason,
+            )
             .join(Organizations, Organizations.id == Memberships.organization_id)
             .where(
                 Memberships.user_id == principal.user_id,
@@ -79,6 +84,7 @@ async def party_access(
     ).one_or_none()
     if row is None or OrgType(row.type) not in (OrgType.buyer, OrgType.factory):
         raise NotFound("organization")
+    require_active(row.suspended_at, row.suspension_reason)
     return PartyContext(principal.user_id, org_id, MembershipType(row.role))
 
 
