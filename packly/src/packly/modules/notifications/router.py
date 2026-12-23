@@ -59,7 +59,9 @@ class UnreadCount(BaseModel):
 
 
 class EmailPreference(BaseModel):
-    category: Literal["invitations", "security", "verification", "sourcing", "orders"]
+    category: Literal[
+        "invitations", "security", "verification", "sourcing", "orders", "account"
+    ]
     email_enabled: bool
     editable: bool
 

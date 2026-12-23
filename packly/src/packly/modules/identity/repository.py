@@ -1,7 +1,7 @@
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
-from typing import ClassVar
+from datetime import datetime, timedelta
+from typing import ClassVar, Literal
 
 from sqlalchemy import and_, delete, func, insert, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -1179,6 +1179,28 @@ class InvitationRepository:
 
 
 # ───────── Step 2.7: platform staff reads across tenants ─────────
+ControlFilter = Literal[
+    "suspended",
+    "rfq_blocked",
+    "subscription_ending",
+    "subscription_ended",
+    "subscription_none",
+]
+
+
+def _control_condition(control: ControlFilter):
+    ends = Organizations.subscription_ends_at
+    if control == "suspended":
+        return Organizations.suspended_at.is_not(None)
+    if control == "rfq_blocked":
+        return Organizations.rfq_blocked_at.is_not(None)
+    if control == "subscription_ending":
+        return and_(ends > func.now(), ends <= func.now() + timedelta(days=7))
+    if control == "subscription_ended":
+        return ends <= func.now()
+    return and_(Organizations.type == OrgType.factory, ends.is_(None))
+
+
 class AdminRepository:
     """Cross-tenant reads for ``/v1/admin`` only (plan 1.7: a documented
     exception to organization scoping, reached only through ``StaffAccess``).
@@ -1202,6 +1224,7 @@ class AdminRepository:
         *,
         org_type: OrgType | None,
         verified: bool | None,
+        control: ControlFilter | None = None,
         after: tuple[datetime, uuid.UUID] | None,
         limit: int,
     ) -> list[tuple[Organizations, int]]:
@@ -1214,6 +1237,8 @@ class AdminRepository:
             query = query.where(Organizations.type == org_type)
         if verified is not None:
             query = query.where(Organizations.verified.is_(verified))
+        if control is not None:
+            query = query.where(_control_condition(control))
         if after is not None:
             created_at, org_id = after
             query = query.where(

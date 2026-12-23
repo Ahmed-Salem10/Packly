@@ -139,7 +139,8 @@ export interface paths {
          * List Organizations
          * @description Tenant directory (buyer and factory organizations), newest first. Not
          *     audited (O6). ``type=staff`` lists nothing: the staff organization is
-         *     not a tenant.
+         *     not a tenant. ``control`` keeps the accounts that need attention:
+         *     suspended, blocked, or by the state of their subscription.
          */
         get: operations["list_organizations_v1_admin_organizations_get"];
         put?: never;
@@ -165,6 +166,30 @@ export interface paths {
         get: operations["get_organization_v1_admin_organizations__org_id__get"];
         put?: never;
         post?: never;
+        /**
+         * Delete Organization
+         * @description Permanent. Refused when the organization has anything to keep.
+         */
+        delete: operations["delete_organization_v1_admin_organizations__org_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/organizations/{org_id}/controls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Controls
+         * @description Suspension, RFQ block and subscription of one tenant organization.
+         */
+        get: operations["get_controls_v1_admin_organizations__org_id__controls_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -185,6 +210,86 @@ export interface paths {
          */
         get: operations["list_organization_members_v1_admin_organizations__org_id__members_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/organizations/{org_id}/rfq-block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Rfq Block
+         * @description Stop, or allow again, new RFQs reaching a factory.
+         */
+        put: operations["set_rfq_block_v1_admin_organizations__org_id__rfq_block_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/organizations/{org_id}/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate Subscription
+         * @description Record a paid or free period; payment itself happens outside Packly.
+         */
+        post: operations["activate_subscription_v1_admin_organizations__org_id__subscriptions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/organizations/{org_id}/subscriptions/{subscription_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Subscription
+         * @description Undo the last period (recorded by mistake).
+         */
+        post: operations["cancel_subscription_v1_admin_organizations__org_id__subscriptions__subscription_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/organizations/{org_id}/suspension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Suspension
+         * @description Suspend with a reason, or lift. Nothing is deleted.
+         */
+        put: operations["set_suspension_v1_admin_organizations__org_id__suspension_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2075,6 +2180,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{org_id}/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Subscription
+         * @description The factory's subscription, for all its members.
+         */
+        get: operations["get_subscription_v1_organizations__org_id__subscription_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/staff/sourcing/orders/{order_id}": {
         parameters: {
             query?: never;
@@ -2216,6 +2341,31 @@ export interface components {
              */
             token_type: "bearer";
         };
+        /**
+         * AccountControls
+         * @description Staff view of one tenant's controls.
+         */
+        AccountControls: {
+            /** Delete Blockers */
+            delete_blockers: ("rfqs" | "invitations" | "files" | "verification" | "payments")[];
+            /** Rfq Block Reason */
+            rfq_block_reason: string | null;
+            /** Rfq Blocked At */
+            rfq_blocked_at: string | null;
+            /** Subscription Ends At */
+            subscription_ends_at: string | null;
+            /**
+             * Subscription State
+             * @enum {string}
+             */
+            subscription_state: "none" | "active" | "ending" | "ended";
+            /** Subscriptions */
+            subscriptions: components["schemas"]["AdminSubscriptionRead"][];
+            /** Suspended At */
+            suspended_at: string | null;
+            /** Suspension Reason */
+            suspension_reason: string | null;
+        };
         /** AddDocumentsWrite */
         AddDocumentsWrite: {
             /** Documents */
@@ -2255,9 +2405,49 @@ export interface components {
             member_count: number;
             /** Name */
             name: string;
+            /** Rfq Blocked At */
+            rfq_blocked_at: string | null;
+            /** Subscription Ends At */
+            subscription_ends_at: string | null;
+            /** Suspended At */
+            suspended_at: string | null;
             type: components["schemas"]["OrgType"];
             /** Verified */
             verified: boolean;
+        };
+        /** AdminSubscriptionRead */
+        AdminSubscriptionRead: {
+            /** Amount Egp */
+            amount_egp: number;
+            /** Cancelled At */
+            cancelled_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Note */
+            note: string | null;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "month" | "quarter" | "year";
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
         };
         /** AdminVocabularyItem */
         AdminVocabularyItem: {
@@ -3154,7 +3344,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "invitations" | "security" | "verification" | "sourcing" | "orders";
+            category: "invitations" | "security" | "verification" | "sourcing" | "orders" | "account";
             /** Editable */
             editable: boolean;
             /** Email Enabled */
@@ -3363,6 +3553,27 @@ export interface components {
             wa_phone: string;
             /** Workforce Band */
             workforce_band: string | null;
+        };
+        /**
+         * FactorySubscription
+         * @description What the factory's members see: the subscription and a staff block.
+         */
+        FactorySubscription: {
+            /** Ends At */
+            ends_at: string | null;
+            /** Periods */
+            periods: components["schemas"]["SubscriptionRead"][];
+            /** Receives Rfqs */
+            receives_rfqs: boolean;
+            /** Rfq Block Reason */
+            rfq_block_reason: string | null;
+            /** Rfq Blocked */
+            rfq_blocked: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "none" | "active" | "ending" | "ended";
         };
         /** FactoryUpdate */
         FactoryUpdate: {
@@ -4863,6 +5074,16 @@ export interface components {
             /** Order Number */
             order_number: number;
         };
+        /**
+         * RfqBlockUpdate
+         * @description The reason is shown to the factory's members.
+         */
+        RfqBlockUpdate: {
+            /** Blocked */
+            blocked: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
         /** RfqItemRead */
         RfqItemRead: {
             /** Attributes */
@@ -5541,6 +5762,48 @@ export interface components {
             /** Documents */
             documents: components["schemas"]["DocumentWrite"][];
         };
+        /** SubscriptionCreate */
+        SubscriptionCreate: {
+            /** Amount Egp */
+            amount_egp: number;
+            /** Current Ends At */
+            current_ends_at: string | null;
+            /** Note */
+            note?: string | null;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "month" | "quarter" | "year";
+        };
+        /**
+         * SubscriptionRead
+         * @description A period as the factory sees it.
+         */
+        SubscriptionRead: {
+            /** Amount Egp */
+            amount_egp: number;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "month" | "quarter" | "year";
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+        };
         /** Suggestion */
         Suggestion: {
             factory: components["schemas"]["DirectoryEntry"];
@@ -5610,6 +5873,16 @@ export interface components {
             specified_coverage: number;
             /** Untyped Coverage */
             untyped_coverage: number;
+        };
+        /**
+         * SuspensionUpdate
+         * @description The reason is shown to the organization's members.
+         */
+        SuspensionUpdate: {
+            /** Reason */
+            reason?: string | null;
+            /** Suspended */
+            suspended: boolean;
         };
         /** UnitItem */
         UnitItem: {
@@ -6113,6 +6386,7 @@ export interface operations {
             query?: {
                 type?: components["schemas"]["OrgType"] | null;
                 verified?: boolean | null;
+                control?: ("suspended" | "rfq_blocked" | "subscription_ending" | "subscription_ended" | "subscription_none") | null;
                 after?: string | null;
                 limit?: number;
             };
@@ -6229,6 +6503,134 @@ export interface operations {
             };
         };
     };
+    delete_organization_v1_admin_organizations__org_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden: not staff, or staff role too low */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found: no such tenant organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description organization_in_use, with blockers */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description service_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_controls_v1_admin_organizations__org_id__controls_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountControls"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden: not staff, or staff role too low */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found: no such tenant organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description service_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_organization_members_v1_admin_organizations__org_id__members_get: {
         parameters: {
             query?: {
@@ -6288,6 +6690,296 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description service_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_rfq_block_v1_admin_organizations__org_id__rfq_block_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RfqBlockUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountControls"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden: not staff, or staff role too low */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found: no such tenant organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description factory_required */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description service_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    activate_subscription_v1_admin_organizations__org_id__subscriptions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriptionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountControls"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden: not staff, or staff role too low */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found: no such tenant organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description factory_required / subscription_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description service_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancel_subscription_v1_admin_organizations__org_id__subscriptions__subscription_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+                subscription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountControls"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden: not staff, or staff role too low */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found: no such tenant organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description subscription_not_last */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description service_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_suspension_v1_admin_organizations__org_id__suspension_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuspensionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountControls"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden: not staff, or staff role too low */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found: no such tenant organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description service_unavailable */
             503: {
@@ -12631,6 +13323,65 @@ export interface operations {
             };
             /** @description quota_exceeded */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_subscription_v1_organizations__org_id__subscription_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactorySubscription"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description organization_suspended */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found: not a member, or not a factory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description service_unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

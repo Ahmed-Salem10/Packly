@@ -143,6 +143,14 @@ const BY_CODE: Record<string, string | undefined> = {
   // Phase 5: the order lifecycle (Step 5.4)
   order_state: "لا يمكن تنفيذ هذا الإجراء في حالة أمر الشراء الحالية. أعدنا تحميل البيانات.",
   completion_already_requested: "طُلب إتمام هذا الأمر من قبل. ينتظر الطلب تأكيد المشتري.",
+  // Staff account controls and subscriptions
+  organization_suspended: "حساب هذه المنشأة موقوف. تواصل مع فريق Packly.",
+  factory_required: "هذا الإجراء للمصانع فقط.",
+  subscription_changed: "تغيّر الاشتراك من مكان آخر. راجع التاريخ الجديد ثم حاول مرة أخرى.",
+  subscription_not_last: "يمكن إلغاء آخر فترة فقط. أعد تحميل الصفحة.",
+  organization_in_use: "لا يمكن حذف منشأة عليها طلبات أو ملفات أو مدفوعات. استخدم الإيقاف.",
+  factory_suspended: "حساب هذا المصنع موقوف، فلا يمكن الترسية عليه.",
+  buyer_suspended: "حساب المشتري موقوف، فلا يستقبل العروض الآن.",
   // Phase 5, Step 5.5: staff support (PD5-56)
   support_reason_required: "اختر سبب الاطلاع قبل عرض البيانات.",
 };
@@ -243,6 +251,13 @@ export const PHASE_5_CODES = [
   "order_state",
   "completion_already_requested",
   "support_reason_required",
+  "organization_suspended",
+  "factory_required",
+  "subscription_changed",
+  "subscription_not_last",
+  "organization_in_use",
+  "factory_suspended",
+  "buyer_suspended",
 ] as const;
 
 export const SIGNED_OUT_MESSAGE = "انتهت الجلسة. سجّل الدخول مرة أخرى للمتابعة.";

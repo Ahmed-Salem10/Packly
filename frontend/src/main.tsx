@@ -8,7 +8,10 @@ import { RouterProvider } from "react-router/dom";
 import { ApiError, SessionError } from "./api/http";
 import { router } from "./app/router";
 import { AuthProvider } from "./auth/AuthProvider";
+import { startTheme } from "./lib/theme";
 import "./styles.css";
+
+startTheme();
 
 const queryClient = new QueryClient({
   defaultOptions: {

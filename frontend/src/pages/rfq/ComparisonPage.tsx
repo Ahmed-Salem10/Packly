@@ -35,6 +35,7 @@ const NOT_AWARDABLE: Record<string, string> = {
   quotation_expired: "انتهت صلاحية العرض",
   invitation_not_accepted: "الدعوة لم تعد نشطة",
   factory_not_verified: "المصنع لم يعد موثقاً",
+  factory_suspended: "حساب المصنع موقوف",
   conflict_of_interest: "يشترك المصنع مع منشأتك في عضو",
   award_exists: "تمت ترسية الطلب",
   rfq_not_awardable: "الطلب ملغى",

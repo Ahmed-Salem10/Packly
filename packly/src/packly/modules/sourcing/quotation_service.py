@@ -26,6 +26,7 @@ from packly.core.db_errors import sqlstate
 from packly.core.errors import AppError, NotFound
 from packly.modules.files import scanning
 from packly.modules.files.models import Files
+from packly.modules.identity.models import Organizations
 from packly.modules.sourcing import clock, locks, money, rfq_service
 from packly.modules.sourcing import notify as notices
 from packly.modules.sourcing.deps import SideContext
@@ -90,6 +91,14 @@ async def _locked(
     )
     quotation = await locks.lock_quotation(db, invitation.id)
     return rfq, invitation, quotation, await clock.db_clock(db)
+
+
+async def _check_buyer_active(db: AsyncSession, rfq: Rfq) -> None:
+    """Nobody can read an offer to a suspended buyer, so none is taken."""
+    if await db.scalar(
+        select(Organizations.suspended_at).where(Organizations.id == rfq.buyer_org_id)
+    ):
+        raise _error("buyer_suspended", "The buyer's account is suspended.")
 
 
 async def _draft_of(db: AsyncSession, quotation: Quotation) -> QuotationRevision | None:
@@ -300,6 +309,7 @@ async def save_draft(
     rfq, invitation, quotation, now = await _locked(db, ctx, invitation_id)
     _check_accepted(invitation)
     _check_open(rfq, now)
+    await _check_buyer_active(db, rfq)
     if (quotation is None) != (data.version is None) or (
         quotation is not None and data.version != quotation.version
     ):
@@ -466,6 +476,7 @@ async def submit(
     if now >= rfq.quote_deadline:
         raise _error("deadline_passed", "The quotation deadline has passed.")
     _check_accepted(invitation)
+    await _check_buyer_active(db, rfq)
     draft = await _draft_of(db, quotation) if quotation is not None else None
     if quotation is None or draft is None:
         raise _error("quotation_no_draft", "There is no draft revision to submit.")

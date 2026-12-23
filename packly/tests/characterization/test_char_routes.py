@@ -149,6 +149,16 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/v1/admin/organizations/{org_id}/members"): "staff_viewer",
     ("PUT", "/v1/admin/organizations/{org_id}/verification"): "staff_member",
     ("GET", "/v1/admin/audit-events"): "staff_viewer",
+    # Staff account controls and subscriptions (modules/accounts)
+    ("GET", "/v1/admin/organizations/{org_id}/controls"): "staff_viewer",
+    ("PUT", "/v1/admin/organizations/{org_id}/suspension"): "staff_member",
+    ("PUT", "/v1/admin/organizations/{org_id}/rfq-block"): "staff_member",
+    ("POST", "/v1/admin/organizations/{org_id}/subscriptions"): "staff_member",
+    (
+        "POST",
+        "/v1/admin/organizations/{org_id}/subscriptions/{subscription_id}/cancel",
+    ): "staff_member",
+    ("DELETE", "/v1/admin/organizations/{org_id}"): "staff_owner",
     # Vocabulary (Phase 4, Step 4.0): any signed-in user reads the lists;
     # staff viewers read the admin views; only staff owners write (PD-14).
     ("GET", "/v1/vocabulary"): "authenticated",
@@ -248,6 +258,7 @@ ROUTES: dict[tuple[str, str], str] = {
         "/v1/organizations/{org_id}/rfqs/{rfq_id}/invitations/{invitation_id}/revoke",
     ): "buyer_org_member",
     ("PUT", "/v1/organizations/{org_id}/factory/rfq-listing"): "factory_org_member",
+    ("GET", "/v1/organizations/{org_id}/subscription"): "factory_org_viewer",
     ("GET", "/v1/organizations/{org_id}/rfq-invitations"): "factory_org_viewer",
     (
         "GET",

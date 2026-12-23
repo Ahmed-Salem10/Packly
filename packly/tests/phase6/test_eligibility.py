@@ -8,7 +8,7 @@ refusal code follows the rule order."""
 import itertools
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from packly.modules.catalog.models import Factory
 from packly.modules.identity.models import Organizations, OrgType
@@ -23,6 +23,20 @@ async def test_sql_conditions_and_python_predicates_agree(db_session, vocab):
     for v, li, a in itertools.product((True, False), repeat=3):
         oid = await org(db_session, f"{tag} {int(v)}{int(li)}{int(a)}", OrgType.factory)
         await make_factory(db_session, oid, vocab, verified=v, listed=li, active=a)
+        ids.append(oid)
+    # Staff controls: only a subscription that has not ended still passes.
+    past, later = "now() - interval '1 minute'", "now() + interval '1 day'"
+    for values in (
+        "suspended_at = now(), suspension_reason = 'x'",
+        "rfq_blocked_at = now(), rfq_block_reason = 'x'",
+        f"subscription_ends_at = {past}",
+        f"subscription_ends_at = {later}",
+    ):
+        oid = await org(db_session, f"{tag} controls", OrgType.factory)
+        await make_factory(db_session, oid, vocab)
+        await db_session.execute(
+            text(f"UPDATE organizations SET {values} WHERE id = :i"), {"i": oid}
+        )
         ids.append(oid)
     # A factory organization without a profile and a buyer with one are both
     # outside the join's conditions.
@@ -58,7 +72,8 @@ async def test_sql_conditions_and_python_predicates_agree(db_session, vocab):
     }
 
     assert in_sql == in_python
-    assert len(in_sql) == 1  # only verified, listed and active
+    # Verified, listed and active; and the one with a current subscription.
+    assert len(in_sql) == 2
 
 
 def test_rule_order_and_codes():
@@ -66,6 +81,9 @@ def test_rule_order_and_codes():
         "unknown",
         "not_verified",
         "not_listed",
+        "suspended",
+        "rfq_blocked",
+        "subscription_ended",
     ]
     assert eligibility.refusal_reason(None, None) == "unknown"
 

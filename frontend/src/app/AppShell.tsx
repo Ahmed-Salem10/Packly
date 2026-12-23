@@ -15,13 +15,16 @@ import {
   LogoutIcon,
   MailIcon,
   MenuIcon,
+  MoonIcon,
   PlusIcon,
+  SunIcon,
 } from "../components/icons";
 import { Notice, cx } from "../components/ui";
 import { useMyInvitations } from "../features/invitations/queries";
 import { unreadLabel } from "../features/notifications/labels";
 import { useUnreadCount } from "../features/notifications/queries";
 import { ROLE_LABEL, TYPE_LABEL } from "../features/organizations/labels";
+import { setTheme, useTheme } from "../lib/theme";
 import type { NavItem } from "./nav";
 import { useStaffQueue } from "../features/verification/queries";
 import { navFor, staffNav } from "./nav";
@@ -53,7 +56,7 @@ export function AppShell({ me }: { me: Me }) {
       </aside>
       <Dialog.Root open={drawer} onOpenChange={setDrawer}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-on-surface/40 lg:hidden" />
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-scrim/50 lg:hidden" />
           <Dialog.Content className="fixed inset-y-0 start-0 z-50 flex w-[min(18rem,85vw)] flex-col bg-surface-lowest shadow-[var(--shadow-raised)] lg:hidden">
             <Dialog.Title className="sr-only">القائمة</Dialog.Title>
             <Dialog.Description className="sr-only">التنقل الرئيسي في Packly</Dialog.Description>
@@ -77,6 +80,7 @@ export function AppShell({ me }: { me: Me }) {
           <BrandLogo className="h-8 lg:hidden" />
           <OrgSwitcher me={me} active={active} />
           <div className="flex-1" />
+          <ThemeButton />
           <NotificationsLink />
           <InvitationsLink />
           <UserMenu me={me} />
@@ -202,6 +206,7 @@ function initials(name: string): string {
 
 function UserMenu({ me }: { me: Me }) {
   const { logout, logoutAll } = useAuth();
+  const dark = useTheme() === "dark";
   const navigate = useNavigate();
   const location = useLocation();
   const [failed, setFailed] = useState(false);
@@ -231,6 +236,13 @@ function UserMenu({ me }: { me: Me }) {
         <Menu.Portal>
           <Menu.Content align="end" sideOffset={6} className="z-50 min-w-56 rounded-control border border-outline-variant bg-surface-lowest p-1.5 shadow-[var(--shadow-raised)]">
             <Menu.Item
+              onSelect={() => { setTheme(dark ? "light" : "dark"); }}
+              className="flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-2 text-label outline-none data-[highlighted]:bg-surface-low sm:hidden"
+            >
+              {dark ? <SunIcon size={18} /> : <MoonIcon size={18} />}
+              {dark ? "الوضع الفاتح" : "الوضع الداكن"}
+            </Menu.Item>
+            <Menu.Item
               onSelect={() => void run(logout)}
               className="flex cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-2 text-label outline-none data-[highlighted]:bg-surface-low"
             >
@@ -248,6 +260,23 @@ function UserMenu({ me }: { me: Me }) {
         </Menu.Portal>
       </Menu.Root>
     </div>
+  );
+}
+
+/** Dark or light, remembered in this browser. On phones it is in the account menu. */
+function ThemeButton() {
+  const dark = useTheme() === "dark";
+  return (
+    <button
+      type="button"
+      aria-pressed={dark}
+      aria-label="الوضع الداكن"
+      title={dark ? "الوضع الفاتح" : "الوضع الداكن"}
+      onClick={() => { setTheme(dark ? "light" : "dark"); }}
+      className="hidden size-10 shrink-0 place-items-center rounded-control text-on-surface-variant hover:bg-surface-low hover:text-on-surface sm:grid"
+    >
+      {dark ? <SunIcon size={20} /> : <MoonIcon size={20} />}
+    </button>
   );
 }
 

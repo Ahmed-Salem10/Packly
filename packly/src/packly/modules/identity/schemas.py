@@ -364,6 +364,9 @@ class AdminOrganizationRead(OrganizationRead):
     """A tenant organization in the staff directory (not audited, O6)."""
 
     member_count: int
+    suspended_at: datetime | None
+    rfq_blocked_at: datetime | None
+    subscription_ends_at: datetime | None
 
 
 class AdminOrganizationDetail(BaseModel):

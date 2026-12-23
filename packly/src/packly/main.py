@@ -15,6 +15,8 @@ from packly.core.middleware import (
     access_log_middleware,
 )
 from packly.core.ratelimit import limiter
+from packly.modules.accounts.router import admin_router as accounts_admin_router
+from packly.modules.accounts.router import router as subscription_router
 from packly.modules.catalog.capability_router import router as capability_router
 from packly.modules.catalog.factory_router import router as factory_router
 from packly.modules.catalog.gallery import router as gallery_router
@@ -95,6 +97,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(members_router)
     app.include_router(invitations_router)
     app.include_router(admin_router)
+    app.include_router(accounts_admin_router)  # suspend, block, subscriptions
+    app.include_router(subscription_router)
     app.include_router(catalog_router)
     app.include_router(vocabulary_router)  # Phase 4, Step 4.0
     app.include_router(vocabulary_admin_router)

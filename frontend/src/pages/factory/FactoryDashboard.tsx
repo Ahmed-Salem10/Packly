@@ -12,6 +12,7 @@ import { useVocabulary } from "../../features/vocabulary/queries";
 import { unitLabel } from "../../features/factory/labels";
 import { useOrgDetail } from "../organizations/OrgLayout";
 import { LoadError, LoadingCard } from "./common";
+import { SubscriptionCard, SubscriptionNotice } from "./SubscriptionCard";
 
 /** Basic factory dashboard (requirements 6): Phase 4 data only. */
 export function FactoryDashboard({ created }: { created: boolean }) {
@@ -34,6 +35,7 @@ export function FactoryDashboard({ created }: { created: boolean }) {
           </Link>
         )}
       </div>
+      <SubscriptionNotice orgId={org.id} />
       <div className="grid gap-4 lg:grid-cols-2">
         <section aria-label="التوثيق">
           {verification.isPending ? (
@@ -70,6 +72,9 @@ export function FactoryDashboard({ created }: { created: boolean }) {
         {overview.data && <CapabilitiesCard data={overview.data} base={base} />}
         {verification.data && <DocumentsCard data={verification.data} base={base} />}
         {overview.data && <ActionsCard data={overview.data} base={base} canAct={canAct} />}
+        <section aria-label="الاشتراك">
+          <SubscriptionCard orgId={org.id} name={org.name} />
+        </section>
         <section aria-label="الفريق">
           <Card className="flex h-full flex-col gap-3 p-6">
             <h2 id="card-team" className="text-title font-bold">

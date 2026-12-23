@@ -13,6 +13,7 @@ KIND_MODULES: tuple[str, ...] = (
     "packly.modules.verification.reconcile",  # Phase 4, Step 4.5
     "packly.modules.sourcing.closing",  # Phase 5, Step 5.2
     "packly.modules.sourcing.reminders",  # Phase 5, Step 5.5
+    "packly.modules.accounts.reminders",
 )
 
 

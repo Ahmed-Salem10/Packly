@@ -44,6 +44,11 @@ SCHEDULES: tuple[Schedule, ...] = (
     # response purge (PD5-31, PD5-55).
     Schedule("deadline_reminders", "sourcing.deadline_reminders", timedelta(hours=1)),
     Schedule(
+        "subscription_reminders",
+        "accounts.subscription_reminders",
+        timedelta(hours=1),
+    ),
+    Schedule(
         "idempotency_cleanup", "maintenance.idempotency_cleanup", timedelta(days=1)
     ),
 )

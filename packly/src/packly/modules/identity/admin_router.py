@@ -21,6 +21,7 @@ from packly.core.ratelimit import admin_flood_limit
 from packly.modules.identity.admin_service import AdminService
 from packly.modules.identity.deps import StaffAccess, StaffContext
 from packly.modules.identity.models import MembershipType, OrgType
+from packly.modules.identity.repository import ControlFilter
 from packly.modules.identity.schemas import (
     AdminOrganizationDetail,
     AdminOrganizationRead,
@@ -87,16 +88,22 @@ async def list_organizations(
     service: Service,
     type: OrgType | None = None,
     verified: bool | None = None,
+    control: ControlFilter | None = None,
     after: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> Page[AdminOrganizationRead]:
     """Tenant directory (buyer and factory organizations), newest first. Not
     audited (O6). ``type=staff`` lists nothing: the staff organization is
-    not a tenant."""
+    not a tenant. ``control`` keeps the accounts that need attention:
+    suspended, blocked, or by the state of their subscription."""
     cursor = decode_cursor(after) if after else None
     try:
         rows = await service.list_tenants_page(
-            org_type=type, verified=verified, after=cursor, limit=limit + 1
+            org_type=type,
+            verified=verified,
+            control=control,
+            after=cursor,
+            limit=limit + 1,
         )
     except Exception as exc:
         mapped = _mapped(exc)

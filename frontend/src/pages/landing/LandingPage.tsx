@@ -13,6 +13,7 @@ import {
 } from "../../components/icons";
 import { BrandLogo } from "../../components/BrandLogo";
 import { cx } from "../../components/ui";
+import { useLightOnly } from "../../lib/theme";
 import { CategoryCarousel } from "./CategoryCarousel";
 import { CategoryArt, FactoryArt } from "./illustrations";
 
@@ -453,6 +454,7 @@ function Footer() {
 const TITLE = "Packly | كل احتياجات التغليف في مكان واحد";
 
 export function LandingPage() {
+  useLightOnly();
   useEffect(() => {
     const previous = document.title;
     document.title = TITLE;

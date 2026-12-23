@@ -93,6 +93,19 @@ KINDS: dict[str, Kind] = {
     "rfq.deadline_reminder": Kind(
         "sourcing", frozenset({"invitation_id"}), "sourcing.updated"
     ),
+    # Staff account controls and subscriptions (modules/accounts).
+    **{
+        f"account.{event}": Kind("account", frozenset(), "account.updated")
+        for event in (
+            "suspended",
+            "reactivated",
+            "rfq_blocked",
+            "rfq_unblocked",
+            "subscription_activated",
+            "subscription_ending",
+            "subscription_ended",
+        )
+    },
 }
 
 # Category -> whether the user may turn its email off. Security mail cannot
@@ -104,6 +117,7 @@ CATEGORIES: dict[str, bool] = {
     "verification": False,
     "sourcing": True,  # Phase 5: email opt-out allowed, in-app always
     "orders": False,  # Phase 5, Step 5.3: transactional, like verification
+    "account": False,
 }
 UNREAD_CAP = 100
 

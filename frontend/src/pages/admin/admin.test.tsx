@@ -22,6 +22,8 @@ function me(staffRole: Role | null): Me {
   };
 }
 
+const NO_CONTROLS = { suspended_at: null, rfq_blocked_at: null, subscription_ends_at: null };
+
 const detail: AdminOrganizationDetail = {
   organization: {
     id: ORG,
@@ -91,7 +93,7 @@ describe("staff pages", () => {
 
   it("the directory filters by type and verification", async () => {
     const list = vi.spyOn(api.admin, "organizations").mockResolvedValue({
-      items: [{ ...detail.organization, member_count: 2 }],
+      items: [{ ...detail.organization, ...NO_CONTROLS, member_count: 2 }],
       next_cursor: null,
     });
     const user = renderAt("/admin/organizations", "viewer");
@@ -119,7 +121,7 @@ describe("staff pages", () => {
     const events = mockDetail();
     const verify = vi
       .spyOn(api.admin, "setVerification")
-      .mockResolvedValue({ ...detail.organization, verified: true, member_count: 2 });
+      .mockResolvedValue({ ...detail.organization, ...NO_CONTROLS, verified: true, member_count: 2 });
     const user = renderAt(`/admin/organizations/${ORG}`, "member");
     await user.click(await screen.findByRole("button", { name: "توثيق المنشأة" }));
     expect(verify).toHaveBeenCalledWith(ORG, true);
