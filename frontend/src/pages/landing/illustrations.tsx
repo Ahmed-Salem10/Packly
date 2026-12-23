@@ -197,7 +197,7 @@ export function PackagingScene({ className }: { className?: string }) {
 /** One packaging type, drawn on its own (category cards). */
 export function CategoryArt({ code }: { code: string }) {
   return (
-    <svg viewBox="0 0 160 142" className="h-full w-auto max-w-full" aria-hidden="true" focusable="false">
+    <svg viewBox="0 0 160 120" className="h-full w-auto" aria-hidden="true" focusable="false">
       <ellipse cx="80" cy="108" rx="54" ry="7" fill="#102544" opacity="0.07" />
       {code === "box" && <IsoBox x={84} y={22} w={66} d={56} h={52} mark />}
       {code === "bag" && <PaperBag x={52} y={34} w={50} h={74} mark />}

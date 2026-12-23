@@ -43,7 +43,7 @@ describe("LandingPage", () => {
     );
   });
 
-  it("shows the packaging types of the vocabulary, each with a drawing", () => {
+  it("shows the packaging types of the vocabulary, each with a photograph", () => {
     renderLanding();
     const section = screen.getByRole("region", { name: "استكشف فئات التغليف" });
     const names = within(section)
@@ -52,7 +52,7 @@ describe("LandingPage", () => {
     for (const label of ["علب", "أكياس", "أكواب", "ورق تغليف غذائي", "تغليف مرن"]) {
       expect(names.some((n) => n.startsWith(label))).toBe(true);
     }
-    for (const li of within(section).getAllByRole("listitem")) expect(li.querySelector("svg")).not.toBeNull();
+    for (const li of within(section).getAllByRole("listitem")) expect(li.querySelector("img")).not.toBeNull();
   });
 
   it("labels the offer comparison as an illustrative example", () => {
@@ -88,13 +88,6 @@ describe("LandingPage", () => {
     for (const el of container.querySelectorAll("[src],[href]")) {
       const url = el.getAttribute("src") ?? el.getAttribute("href") ?? "";
       expect(url, url).not.toMatch(/^(https?:)?\/\//);
-    }
-  });
-
-  it("shows no photograph: only Packly's logo is a raster image", () => {
-    const { container } = renderLanding();
-    for (const img of container.querySelectorAll("img, source")) {
-      expect(img.getAttribute("src") ?? img.getAttribute("srcset")).toMatch(/^\/images\/brand\/packly-logo-/);
     }
   });
 

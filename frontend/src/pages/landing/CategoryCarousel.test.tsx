@@ -3,10 +3,17 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { expectNoSeriousAxeViolations } from "../../test/axe";
 import { CategoryCarousel } from "./CategoryCarousel";
-import { CATEGORIES } from "./categories";
+import { CATEGORY_CARDS, CATEGORY_IMAGE_DIR, IMAGE_SOURCES, PACKAGING_TYPES, imageSrc } from "./categoryImages";
 
-// Every file under public/ (Vite glob at test time; the keys are the paths).
-const PUBLIC_FILES = Object.keys(import.meta.glob("../../../public/**/*", { query: "?url" }));
+// Every image shipped in public/images/landing/categories, as data URLs
+// (Vite glob at test time): the keys prove a file exists, the URL gives its
+// type and size.
+const SHIPPED = import.meta.glob<string>("../../../public/images/landing/categories/*", {
+  query: "?inline",
+  import: "default",
+  eager: true,
+});
+const shippedByName = new Map(Object.entries(SHIPPED).map(([key, url]) => [key.split("/").pop() ?? key, url]));
 
 function renderCarousel() {
   return render(
@@ -18,9 +25,33 @@ function renderCarousel() {
   );
 }
 
-describe("landing categories", () => {
-  it("shows every packaging type of the vocabulary once, with its Arabic label", () => {
-    expect(Object.fromEntries(CATEGORIES.map((c) => [c.type, c.label]))).toEqual({
+describe("category image mapping", () => {
+  it("gives every packaging type of the vocabulary at least one photographed card", () => {
+    for (const type of PACKAGING_TYPES) {
+      expect(
+        CATEGORY_CARDS.some((c) => c.type === type),
+        type,
+      ).toBe(true);
+    }
+  });
+
+  it("has a real image file for every card, the paper bag included", () => {
+    expect(new Set(CATEGORY_CARDS.map((c) => c.id)).size).toBe(CATEGORY_CARDS.length);
+    for (const item of CATEGORY_CARDS) {
+      const src = imageSrc(item);
+      expect(src).toBe(`${CATEGORY_IMAGE_DIR}/${item.id}.webp`);
+      const url = shippedByName.get(`${item.id}.webp`);
+      expect(url, `${item.id}.webp is missing`).toBeDefined();
+      // A WebP image, small enough for a card (400x400 at ~10-30 KB).
+      expect(url?.startsWith("data:image/webp;base64,"), item.id).toBe(true);
+      const bytes = ((url?.length ?? 0) - "data:image/webp;base64,".length) * 0.75;
+      expect(bytes, item.id).toBeLessThan(60_000);
+    }
+  });
+
+  it("uses the vocabulary's Arabic labels, exactly", () => {
+    const byType = new Map(CATEGORY_CARDS.map((c) => [c.type, c.label]));
+    expect(Object.fromEntries(byType)).toEqual({
       box: "علب كرتون",
       bag: "أكياس ورقية",
       cup: "أكواب",
@@ -29,29 +60,53 @@ describe("landing categories", () => {
     });
   });
 
-  it("ships no photograph: the only raster images are Packly's own logo", () => {
-    expect(PUBLIC_FILES.length).toBeGreaterThan(0);
-    const raster = PUBLIC_FILES.filter((f) => !f.endsWith(".svg"));
-    expect(raster.filter((f) => !/\/public\/images\/brand\/packly-logo-(40|80|120)\.png$/.test(f))).toEqual([]);
+  it("records the source and rights status of every image, one distinct photograph per card", () => {
+    expect(Object.keys(IMAGE_SOURCES).sort()).toEqual(CATEGORY_CARDS.map((c) => c.id).sort());
+    const sources = Object.values(IMAGE_SOURCES).map((s) => s.source);
+    expect(new Set(sources).size).toBe(sources.length);
+    // No image is treated as licensed: each is marked for a licence or a replacement.
+    for (const entry of Object.values(IMAGE_SOURCES)) expect(["purchase-required", "unverified"]).toContain(entry.rights);
+    expect(IMAGE_SOURCES["bag-1"]?.rights).toBe("purchase-required");
+  });
+
+  it("ships no image that no card uses", () => {
+    const used = new Set(CATEGORY_CARDS.map((c) => `${c.id}.webp`));
+    expect([...shippedByName.keys()].filter((f) => !used.has(f))).toEqual([]);
+    expect(shippedByName.size).toBe(CATEGORY_CARDS.length);
   });
 });
 
 describe("CategoryCarousel", () => {
-  it("renders one drawn card per packaging type, linked to registration", () => {
+  it("renders one photographed card per mapping entry, labelled with its packaging type", () => {
     const { container } = renderCarousel();
     const region = screen.getByRole("region", { name: "استكشف فئات التغليف" });
     const items = within(region).getAllByRole("listitem");
-    expect(items).toHaveLength(CATEGORIES.length);
+    expect(items).toHaveLength(CATEGORY_CARDS.length);
     items.forEach((li, i) => {
-      const link = within(li).getByRole("link");
-      expect(link).toHaveTextContent(CATEGORIES[i]?.label ?? "missing");
-      expect(link).toHaveAttribute("href", "/register");
-      // The drawing decorates a named link; more than its shadow is drawn.
-      const art = li.querySelector("svg");
-      expect(art).toHaveAttribute("aria-hidden", "true");
-      expect(art?.children.length).toBeGreaterThan(1);
+      const item = CATEGORY_CARDS[i];
+      expect(within(li).getByRole("link")).toHaveTextContent(item?.label ?? "missing");
+      expect(li.querySelector("img")).toHaveAttribute("src", item ? imageSrc(item) : "missing");
     });
-    expect(container.querySelectorAll("img")).toHaveLength(0);
+    // Every card has a photograph: no empty tiles.
+    expect(container.querySelectorAll("li img")).toHaveLength(items.length);
+  });
+
+  it("shows the paper-bag card with its photograph", () => {
+    renderCarousel();
+    const bag = screen.getByRole("link", { name: "أكياس ورقية" });
+    expect(bag.querySelector("img")).toHaveAttribute("src", `${CATEGORY_IMAGE_DIR}/bag-1.webp`);
+  });
+
+  it("loads images lazily, as decoration of a named link", () => {
+    const { container } = renderCarousel();
+    for (const img of container.querySelectorAll("img")) {
+      expect(img).toHaveAttribute("alt", "");
+      expect(img).toHaveAttribute("loading", "lazy");
+      expect(img).toHaveAttribute("width", "400");
+    }
+    for (const link of within(screen.getByRole("list")).getAllByRole("link")) {
+      expect(link).toHaveAttribute("href", "/register");
+    }
   });
 
   it("has named round controls for the list, scrolling toward the end in RTL", () => {
