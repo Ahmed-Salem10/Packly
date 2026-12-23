@@ -80,12 +80,13 @@ RUN apk upgrade --no-cache \
  && apk del --no-cache curl libcap libcap-utils libcap-setcap libcap-getcap \
  && addgroup -S -g 10002 web \
  && adduser -S -D -H -u 10002 -G web -s /sbin/nologin web \
- && mkdir -p /data /config /etc/caddy/access \
+ && mkdir -p /data /config /etc/caddy/access /etc/caddy/www \
  && chown 10002:10002 /data /config \
  && chmod 0700 /data /config
 
 COPY --chown=root:root --chmod=0444 deploy/caddy/Caddyfile /etc/caddy/Caddyfile
 COPY --chown=root:root --chmod=0444 deploy/caddy/access/open.caddy deploy/caddy/access/review.caddy /etc/caddy/access/
+COPY --chown=root:root --chmod=0444 deploy/caddy/www/off.caddy deploy/caddy/www/on.caddy /etc/caddy/www/
 COPY --from=build --chown=root:root /build/dist /srv
 
 USER 10002:10002

@@ -25,12 +25,22 @@ from packly.modules.identity.email_sender import (
     EmailSender,
     get_email_sender,
 )
+from packly.modules.identity.passwords import (
+    clear_attempts,
+    count_attempt,
+    hash_password,
+    password_problem,
+    verify_password,
+)
 from packly.modules.identity.schemas import (
     AccessTokenResponse,
     EmailOTPRequest,
     EmailOTPVerify,
     MeResponse,
+    OrganizationCreate,
     OTPRequestResponse,
+    PasswordLogin,
+    PasswordReset,
     RegisterRequest,
     UserCreate,
 )
@@ -43,6 +53,7 @@ from packly.modules.identity.sessions import (
     AccountNotVerifiedError,
     InvalidRefreshTokenError,
     IssuedTokens,
+    PasswordChangedError,
     RefreshSupersededError,
     SessionService,
 )
@@ -76,6 +87,21 @@ def _invalid_code() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired code"
     )
+
+
+def _invalid_credentials() -> AppError:
+    # One answer for an unknown address, a wrong password and an account that
+    # has no password yet.
+    return AppError(
+        "invalid_credentials", "The email or the password is wrong.", status=401
+    )
+
+
+def _checked_password(password: str, email: str) -> str:
+    problem = password_problem(password, email)
+    if problem:
+        raise AppError("weak_password", problem, status=422)
+    return password
 
 
 def _otp_store_unavailable() -> AppError:
@@ -139,18 +165,30 @@ def _issue(response: Response, tokens: IssuedTokens) -> AccessTokenResponse:
     )
 
 
+def _not_verified() -> AppError:
+    return AppError(
+        "email_not_verified",
+        "This account's email address is not verified, so it cannot sign in.",
+        status=403,
+    )
+
+
 async def _start_session(
-    sessions: SessionService, user_id, response: Response
+    sessions: SessionService,
+    user_id,
+    response: Response,
+    *,
+    checked_password_hash: str | None = None,
 ) -> AccessTokenResponse:
     try:
-        tokens = await sessions.login(user_id)
+        tokens = await sessions.login(
+            user_id, checked_password_hash=checked_password_hash
+        )
+    except PasswordChangedError:
+        raise _invalid_credentials() from None
     except AccountNotVerifiedError:
         logger.warning("Sign-in refused: email not verified")
-        raise AppError(
-            "email_not_verified",
-            "This account's email address is not verified, so it cannot sign in.",
-            status=403,
-        ) from None
+        raise _not_verified() from None
     except Exception as exc:
         if _unavailable(exc):
             raise service_unavailable() from None
@@ -426,15 +464,133 @@ async def register(
     service: Annotated[IdentityService, Depends(get_identity_service)],
     sessions: Annotated[SessionService, Depends(get_session_service)],
 ):
-    """Create an account. The email OTP is checked (and used up) first."""
-    await _check_code(email_subject(payload.email), payload.code, consume=True)
+    """Create an account, and optionally the person's first organization.
 
+    The email OTP is checked first. It is used up only once the account
+    exists, so a taken phone number can be corrected with the same code.
+    """
+    password = (
+        None
+        if payload.password is None
+        else _checked_password(payload.password.get_secret_value(), payload.email)
+    )
+    subject = email_subject(payload.email)
+    await _check_code(subject, payload.code, consume=False)
+
+    new = payload.organization
     try:
         user = await service.register_user(
             UserCreate(email=payload.email, name=payload.name, phone=payload.phone),
             email_verified=True,
+            password_hash=None if password is None else await hash_password(password),
+            organization=None
+            if new is None
+            else OrganizationCreate(name=new.name, type=new.type),
         )
     except UserAlreadyExistsError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    user_id = user.id
+    await _use_up_code(subject, payload.code)
 
-    return await _start_session(sessions, user.id, response)
+    return await _start_session(sessions, user_id, response)
+
+
+async def _use_up_code(subject: str, code: str) -> None:
+    try:
+        await verify_otp(subject, code, consume=True)
+    except RedisError:
+        logger.warning("OTP store unavailable; a used code expires on its own")
+
+
+@auth_router.post(
+    "/login",
+    response_model=AccessTokenResponse,
+    responses={401: {"description": "invalid_credentials"}},
+    openapi_extra=CSRF_OPENAPI,
+)
+@limiter.limit("20/minute")
+async def login(
+    payload: PasswordLogin,
+    request: Request,
+    response: Response,
+    service: Annotated[IdentityService, Depends(get_identity_service)],
+    sessions: Annotated[SessionService, Depends(get_session_service)],
+):
+    """Sign in with the account's email address and password."""
+    subject = email_subject(payload.email)
+    try:
+        wait = await count_attempt(subject)
+    except RedisError:
+        logger.warning("Sign-in attempt store unavailable")
+        raise service_unavailable() from None
+    if wait:
+        raise AppError(
+            "rate_limited",
+            "Too many attempts. Try again later.",
+            status=429,
+            headers={"Retry-After": str(wait)},
+        )
+    try:
+        found = await service.credentials(payload.email)
+    except Exception as exc:
+        if _unavailable(exc):
+            raise service_unavailable() from None
+        raise
+    user_id, stored = found or (None, None)
+    if not await verify_password(stored, payload.password.get_secret_value()):
+        logger.info("Password sign-in refused")
+        raise _invalid_credentials()
+    result = await _start_session(
+        sessions, user_id, response, checked_password_hash=stored
+    )
+    try:
+        await clear_attempts(subject)
+    except RedisError:
+        logger.warning("Sign-in attempt store unavailable; counter not cleared")
+    return result
+
+
+@auth_router.post(
+    "/password/reset",
+    response_model=AccessTokenResponse,
+    responses={404: {"description": "registration_required"}},
+    openapi_extra=CSRF_OPENAPI,
+)
+@limiter.limit("5/minute")
+async def reset_password(
+    payload: PasswordReset,
+    request: Request,
+    response: Response,
+    service: Annotated[IdentityService, Depends(get_identity_service)],
+    sessions: Annotated[SessionService, Depends(get_session_service)],
+):
+    """Set a password with an emailed code; ends every session, then signs in.
+
+    Also how an account from before passwords gets its first one.
+    """
+    password = _checked_password(payload.password.get_secret_value(), payload.email)
+    subject = email_subject(payload.email)
+    found = await service.credentials(payload.email)
+    if found is None:
+        # Only the owner of the address, who has the code, learns this.
+        await _check_code(subject, payload.code, consume=False)
+        raise AppError(
+            "registration_required", "No account uses this email.", status=404
+        )
+    await _check_code(subject, payload.code, consume=True)
+    user_id = found[0]
+    new_hash = await hash_password(password)
+    try:
+        await sessions.reset_password(user_id, new_hash)
+    except AccountNotVerifiedError:
+        raise _not_verified() from None
+    except Exception as exc:
+        if _unavailable(exc):
+            raise service_unavailable() from None
+        raise
+    result = await _start_session(sessions, user_id, response)
+    try:
+        await clear_attempts(subject)
+    except RedisError:
+        logger.warning("Sign-in attempt store unavailable; counter not cleared")
+    return result

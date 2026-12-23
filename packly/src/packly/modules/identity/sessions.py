@@ -59,6 +59,10 @@ class AccountNotVerifiedError(SessionError):
     """Sign-in refused: the account's email is not verified (or is missing)."""
 
 
+class PasswordChangedError(SessionError):
+    """The password that was just checked is no longer the account's password."""
+
+
 class IsolationError(RuntimeError):
     """The rotation transaction is not READ COMMITTED (design 9.2 rule 3)."""
 
@@ -88,8 +92,15 @@ class SessionService:
         self.repo = SessionRepository(session)
 
     # ───────────────────────── sign-in ─────────────────────────
-    async def login(self, user_id: uuid.UUID) -> IssuedTokens:
-        """Create a session for a verified user (design 5.6)."""
+    async def login(
+        self, user_id: uuid.UUID, *, checked_password_hash: str | None = None
+    ) -> IssuedTokens:
+        """Create a session for a verified user (design 5.6).
+
+        ``checked_password_hash``: the hash a password sign-in was checked
+        against, compared again under the user lock so that a concurrent
+        reset cannot leave a session opened with the old password.
+        """
         settings = get_settings()
         now = _now()
         try:
@@ -99,6 +110,11 @@ class SessionService:
                 raise AccountNotVerifiedError("user not found") from None
             if verified_at is None:
                 raise AccountNotVerifiedError("email not verified")
+            if (
+                checked_password_hash is not None
+                and await self.repo.password_hash(user_id) != checked_password_hash
+            ):
+                raise PasswordChangedError("password changed during sign-in")
 
             session_expires = now + timedelta(days=settings.session_absolute_days)
             session_id = await self.repo.create_session(user_id, session_expires, now)
@@ -343,6 +359,31 @@ class SessionService:
             raise
         for sid in revoked:
             log.info("auth.session_revoked", session_id=str(sid), reason="logout_all")
+        return len(revoked)
+
+    async def reset_password(self, user_id: uuid.UUID, password_hash: str) -> int:
+        """Set a new password and revoke every session, in one transaction.
+
+        Only after an emailed code proved control of the address. An account
+        whose email is not verified stays closed (fail-closed, Phase 1).
+        """
+        now = _now()
+        try:
+            try:
+                verified_at = await self.repo.lock_user(user_id, share=False)
+            except LookupError:
+                raise AccountNotVerifiedError("user not found") from None
+            if verified_at is None:
+                raise AccountNotVerifiedError("email not verified")
+            await self.repo.set_password_hash(user_id, password_hash)
+            revoked = await self.repo.revoke_all_for_user(
+                user_id, "password_reset", now
+            )
+            await self.db.commit()
+        except Exception:
+            await self.db.rollback()
+            raise
+        log.info("auth.password_reset", revoked=len(revoked))
         return len(revoked)
 
     # ───────────────────────── maintenance ─────────────────────────

@@ -546,7 +546,7 @@ async def test_opted_out_category_is_not_sent_but_security_mail_is(engine, commi
         assert (await _status(committed, invitation)).status == "cancelled"
         assert (await _status(committed, ownership)).status == "sent"
         assert [m.subject for m in committed["provider"].sent] == [
-            "You are now the owner of Acme on Packly"
+            "أصبحت مالك Acme على Packly"
         ]
     finally:
         async with committed["sessions"]() as s, s.begin():

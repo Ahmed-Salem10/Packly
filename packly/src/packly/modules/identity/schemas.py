@@ -7,6 +7,7 @@ from pydantic import (
     ConfigDict,
     EmailStr,
     Field,
+    SecretStr,
     StrictBool,
     StringConstraints,
     field_validator,
@@ -249,12 +250,61 @@ class MeResponse(BaseModel):
     staff: MeStaff | None
 
 
+class NewOrganization(BaseModel):
+    """The organization created together with a new account."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Name100
+    type: SelfServiceOrgType
+
+
+# The length bound only limits the work; the rules are in ``passwords``.
+PasswordInput = Annotated[SecretStr, Field(min_length=1, max_length=1024)]
+
+
 class RegisterRequest(UserCreate):
-    """Creates an account after the email OTP proves control of the address."""
+    """Creates an account after the email OTP proves control of the address.
+
+    Without ``password`` the account can sign in with an emailed code only.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     code: OTPCode
+    password: PasswordInput | None = None
+    organization: NewOrganization | None = None
+
+
+class PasswordLogin(_EmailMixin):
+    model_config = ConfigDict(extra="forbid")
+
+    password: PasswordInput
+
+
+class PasswordReset(_EmailMixin):
+    model_config = ConfigDict(extra="forbid")
+
+    code: OTPCode
+    password: PasswordInput
+
+
+class SignInOptions(BaseModel):
+    google: bool
+
+
+class GooglePending(BaseModel):
+    """The proven Google identity a new account will be created for."""
+
+    email: str
+    name: str
+
+
+class GoogleRegister(_OptionalPhoneMixin):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Name150
+    organization: NewOrganization | None = None
 
 
 # ───────────────────────── Invitations (Step 2.6) ─────────────────────────

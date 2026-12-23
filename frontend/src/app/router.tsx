@@ -1,4 +1,5 @@
 import { createBrowserRouter } from "react-router";
+import { WithHelp } from "../components/HelpButton";
 import { AuthPage } from "../pages/AuthPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { HomeRedirect } from "../pages/organizations/HomeRedirect";
@@ -9,217 +10,226 @@ import { Protected } from "./Protected";
 // members never download the staff-only admin pages. Authorization is
 // enforced by the API, not by what the bundle contains.
 export const router = createBrowserRouter([
-  { path: "/login", element: <AuthPage mode="login" /> },
-  { path: "/register", element: <AuthPage mode="register" /> },
   {
-    element: <Protected />,
+    element: <WithHelp />,
     children: [
-      { index: true, element: <HomeRedirect /> },
+      { path: "/login", element: <AuthPage mode="login" /> },
+      { path: "/register", element: <AuthPage mode="register" /> },
       {
-        path: "welcome",
-        lazy: async () => ({
-          Component: (await import("../pages/organizations/WelcomePage")).WelcomePage,
-        }),
+        path: "/privacy",
+        lazy: async () => ({ Component: (await import("../pages/PrivacyPage")).PrivacyPage }),
       },
       {
-        path: "organizations/new",
-        lazy: async () => ({
-          Component: (await import("../pages/organizations/CreateOrganizationPage"))
-            .CreateOrganizationPage,
-        }),
-      },
-      {
-        path: "invitations",
-        lazy: async () => ({
-          Component: (await import("../pages/invitations/MyInvitations")).MyInvitationsPage,
-        }),
-      },
-      {
-        path: "notifications",
-        lazy: async () => ({
-          Component: (await import("../pages/notifications/NotificationsPage")).NotificationsPage,
-        }),
-      },
-      {
-        path: "admin/organizations",
-        lazy: async () => ({
-          Component: (await import("../pages/admin/AdminOrganizationsPage"))
-            .AdminOrganizationsPage,
-        }),
-      },
-      {
-        path: "admin/organizations/:orgId",
-        lazy: async () => ({
-          Component: (await import("../pages/admin/AdminOrganizationPage"))
-            .AdminOrganizationPage,
-        }),
-      },
-      // Phase 4, Step 4.7: staff verification and vocabulary.
-      {
-        path: "admin/verification",
-        lazy: async () => ({
-          Component: (await import("../pages/admin/verification/AdminVerificationQueuePage"))
-            .AdminVerificationQueuePage,
-        }),
-      },
-      {
-        path: "admin/verification/:requestId",
-        lazy: async () => ({
-          Component: (await import("../pages/admin/verification/AdminVerificationRequestPage"))
-            .AdminVerificationRequestPage,
-        }),
-      },
-      {
-        path: "admin/sourcing",
-        lazy: async () => ({
-          Component: (await import("../pages/admin/sourcing/AdminSourcingSupportPage")).AdminSourcingSupportPage,
-        }),
-      },
-      {
-        path: "admin/vocabulary",
-        lazy: async () => ({
-          Component: (await import("../pages/admin/vocabulary/AdminVocabularyPage")).AdminVocabularyPage,
-        }),
-      },
-      {
-        path: "admin/vocabulary/unmapped",
-        lazy: async () => ({
-          Component: (await import("../pages/admin/vocabulary/AdminUnmappedPage")).AdminUnmappedPage,
-        }),
-      },
-      {
-        path: "o/:orgId",
-        lazy: async () => ({
-          Component: (await import("../pages/organizations/OrgLayout")).OrgLayout,
-        }),
+        element: <Protected />,
         children: [
+          { index: true, element: <HomeRedirect /> },
           {
-            index: true,
+            path: "welcome",
             lazy: async () => ({
-              Component: (await import("../pages/organizations/OrgHomePage")).OrgHomePage,
+              Component: (await import("../pages/organizations/WelcomePage")).WelcomePage,
             }),
           },
           {
-            path: "members",
+            path: "organizations/new",
             lazy: async () => ({
-              Component: (await import("../pages/organizations/MembersPage")).MembersPage,
+              Component: (await import("../pages/organizations/CreateOrganizationPage"))
+                .CreateOrganizationPage,
             }),
           },
           {
             path: "invitations",
             lazy: async () => ({
-              Component: (await import("../pages/organizations/InvitationsPage"))
-                .InvitationsPage,
+              Component: (await import("../pages/invitations/MyInvitations")).MyInvitationsPage,
             }),
           },
           {
-            path: "settings",
+            path: "notifications",
             lazy: async () => ({
-              Component: (await import("../pages/organizations/OrgSettingsPage"))
-                .OrgSettingsPage,
-            }),
-          },
-          // Phase 4, Step 4.7: factory self-service (factory organizations only).
-          {
-            path: "factory/setup",
-            lazy: async () => ({
-              Component: (await import("../pages/factory/FactorySetupPage")).FactorySetupPage,
+              Component: (await import("../pages/notifications/NotificationsPage")).NotificationsPage,
             }),
           },
           {
-            path: "factory/profile",
+            path: "admin/organizations",
             lazy: async () => ({
-              Component: (await import("../pages/factory/FactoryProfilePage")).FactoryProfilePage,
+              Component: (await import("../pages/admin/AdminOrganizationsPage"))
+                .AdminOrganizationsPage,
             }),
           },
           {
-            path: "factory/products",
+            path: "admin/organizations/:orgId",
             lazy: async () => ({
-              Component: (await import("../pages/factory/FactoryProductsPage")).FactoryProductsPage,
+              Component: (await import("../pages/admin/AdminOrganizationPage"))
+                .AdminOrganizationPage,
+            }),
+          },
+          // Phase 4, Step 4.7: staff verification and vocabulary.
+          {
+            path: "admin/verification",
+            lazy: async () => ({
+              Component: (await import("../pages/admin/verification/AdminVerificationQueuePage"))
+                .AdminVerificationQueuePage,
             }),
           },
           {
-            path: "factory/gallery",
+            path: "admin/verification/:requestId",
             lazy: async () => ({
-              Component: (await import("../pages/factory/FactoryGalleryPage")).FactoryGalleryPage,
+              Component: (await import("../pages/admin/verification/AdminVerificationRequestPage"))
+                .AdminVerificationRequestPage,
             }),
           },
           {
-            path: "factory/verification",
+            path: "admin/sourcing",
             lazy: async () => ({
-              Component: (await import("../pages/factory/FactoryVerificationPage")).FactoryVerificationPage,
-            }),
-          },
-          // Phase 5: RFQs (buyer organizations only).
-          {
-            path: "rfqs",
-            lazy: async () => ({
-              Component: (await import("../pages/rfq/RfqListPage")).RfqListPage,
+              Component: (await import("../pages/admin/sourcing/AdminSourcingSupportPage")).AdminSourcingSupportPage,
             }),
           },
           {
-            path: "rfqs/new",
+            path: "admin/vocabulary",
             lazy: async () => ({
-              Component: (await import("../pages/rfq/RfqEditorPage")).RfqEditorPage,
+              Component: (await import("../pages/admin/vocabulary/AdminVocabularyPage")).AdminVocabularyPage,
             }),
           },
           {
-            path: "rfqs/:rfqId",
+            path: "admin/vocabulary/unmapped",
             lazy: async () => ({
-              Component: (await import("../pages/rfq/RfqDetailPage")).RfqDetailPage,
+              Component: (await import("../pages/admin/vocabulary/AdminUnmappedPage")).AdminUnmappedPage,
             }),
           },
           {
-            path: "rfqs/:rfqId/edit",
+            path: "o/:orgId",
             lazy: async () => ({
-              Component: (await import("../pages/rfq/RfqEditorPage")).RfqEditorPage,
+              Component: (await import("../pages/organizations/OrgLayout")).OrgLayout,
             }),
-          },
-          // Phase 5, Step 5.3: the buyer's quotations, comparison and award.
-          {
-            path: "rfqs/:rfqId/compare",
-            lazy: async () => ({
-              Component: (await import("../pages/rfq/ComparisonPage")).ComparisonPage,
-            }),
-          },
-          {
-            path: "rfqs/:rfqId/quotations/:quotationId",
-            lazy: async () => ({
-              Component: (await import("../pages/rfq/BuyerQuotationPage")).BuyerQuotationPage,
-            }),
-          },
-          // Step 5.3: orders, for both parties.
-          {
-            path: "orders",
-            lazy: async () => ({
-              Component: (await import("../pages/orders/OrderListPage")).OrderListPage,
-            }),
-          },
-          {
-            path: "orders/:orderId",
-            lazy: async () => ({
-              Component: (await import("../pages/orders/OrderDetailPage")).OrderDetailPage,
-            }),
-          },
-          // Phase 5, Step 5.2: the factory's incoming RFQs.
-          {
-            path: "rfq-invitations",
-            lazy: async () => ({
-              Component: (await import("../pages/rfq-invitations/FactoryInvitationsPage"))
-                .FactoryInvitationsPage,
-            }),
-          },
-          {
-            path: "rfq-invitations/:invitationId",
-            lazy: async () => ({
-              Component: (await import("../pages/rfq-invitations/FactoryInvitationPage"))
-                .FactoryInvitationPage,
-            }),
+            children: [
+              {
+                index: true,
+                lazy: async () => ({
+                  Component: (await import("../pages/organizations/OrgHomePage")).OrgHomePage,
+                }),
+              },
+              {
+                path: "members",
+                lazy: async () => ({
+                  Component: (await import("../pages/organizations/MembersPage")).MembersPage,
+                }),
+              },
+              {
+                path: "invitations",
+                lazy: async () => ({
+                  Component: (await import("../pages/organizations/InvitationsPage"))
+                    .InvitationsPage,
+                }),
+              },
+              {
+                path: "settings",
+                lazy: async () => ({
+                  Component: (await import("../pages/organizations/OrgSettingsPage"))
+                    .OrgSettingsPage,
+                }),
+              },
+              // Phase 4, Step 4.7: factory self-service (factory organizations only).
+              {
+                path: "factory/setup",
+                lazy: async () => ({
+                  Component: (await import("../pages/factory/FactorySetupPage")).FactorySetupPage,
+                }),
+              },
+              {
+                path: "factory/profile",
+                lazy: async () => ({
+                  Component: (await import("../pages/factory/FactoryProfilePage")).FactoryProfilePage,
+                }),
+              },
+              {
+                path: "factory/products",
+                lazy: async () => ({
+                  Component: (await import("../pages/factory/FactoryProductsPage")).FactoryProductsPage,
+                }),
+              },
+              {
+                path: "factory/gallery",
+                lazy: async () => ({
+                  Component: (await import("../pages/factory/FactoryGalleryPage")).FactoryGalleryPage,
+                }),
+              },
+              {
+                path: "factory/verification",
+                lazy: async () => ({
+                  Component: (await import("../pages/factory/FactoryVerificationPage")).FactoryVerificationPage,
+                }),
+              },
+              // Phase 5: RFQs (buyer organizations only).
+              {
+                path: "rfqs",
+                lazy: async () => ({
+                  Component: (await import("../pages/rfq/RfqListPage")).RfqListPage,
+                }),
+              },
+              {
+                path: "rfqs/new",
+                lazy: async () => ({
+                  Component: (await import("../pages/rfq/RfqEditorPage")).RfqEditorPage,
+                }),
+              },
+              {
+                path: "rfqs/:rfqId",
+                lazy: async () => ({
+                  Component: (await import("../pages/rfq/RfqDetailPage")).RfqDetailPage,
+                }),
+              },
+              {
+                path: "rfqs/:rfqId/edit",
+                lazy: async () => ({
+                  Component: (await import("../pages/rfq/RfqEditorPage")).RfqEditorPage,
+                }),
+              },
+              // Phase 5, Step 5.3: the buyer's quotations, comparison and award.
+              {
+                path: "rfqs/:rfqId/compare",
+                lazy: async () => ({
+                  Component: (await import("../pages/rfq/ComparisonPage")).ComparisonPage,
+                }),
+              },
+              {
+                path: "rfqs/:rfqId/quotations/:quotationId",
+                lazy: async () => ({
+                  Component: (await import("../pages/rfq/BuyerQuotationPage")).BuyerQuotationPage,
+                }),
+              },
+              // Step 5.3: orders, for both parties.
+              {
+                path: "orders",
+                lazy: async () => ({
+                  Component: (await import("../pages/orders/OrderListPage")).OrderListPage,
+                }),
+              },
+              {
+                path: "orders/:orderId",
+                lazy: async () => ({
+                  Component: (await import("../pages/orders/OrderDetailPage")).OrderDetailPage,
+                }),
+              },
+              // Phase 5, Step 5.2: the factory's incoming RFQs.
+              {
+                path: "rfq-invitations",
+                lazy: async () => ({
+                  Component: (await import("../pages/rfq-invitations/FactoryInvitationsPage"))
+                    .FactoryInvitationsPage,
+                }),
+              },
+              {
+                path: "rfq-invitations/:invitationId",
+                lazy: async () => ({
+                  Component: (await import("../pages/rfq-invitations/FactoryInvitationPage"))
+                    .FactoryInvitationPage,
+                }),
+              },
+              { path: "*", element: <NotFoundPage /> },
+            ],
           },
           { path: "*", element: <NotFoundPage /> },
         ],
       },
-      { path: "*", element: <NotFoundPage /> },
     ],
   },
 ]);

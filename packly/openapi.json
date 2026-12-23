@@ -3928,6 +3928,62 @@
         "title": "GalleryWrite",
         "type": "object"
       },
+      "GooglePending": {
+        "description": "The proven Google identity a new account will be created for.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "name"
+        ],
+        "title": "GooglePending",
+        "type": "object"
+      },
+      "GoogleRegister": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewOrganization"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "GoogleRegister",
+        "type": "object"
+      },
       "GrantRead": {
         "properties": {
           "granted_at": {
@@ -4831,6 +4887,32 @@
           "created_at"
         ],
         "title": "MyInvitationRead",
+        "type": "object"
+      },
+      "NewOrganization": {
+        "additionalProperties": false,
+        "description": "The organization created together with a new account.",
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "buyer",
+              "factory"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "NewOrganization",
         "type": "object"
       },
       "NotificationOrganization": {
@@ -6602,6 +6684,62 @@
         "title": "Page[UserOrganizationRead]",
         "type": "object"
       },
+      "PasswordLogin": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "PasswordLogin",
+        "type": "object"
+      },
+      "PasswordReset": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 6,
+            "minLength": 6,
+            "pattern": "^\\d{6}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "email",
+          "code",
+          "password"
+        ],
+        "title": "PasswordReset",
+        "type": "object"
+      },
       "ProfileRead": {
         "properties": {
           "address": {
@@ -7239,7 +7377,7 @@
       },
       "RegisterRequest": {
         "additionalProperties": false,
-        "description": "Creates an account after the email OTP proves control of the address.",
+        "description": "Creates an account after the email OTP proves control of the address.\n\nWithout ``password`` the account can sign in with an emailed code only.",
         "properties": {
           "code": {
             "maxLength": 6,
@@ -7258,6 +7396,31 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewOrganization"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "password": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
           },
           "phone": {
             "anyOf": [
@@ -8610,6 +8773,19 @@
           "title"
         ],
         "title": "RfqWrite",
+        "type": "object"
+      },
+      "SignInOptions": {
+        "properties": {
+          "google": {
+            "title": "Google",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "google"
+        ],
+        "title": "SignInOptions",
         "type": "object"
       },
       "StaffDocument": {
@@ -12569,6 +12745,265 @@
         ]
       }
     },
+    "/v1/auth/google/callback": {
+      "get": {
+        "operationId": "google_callback_v1_auth_google_callback_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "error",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Error"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Google Callback",
+        "tags": [
+          "Google sign-in"
+        ]
+      }
+    },
+    "/v1/auth/google/pending": {
+      "get": {
+        "description": "The name and address for the new-account form.",
+        "operationId": "google_pending_v1_auth_google_pending_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GooglePending"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Google Pending",
+        "tags": [
+          "Google sign-in"
+        ]
+      }
+    },
+    "/v1/auth/google/register": {
+      "post": {
+        "description": "Create the account of a proven Google identity. No emailed code.",
+        "operationId": "google_register_v1_auth_google_register_post",
+        "parameters": [
+          {
+            "description": "Must be exactly 1. Origin must also be an allowed origin.",
+            "in": "header",
+            "name": "X-Packly-CSRF",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleRegister"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessTokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "csrf_rejected (Origin or X-Packly-CSRF missing or invalid), or another 403 listed for this operation."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Google Register",
+        "tags": [
+          "Google sign-in"
+        ]
+      }
+    },
+    "/v1/auth/google/start": {
+      "get": {
+        "operationId": "google_start_v1_auth_google_start_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "next",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Next"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Google Start",
+        "tags": [
+          "Google sign-in"
+        ]
+      }
+    },
+    "/v1/auth/login": {
+      "post": {
+        "description": "Sign in with the account's email address and password.",
+        "operationId": "login_v1_auth_login_post",
+        "parameters": [
+          {
+            "description": "Must be exactly 1. Origin must also be an allowed origin.",
+            "in": "header",
+            "name": "X-Packly-CSRF",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordLogin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessTokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "invalid_credentials"
+          },
+          "403": {
+            "description": "csrf_rejected (Origin or X-Packly-CSRF missing or invalid), or another 403 listed for this operation."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Login",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/v1/auth/logout": {
       "post": {
         "description": "Revoke the cookie's session (used token or not) and clear the cookie.",
@@ -12643,6 +13078,90 @@
         ]
       }
     },
+    "/v1/auth/options": {
+      "get": {
+        "description": "Which optional ways to sign in this deployment offers.",
+        "operationId": "sign_in_options_v1_auth_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInOptions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Sign In Options",
+        "tags": [
+          "Google sign-in"
+        ]
+      }
+    },
+    "/v1/auth/password/reset": {
+      "post": {
+        "description": "Set a password with an emailed code; ends every session, then signs in.\n\nAlso how an account from before passwords gets its first one.",
+        "operationId": "reset_password_v1_auth_password_reset_post",
+        "parameters": [
+          {
+            "description": "Must be exactly 1. Origin must also be an allowed origin.",
+            "in": "header",
+            "name": "X-Packly-CSRF",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordReset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessTokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "csrf_rejected (Origin or X-Packly-CSRF missing or invalid), or another 403 listed for this operation."
+          },
+          "404": {
+            "description": "registration_required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reset Password",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/v1/auth/refresh": {
       "post": {
         "description": "Rotate the refresh cookie (design 7.2) or replay its successor (7.3).\n\n401 clears the cookie; 409 (design 7.5), 429 and 503 keep it.",
@@ -12695,7 +13214,7 @@
     },
     "/v1/auth/register": {
       "post": {
-        "description": "Create an account. The email OTP is checked (and used up) first.",
+        "description": "Create an account, and optionally the person's first organization.\n\nThe email OTP is checked first. It is used up only once the account\nexists, so a taken phone number can be corrected with the same code.",
         "operationId": "register_v1_auth_register_post",
         "parameters": [
           {

@@ -1,6 +1,6 @@
 """Code-owned email templates (Phase 3, Step 3.4).
 
-Plain text only, no user-supplied HTML. A template receives only the values
+Arabic, plain text only, no user-supplied HTML. A template receives only the values
 in the message's ``context`` (captured at creation) and the recipient's
 display name. ``transactional`` mail (security notices) ignores the user's
 email preferences; every template respects hard-bounce suppression.
@@ -25,16 +25,19 @@ def _clean(value: object, limit: int = 150) -> str:
     return " ".join(str(value).split())[:limit]
 
 
+ROLES = {"owner": "مالك", "member": "عضو", "viewer": "مشاهد"}
+
+
 def _invitation(context: dict[str, Any], name: str) -> tuple[str, str]:
     org = _clean(context["organization_name"])
-    role = _clean(context["role"], 20)
+    role = ROLES.get(str(context["role"]), _clean(context["role"], 20))
     return (
-        f"Invitation to join {org} on Packly",
+        f"دعوة للانضمام إلى {org} على Packly",
         (
-            f"Hello {_clean(name)},\n\n"
-            f"You have been invited to join {org} on Packly as a {role}.\n"
-            "Sign in to Packly to accept or decline the invitation.\n\n"
-            "If you did not expect this, you can ignore this email."
+            f"أهلًا {_clean(name)}،\n\n"
+            f"وصلتك دعوة للانضمام إلى {org} على Packly بصلاحية: {role}.\n"
+            "سجّل الدخول إلى Packly لقبول الدعوة أو رفضها.\n\n"
+            "لو مش متوقع الدعوة دي، تجاهل الرسالة."
         ),
     )
 
@@ -42,11 +45,11 @@ def _invitation(context: dict[str, Any], name: str) -> tuple[str, str]:
 def _ownership(context: dict[str, Any], name: str) -> tuple[str, str]:
     org = _clean(context["organization_name"])
     return (
-        f"You are now the owner of {org} on Packly",
+        f"أصبحت مالك {org} على Packly",
         (
-            f"Hello {_clean(name)},\n\n"
-            f"Ownership of {org} was transferred to you on Packly.\n"
-            "If you did not expect this, contact your organization's administrators."
+            f"أهلًا {_clean(name)}،\n\n"
+            f"تم نقل ملكية {org} إليك على Packly.\n"
+            "لو مش متوقع ده، تواصل مع مسؤولي منشأتك."
         ),
     )
 
@@ -56,24 +59,24 @@ def _ownership(context: dict[str, Any], name: str) -> tuple[str, str]:
 # (requirements 8.5): the details are shown after sign-in.
 VERIFICATION_OUTCOMES: dict[str, tuple[str, str]] = {
     "approved": (
-        "Your factory is verified on Packly",
-        "Packly has verified your factory profile.",
+        "تم توثيق مصنعك على Packly",
+        "وثّق فريق Packly ملف مصنعك.",
     ),
     "changes_requested": (
-        "Action needed on your Packly verification",
-        "Packly reviewed your verification request and needs changes.",
+        "طلب التوثيق على Packly محتاج تعديل",
+        "راجع فريق Packly طلب التوثيق ومحتاج منك تعديلات.",
     ),
     "rejected": (
-        "Your Packly verification request was declined",
-        "Packly reviewed your verification request and declined it.",
+        "تم رفض طلب التوثيق على Packly",
+        "راجع فريق Packly طلب التوثيق ولم يوافق عليه.",
     ),
     "revoked": (
-        "Your Packly verification was withdrawn",
-        "Packly has withdrawn the verification of your factory profile.",
+        "تم سحب توثيق مصنعك على Packly",
+        "سحب فريق Packly توثيق ملف مصنعك.",
     ),
     "override_granted": (
-        "Your factory is verified on Packly",
-        "Packly has verified your factory profile.",
+        "تم توثيق مصنعك على Packly",
+        "وثّق فريق Packly ملف مصنعك.",
     ),
 }
 
@@ -83,10 +86,10 @@ def _verification(context: dict[str, Any], name: str) -> tuple[str, str]:
     return (
         subject,
         (
-            f"Hello {_clean(name)},\n\n"
+            f"أهلًا {_clean(name)}،\n\n"
             f"{line}\n"
-            "Sign in to Packly to see the details.\n\n"
-            "Packly verification is a platform check, not a legal certification."
+            "سجّل الدخول إلى Packly لمعرفة التفاصيل.\n\n"
+            "توثيق Packly مراجعة من المنصة، وليس شهادة قانونية."
         ),
     )
 
@@ -96,33 +99,33 @@ def _verification(context: dict[str, Any], name: str) -> tuple[str, str]:
 # details are shown after sign-in.
 SOURCING_EVENTS: dict[str, tuple[str, str]] = {
     "invited": (
-        "New request for quotation on Packly",
-        "A buyer invited your factory to quote on request {rfq}.",
+        "طلب عرض سعر جديد على Packly",
+        "دعا أحد المشترين مصنعك لتقديم عرض سعر على الطلب {rfq}.",
     ),
     "invitation_revoked": (
-        "An invitation to quote was withdrawn on Packly",
-        "The buyer withdrew the invitation to quote on request {rfq}.",
+        "تم سحب دعوة لتقديم عرض سعر على Packly",
+        "سحب المشتري دعوة تقديم عرض السعر على الطلب {rfq}.",
     ),
     "quotation_submitted": (
-        "A quotation arrived on Packly",
-        "A factory submitted a quotation for your request {rfq}.",
+        "وصلك عرض سعر على Packly",
+        "قدّم أحد المصانع عرض سعر على طلبك {rfq}.",
     ),
     "deadline_extended": (
-        "A quotation deadline was extended on Packly",
-        "The buyer extended the quotation deadline of request {rfq}.",
+        "تم تمديد موعد تقديم العروض على Packly",
+        "مدّد المشتري آخر موعد لتقديم العروض على الطلب {rfq}.",
     ),
     "cancelled": (
-        "A request for quotation was cancelled on Packly",
-        "The buyer cancelled request {rfq}.",
+        "تم إلغاء طلب عرض سعر على Packly",
+        "ألغى المشتري الطلب {rfq}.",
     ),
     # Step 5.4 (PD5-52): sent once per invitation, at the order's confirmation.
     "not_selected": (
-        "A request for quotation was awarded on Packly",
-        "The buyer awarded request {rfq} to another factory.",
+        "تم اختيار مصنع آخر لطلب على Packly",
+        "اختار المشتري مصنعًا آخر للطلب {rfq}.",
     ),
     "deadline_reminder": (
-        "A quotation deadline is near on Packly",
-        "The quotation deadline of request {rfq} is less than 24 hours away.",
+        "قرب آخر موعد لتقديم عرض السعر على Packly",
+        "باقي أقل من 24 ساعة على آخر موعد لتقديم العروض على الطلب {rfq}.",
     ),
 }
 
@@ -130,33 +133,33 @@ SOURCING_EVENTS: dict[str, tuple[str, str]] = {
 # Phase 5, Step 5.3: order mail carries only the order number.
 ORDER_EVENTS: dict[str, tuple[str, str]] = {
     "awarded": (
-        "Your quotation was selected on Packly",
-        "The buyer selected your quotation. Order {order} awaits your confirmation.",
+        "تم اختيار عرضك على Packly",
+        "اختار المشتري عرضك. الأوردر {order} في انتظار تأكيدك.",
     ),
     # Step 5.4: the other party of each transition.
     "confirmed": (
-        "An order was confirmed on Packly",
-        "The factory confirmed order {order}.",
+        "تم تأكيد أوردر على Packly",
+        "أكّد المصنع الأوردر {order}.",
     ),
     "declined": (
-        "An order was declined on Packly",
-        "The factory declined order {order}.",
+        "تم رفض أوردر على Packly",
+        "رفض المصنع الأوردر {order}.",
     ),
     "started": (
-        "An order is in progress on Packly",
-        "The factory started work on order {order}.",
+        "بدأ تنفيذ أوردر على Packly",
+        "بدأ المصنع تنفيذ الأوردر {order}.",
     ),
     "completed": (
-        "An order was completed on Packly",
-        "The buyer marked order {order} as completed.",
+        "اكتمل أوردر على Packly",
+        "أكّد المشتري اكتمال الأوردر {order}.",
     ),
     "cancelled": (
-        "An order was cancelled on Packly",
-        "Order {order} was cancelled.",
+        "تم إلغاء أوردر على Packly",
+        "تم إلغاء الأوردر {order}.",
     ),
     "completion_requested": (
-        "Completion of an order was requested on Packly",
-        "The factory asked you to confirm that order {order} is complete.",
+        "مطلوب تأكيد اكتمال أوردر على Packly",
+        "طلب المصنع منك تأكيد اكتمال الأوردر {order}.",
     ),
 }
 
@@ -167,9 +170,9 @@ def _order(context: dict[str, Any], name: str) -> tuple[str, str]:
     return (
         subject,
         (
-            f"Hello {_clean(name)},\n\n"
+            f"أهلًا {_clean(name)}،\n\n"
             f"{line.format(order=order)}\n"
-            "Sign in to Packly to see the details."
+            "سجّل الدخول إلى Packly لمعرفة التفاصيل."
         ),
     )
 
@@ -180,9 +183,9 @@ def _sourcing(context: dict[str, Any], name: str) -> tuple[str, str]:
     return (
         subject,
         (
-            f"Hello {_clean(name)},\n\n"
+            f"أهلًا {_clean(name)}،\n\n"
             f"{line.format(rfq=rfq)}\n"
-            "Sign in to Packly to see the details."
+            "سجّل الدخول إلى Packly لمعرفة التفاصيل."
         ),
     )
 

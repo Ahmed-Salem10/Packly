@@ -108,7 +108,7 @@ test("E2: switching organizations needs no new code; the address and menu update
   await expect(page).toHaveURL(new RegExp(`/o/${factory}$`));
   await expect(page.locator("aside")).toContainText("مصنع");
   expect(backendEvents("auth.signed_in")).toBe(signInsBefore);
-  await expect(page.getByLabel("كود الدخول")).toHaveCount(0);
+  await expect(page.getByLabel("كود التأكيد")).toHaveCount(0);
 
   // Mobile: the switcher stays in the header; the drawer shows this organization's menu.
   await page.setViewportSize({ width: 390, height: 844 });

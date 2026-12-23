@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError, SessionError } from "../api/http";
-import { latinDigits } from "../auth/SignInFlow";
-import { safeNext } from "../pages/AuthPage";
+import { latinDigits } from "../auth/fields";
+import { safeNext } from "../auth/safeNext";
 import { formatSeconds, messageFor, SIGNED_OUT_MESSAGE } from "./messages";
 
 describe("safeNext", () => {

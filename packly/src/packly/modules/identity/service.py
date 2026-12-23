@@ -58,6 +58,7 @@ _USER_UNIQUE_CONFLICTS = {
     "ix_users_lower_email": "Email already registered.",
     "uq_users_email": "Email already registered.",
     "uq_users_phone": "Phone number already registered.",
+    "uq_users_google_subject": "Google account already registered.",
 }
 
 
@@ -145,9 +146,18 @@ class IdentityService:
 
     # ───────── Users ─────────
     async def register_user(
-        self, data: UserCreate, *, email_verified: bool = False
+        self,
+        data: UserCreate,
+        *,
+        email_verified: bool = False,
+        password_hash: str | None = None,
+        google_subject: str | None = None,
+        organization: OrganizationCreate | None = None,
     ) -> Users:
-        """Create a user. ``email_verified`` only after an email OTP proved it."""
+        """Create a user, and optionally their first organization, together.
+
+        ``email_verified`` only after an email OTP or Google proved it.
+        """
         try:
             if await self.users.get_user_by_email(data.email):
                 raise UserAlreadyExistsError("Email already registered.")
@@ -162,7 +172,11 @@ class IdentityService:
                 name=data.name,
                 email=data.email,
                 email_verified_at=datetime.now(UTC) if email_verified else None,
+                password_hash=password_hash,
+                google_subject=google_subject,
             )
+            if organization is not None:
+                await self._add_organization(user.id, organization)
             await self.session.commit()
             return user
 
@@ -176,6 +190,33 @@ class IdentityService:
                 if constraint in error_text:
                     raise UserAlreadyExistsError(message) from None
             raise
+        except Exception:
+            await self.session.rollback()
+            raise
+
+    async def credentials(self, email: str) -> tuple[uuid.UUID, str | None] | None:
+        return await self.users.get_credentials(email)
+
+    async def user_for_google(self, subject: str, email: str) -> uuid.UUID | None:
+        """The account of a proven Google identity, linked on first use.
+
+        None when no account uses the address. An account already linked to
+        another Google id, or never verified, is refused.
+        """
+        try:
+            user = await self.users.get_user_by_google_subject(subject)
+            if user is not None:
+                return user.id
+            user = await self.users.get_user_by_email(email)
+            if user is None:
+                return None
+            user_id = user.id
+            if user.email_verified_at is None or not await self.users.link_google(
+                user_id, subject
+            ):
+                raise PermissionDeniedError("This account cannot be linked.")
+            await self.session.commit()
+            return user_id
         except Exception:
             await self.session.rollback()
             raise
@@ -194,32 +235,7 @@ class IdentityService:
     ) -> Organizations:
         try:
             await self._require_user(creator_id)
-
-            # The schema already refuses other types; checked again here.
-            if data.type not in self.SELF_SERVICE_ORG_TYPES:
-                raise PermissionDeniedError(
-                    "This organization type cannot be created here."
-                )
-
-            org = await self.orgs.create_organization(
-                name=data.name,
-                org_type=data.type,
-                address=data.address,
-            )
-            await self.memberships.create_membership(
-                user_id=creator_id,
-                organization_id=org.id,
-                role=MembershipType.owner,
-            )
-            audit.record(
-                self.session,
-                action="organization.created",
-                target_type="organization",
-                target_id=org.id,
-                actor_user_id=creator_id,
-                organization_id=org.id,
-                metadata={"type": OrgType(data.type).value},
-            )
+            org = await self._add_organization(creator_id, data)
             await self.session.commit()
             return org
 
@@ -230,6 +246,36 @@ class IdentityService:
         except Exception:
             await self.session.rollback()
             raise
+
+    async def _add_organization(
+        self, creator_id: uuid.UUID, data: OrganizationCreate
+    ) -> Organizations:
+        """The organization, its owner and the audit event; no commit."""
+        # The schema already refuses other types; checked again here.
+        if data.type not in self.SELF_SERVICE_ORG_TYPES:
+            raise PermissionDeniedError(
+                "This organization type cannot be created here."
+            )
+        org = await self.orgs.create_organization(
+            name=data.name,
+            org_type=data.type,
+            address=data.address,
+        )
+        await self.memberships.create_membership(
+            user_id=creator_id,
+            organization_id=org.id,
+            role=MembershipType.owner,
+        )
+        audit.record(
+            self.session,
+            action="organization.created",
+            target_type="organization",
+            target_id=org.id,
+            actor_user_id=creator_id,
+            organization_id=org.id,
+            metadata={"type": OrgType(data.type).value},
+        )
+        return org
 
     async def get_organization(self, org_id: uuid.UUID) -> Organizations:
         return await self._require_org(org_id)

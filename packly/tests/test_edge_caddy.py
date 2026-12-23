@@ -94,6 +94,8 @@ def _web(name: str, network: str, upstream: str) -> None:
         "-e",
         "PACKLY_TLS_ISSUER=internal",
         "-e",
+        "PACKLY_EDGE_WWW=on",
+        "-e",
         f"PACKLY_API_UPSTREAM={upstream}",
         "-p",
         "127.0.0.1:0:8443",
@@ -337,6 +339,17 @@ def test_eb3_http_never_redirects_to_a_foreign_host(edge):
 
 
 # ─────────────────────────────── EB-4 ───────────────────────────────
+def test_eb3_www_redirects_to_the_site_and_keeps_the_address(edge):
+    www = f"www.{SITE}"
+    for port, tls in ((edge.http, False), (edge.https, True)):
+        status, headers, _ = request(
+            port, "GET", "/login?next=%2Fx", host=www, sni=www, tls=tls
+        )
+        assert status == 308
+        assert headers["location"] == f"https://{SITE}/login?next=%2Fx"
+        assert "server" not in headers
+
+
 def test_eb4_a_missing_asset_is_404_not_the_app_shell(edge):
     status, _headers, body = request(edge.https, "GET", "/assets/missing-0000.js")
     assert status == 404

@@ -132,33 +132,37 @@ export function apiRequests(path_: string): { method: string; status: number }[]
 export const home = (page: Page) => page.getByRole("heading", { level: 1, name: /^أهلاً/ });
 export const expiredDialog = (page: Page) => page.getByRole("dialog", { name: "انتهت الجلسة" });
 
-/** Register a new account through the UI; ends on the home page. */
+/** The password of every account `signUp` creates. */
+export const PASSWORD = "Carton-e2e-2027";
+
+/**
+ * Register a new account through the UI, without an organization (as someone
+ * who was invited); ends on the welcome page.
+ */
 export async function signUp(page: Page, name = "مستخدم الاختبار", address?: string): Promise<string> {
   const email = address ?? freshEmail();
   await page.goto("/register");
+  await page.getByLabel("الاسم", { exact: true }).fill(name);
   await page.getByLabel("البريد الإلكتروني").fill(email);
-  await page.getByRole("button", { name: "أرسل الكود" }).click();
-  await page.getByLabel("كود الدخول").fill(await readCode(email));
-  await page.getByRole("button", { name: "تأكيد الكود" }).click();
-  await expect(page.getByRole("heading", { name: "أكمل بياناتك" })).toBeVisible();
-  await page.getByLabel("الاسم").fill(name);
+  await page.getByLabel("كلمة المرور", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("تأكيد كلمة المرور", { exact: true }).fill(PASSWORD);
+  await page.getByRole("checkbox", { name: /دعوة/ }).check();
   await page.getByRole("button", { name: "إنشاء الحساب" }).click();
+  await page.getByLabel("كود التأكيد").fill(await readCode(email));
+  await page.getByRole("button", { name: "تأكيد الكود" }).click();
   await expect(home(page)).toBeVisible();
   return email;
 }
 
 /** Sign in an existing account through the UI, in `scope` (page or dialog). */
-export async function signInWithCode(
-  page: Page,
+export async function signIn(
   scope: Page | ReturnType<Page["getByRole"]>,
   email: string,
-  previousCode?: string,
+  password = PASSWORD,
 ): Promise<void> {
-  await waitForCooldown(page, email);
   await scope.getByLabel("البريد الإلكتروني").fill(email);
-  await scope.getByRole("button", { name: "أرسل الكود" }).click();
-  await scope.getByLabel("كود الدخول").fill(await readCode(email, previousCode));
-  await scope.getByRole("button", { name: "تأكيد الكود" }).click();
+  await scope.getByLabel("كلمة المرور", { exact: true }).fill(password);
+  await scope.getByRole("button", { name: "دخول", exact: true }).click();
 }
 
 export async function refreshCookie(context: BrowserContext) {

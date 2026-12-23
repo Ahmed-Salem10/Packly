@@ -38,6 +38,9 @@ x-app-env: &app-env
   RESEND_API_KEY: ${RESEND_API_KEY:?RESEND_API_KEY is required}
   EMAIL_FROM: ${EMAIL_FROM:?EMAIL_FROM is required}
   RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:?RESEND_WEBHOOK_SECRET is required}
+  # Optional: empty hides "sign in with Google".
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
   AUTH_ALLOWED_ORIGINS: https://${PACKLY_SITE_ADDRESS:?PACKLY_SITE_ADDRESS is required}
   AUTH_COOKIE_SECURE: "true"
   FORWARDED_ALLOW_IPS: 172.30.10.10
@@ -56,6 +59,8 @@ services:
       PACKLY_TLS_ISSUER: ${PACKLY_ACME_EMAIL:?PACKLY_ACME_EMAIL is required}
       PACKLY_API_UPSTREAM: api:8000
       PACKLY_HSTS_MAX_AGE: ${PACKLY_HSTS_MAX_AGE:-300}
+      # "on" once the DNS record of www.<site> points here (deploy/caddy/www).
+      PACKLY_EDGE_WWW: ${PACKLY_EDGE_WWW:-off}
     ports:
       - "80:8080"
       - "443:8443"

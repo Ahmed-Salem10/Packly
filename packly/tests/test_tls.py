@@ -212,6 +212,8 @@ EXPECTED_SETTINGS = [
     "factory_max_gallery_images",  # Phase 4 (PD-15)  # Phase 4 (PD-15): capabilities per factory
     "factory_suggestions_enabled",  # Phase 6A.5 (E1): off everywhere by default
     "forwarded_allow_ips",
+    "google_client_id",  # optional: Google sign-in is off unless both are set
+    "google_client_secret",
     "jwt_algorithm",
     "jwt_secret_key",
     "max_attempts",

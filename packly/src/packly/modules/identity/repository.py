@@ -31,12 +31,16 @@ class UserRepository:
         name: str,
         email: str,
         email_verified_at: datetime | None = None,
+        password_hash: str | None = None,
+        google_subject: str | None = None,
     ) -> Users:
         new_user = Users(
             phone=phone,
             name=name,
             email=normalize_email(email),
             email_verified_at=email_verified_at,
+            password_hash=password_hash,
+            google_subject=google_subject,
         )
         self.session.add(new_user)
         await self.session.flush()
@@ -56,6 +60,34 @@ class UserRepository:
             select(Users).where(func.lower(Users.email) == normalize_email(email))
         )
         return result.scalar_one_or_none()
+
+    async def get_credentials(self, email: str) -> tuple[uuid.UUID, str | None] | None:
+        """The account id and password hash for a sign-in attempt."""
+        row = (
+            await self.session.execute(
+                select(Users.id, Users.password_hash).where(
+                    func.lower(Users.email) == normalize_email(email)
+                )
+            )
+        ).one_or_none()
+        return None if row is None else (row.id, row.password_hash)
+
+    async def get_user_by_google_subject(self, subject: str) -> Users | None:
+        result = await self.session.execute(
+            select(Users).where(Users.google_subject == subject)
+        )
+        return result.scalar_one_or_none()
+
+    async def link_google(self, user_id: uuid.UUID, subject: str) -> bool:
+        """Link once; False when the account already has another Google id."""
+        result = await self.session.execute(
+            update(Users)
+            .where(Users.id == user_id, Users.google_subject.is_(None))
+            .values(google_subject=subject)
+            .returning(Users.id)
+            .execution_options(synchronize_session=False)
+        )
+        return result.scalar_one_or_none() is not None
 
     async def update_user(
         self,
@@ -575,6 +607,21 @@ class SessionRepository:
         if row is None:
             raise LookupError("user not found")
         return row.email_verified_at
+
+    async def password_hash(self, user_id: uuid.UUID) -> str | None:
+        """Read under the caller's lock on the user row."""
+        result = await self.session.execute(
+            select(Users.password_hash).where(Users.id == user_id)
+        )
+        return result.scalar_one_or_none()
+
+    async def set_password_hash(self, user_id: uuid.UUID, value: str) -> None:
+        await self.session.execute(
+            update(Users)
+            .where(Users.id == user_id)
+            .values(password_hash=value)
+            .execution_options(synchronize_session=False)
+        )
 
     async def user_verified_at(self, user_id: uuid.UUID) -> datetime | None:
         """Plain read, no lock (refresh must not wait on ``users``)."""

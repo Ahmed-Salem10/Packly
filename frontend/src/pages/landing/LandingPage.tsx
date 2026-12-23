@@ -11,6 +11,7 @@ import {
   MenuIcon,
   ShieldIcon,
 } from "../../components/icons";
+import { BrandLogo } from "../../components/BrandLogo";
 import { cx } from "../../components/ui";
 import { CategoryCarousel } from "./CategoryCarousel";
 import { CategoryArt, FactoryArt } from "./illustrations";
@@ -18,23 +19,6 @@ import { CategoryArt, FactoryArt } from "./illustrations";
 /** The hero's packaging photograph, cut out of the Packly showcase image
  *  (transparent background; the WebP is the same image, smaller). */
 const HERO_IMAGE = "/images/landing/hero/packly-hero-packaging";
-
-/** The official Packly logo (design-references/logo.png: transparent mark,
- *  empty margin trimmed, sized 1x/2x/3x for a 40 px height; not recoloured). */
-const BRAND_LOGO = "/images/brand/packly-logo";
-
-function BrandLogo({ alt }: { alt: string }) {
-  return (
-    <img
-      src={`${BRAND_LOGO}-40.png`}
-      srcSet={`${BRAND_LOGO}-40.png 1x, ${BRAND_LOGO}-80.png 2x, ${BRAND_LOGO}-120.png 3x`}
-      alt={alt}
-      width={37}
-      height={40}
-      className="block h-10 w-auto shrink-0"
-    />
-  );
-}
 
 /**
  * `/` for signed-out visitors (Protected renders it): what Packly is, the
@@ -47,8 +31,8 @@ function BrandLogo({ alt }: { alt: string }) {
 
 const REGISTER = "/register";
 const LOGIN = "/login";
-// Factories register, then create their organization and choose "factory".
-const REGISTER_FACTORY = `/register?next=${encodeURIComponent("/organizations/new")}`;
+// Registration with "factory" already chosen.
+const REGISTER_FACTORY = "/register?type=factory";
 
 const NAV = [
   { href: "#top", label: "الرئيسية" },
@@ -449,11 +433,16 @@ function Footer() {
                 تسجيل مصنع
               </Link>
             </li>
+            <li>
+              <Link to="/privacy" className="text-on-surface-variant hover:text-primary">
+                سياسة الخصوصية
+              </Link>
+            </li>
           </ul>
         </nav>
       </div>
       <div className="border-t border-outline-variant">
-        <p className="mx-auto max-w-[76rem] px-4 py-5 text-body-sm text-on-surface-variant sm:px-6">
+        <p className="mx-auto max-w-[76rem] px-4 pb-20 pt-5 text-body-sm text-on-surface-variant sm:px-6">
           © <span className="nums">{new Date().getFullYear()}</span> Packly
         </p>
       </div>

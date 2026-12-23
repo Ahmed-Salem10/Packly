@@ -49,7 +49,7 @@ async def test_resend_sends_one_authorized_request():
     assert body["from"] == SENDER
     assert body["to"] == ["ali@example.com"]
     assert "123456" in body["text"]
-    assert "5 minutes" in body["text"]
+    assert "5 دقائق" in body["text"]
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 422, 429, 500, 503])

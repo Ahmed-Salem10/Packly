@@ -1,6 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useAuth } from "../auth/AuthProvider";
 import { SignInFlow } from "../auth/SignInFlow";
 import { api } from "../api/http";
@@ -16,6 +16,7 @@ import { SIGNED_OUT_MESSAGE } from "../lib/messages";
 export function SessionExpiredDialog({ previousUserId }: { previousUserId: string }) {
   const { expired, signedIn } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   return (
     <Dialog.Root open={expired}>
@@ -33,7 +34,7 @@ export function SessionExpiredDialog({ previousUserId }: { previousUserId: strin
             </div>
           </Dialog.Description>
           <SignInFlow
-            mode="login"
+            next={location.pathname + location.search}
             onDone={() => {
               void (async () => {
                 let switched = true;
