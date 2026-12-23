@@ -132,3 +132,22 @@ installed; only the sasldb plugin is. libsasl2 is loaded through libldap, and
 no LDAP login is configured."""
 reviewed = 2026-12-22
 expires = 2027-03-22
+
+[[finding]]
+ids = ["CVE-2026-120664"]
+packages = ["libssl3t64", "openssl", "openssl-provider-legacy"]
+images = ["api", "backup", "postgres"]
+status = "not_applicable"
+evidence = """
+Needs a certificate callback that accepts X509_V_ERR_INVALID_EXTENSION
+(openssl-library.org/news/secadv/20261222.txt). Every ELF file was searched
+for the functions that set one. Python's _ssl, libpq, the PostgreSQL server
+and apt keep OpenSSL's error, so checking stops at the first one. Two callers
+accept errors: the openssl program, which is removed (the build fails if it
+comes back), and libldap with TLS_REQCERT "allow", which needs an LDAP login
+or service lookup: there is no ldap.conf, LDAPTLS_* variable or
+pg_service.conf, and pg_hba.conf accepts only SCRAM. PostgreSQL asks for no
+client certificate (no ssl_ca_file). The legacy provider has only ciphers and
+digests."""
+reviewed = 2026-12-23
+expires = 2027-03-22

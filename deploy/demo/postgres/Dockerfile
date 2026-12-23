@@ -50,7 +50,8 @@ COPY --from=server --chown=root:root /postgres /usr/lib/postgresql/16/bin/postgr
 # (security/image-triage.toml): perl, GnuPG, mount, SQLite, and what only XML
 # and JIT needed. PostgreSQL's own programs come first in PATH, because the
 # /usr/bin wrappers of postgresql-client-common are perl scripts. Nothing is
-# installed after this; anything that comes back fails the build.
+# installed after this; anything that comes back fails the build. Of openssl
+# only the program goes: its package owns /usr/lib/ssl, the certificate links.
 ENV PATH=/usr/lib/postgresql/16/bin:$PATH
 RUN lib=/usr/lib/postgresql/16/lib \
  && rm -rf "$lib"/llvmjit.so "$lib"/llvmjit_types.bc "$lib"/bitcode "$lib"/pgxml.so \
@@ -62,7 +63,8 @@ RUN lib=/usr/lib/postgresql/16/lib \
       gnupg gnupg-l10n gnupg-utils dirmngr gpg gpg-agent gpgconf gpgsm \
       gpg-wks-client gpg-wks-server perl perl-modules-5.40 libperl5.40 \
  && dpkg --purge --force-depends --force-remove-essential --force-remove-protected perl-base \
- && for tool in perl mount nsenter infocmp gpg; do ! command -v "$tool" || exit 1; done \
+ && rm /usr/bin/openssl \
+ && for tool in perl mount nsenter infocmp gpg openssl; do ! command -v "$tool" || exit 1; done \
  && ! find / -xdev \( -name 'libxml2*' -o -name 'libxslt*' -o -name 'libLLVM*' \) -name '*.so*' | grep . \
  && for file in /usr/lib/postgresql/16/bin/* "$lib"/*.so; do \
       ! ldd "$file" 2>&1 | grep 'not found' || { echo "$file" >&2; exit 1; }; done \
