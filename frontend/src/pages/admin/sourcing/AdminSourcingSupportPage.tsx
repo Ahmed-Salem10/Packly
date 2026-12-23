@@ -12,7 +12,7 @@ import { messageFor } from "../../../lib/messages";
 import { StaffOnly } from "../StaffOnly";
 
 const SELECT =
-  "h-11 w-full rounded-control border border-outline bg-surface-lowest px-3 text-body hover:border-outline-strong focus:border-primary focus:outline-2 focus:outline-primary/25";
+  "h-11 w-full rounded-control border border-outline bg-surface-lowest px-3 text-field hover:border-outline-strong focus:border-primary focus:outline-2 focus:outline-primary/25";
 
 export const SUPPORT_REASONS: { value: SupportReason; label: string }[] = [
   { value: "customer_request", label: "طلب من العميل" },

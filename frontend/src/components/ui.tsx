@@ -87,7 +87,7 @@ export const TextField = forwardRef<
           aria-describedby={describedBy || undefined}
           {...rest}
           className={cx(
-            "h-11 w-full rounded-control border bg-surface-lowest px-3 text-body text-on-surface",
+            "h-11 w-full rounded-control border bg-surface-lowest px-3 text-field text-on-surface",
             "placeholder:text-on-surface-variant/80 transition-colors duration-[var(--duration-state)]",
             "focus:border-primary focus:outline-2 focus:outline-offset-0 focus:outline-primary/25",
             error ? "border-error" : "border-outline hover:border-outline-strong",

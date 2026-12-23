@@ -4,7 +4,7 @@ import { AlertIcon } from "./icons";
 import { cx } from "./ui";
 
 const CONTROL =
-  "w-full rounded-control border bg-surface-lowest px-3 text-body text-on-surface transition-colors duration-[var(--duration-state)] focus:border-primary focus:outline-2 focus:outline-offset-0 focus:outline-primary/25";
+  "w-full rounded-control border bg-surface-lowest px-3 text-field text-on-surface transition-colors duration-[var(--duration-state)] focus:border-primary focus:outline-2 focus:outline-offset-0 focus:outline-primary/25";
 
 function FieldShell({
   id,
