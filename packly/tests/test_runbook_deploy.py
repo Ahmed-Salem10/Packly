@@ -3,8 +3,9 @@
 restored database (7.2).
 
 Opt-in (``docker`` marker). The documented shell blocks run unchanged, in
-order, in one root shell, inside a throwaway container of the production
-image without network. Only the operator's part is supplied: the ``<...>``
+order, in one root shell, inside a throwaway container without network. It
+stands for the server, so it is the plain base image, which has ``openssl``;
+the production images do not. Only the operator's part is supplied: the ``<...>``
 values, and the edits of ``prod.env`` the text asks for. ``docker``, ``git``,
 ``systemctl`` and ``journalctl`` are stand-ins that keep a small state (what
 runs, which release is current) and enforce what matters here: compose's
@@ -14,7 +15,6 @@ required variables, and a scanner that is not root.
 from __future__ import annotations
 
 import json
-import os
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -27,7 +27,12 @@ from tests.docker_helpers import docker, must, remove_container, unique
 pytestmark = pytest.mark.docker
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE = os.environ.get("PACKLY_IMAGE", "packly:ci")
+# The pinned base of packly/Dockerfile: Debian with Python and openssl.
+IMAGE = re.findall(
+    r"^FROM (python:\S+@sha256:[0-9a-f]{64}) AS builder$",
+    (ROOT / "packly/Dockerfile").read_text("utf-8"),
+    re.MULTILINE,
+)[0]
 RUNBOOK = (ROOT / "docs/operations/production-selfhosted.md").read_text("utf-8")
 FILES = [
     "deploy/.env.prod.example",
