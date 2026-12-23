@@ -2455,7 +2455,9 @@ deployment are **not** part of Phase 7; they are the next milestone (see
   libstdc++ in the postgres image. **Later the same day:** the server is built
   without XML and JIT, so libxml2 and libLLVM are gone and nothing is pending.
 - **Landing page:** the product photographs are removed (their rights could
-  not be verified); the page uses Packly's own drawings.
+  not be verified); the page uses Packly's own drawings. **2026-12-23:** the
+  founder confirmed the photographs are theirs; the page with its photographs
+  is restored.
 - **Review deployment:** an optional overlay (`deploy/review/`) opens the site
   to invited reviewers only (`docs/operations/review-deployment.md`).
 - **Browser tests:** WebKit runs against the production build. BT10 itself is
