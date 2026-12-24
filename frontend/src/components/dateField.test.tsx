@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -67,6 +67,20 @@ describe("date and time fields", () => {
     await user.click(screen.getByRole("button", { name: "فتح التقويم" }));
     await user.keyboard("{ArrowRight}{Enter}");
     expect(onValue).not.toHaveBeenCalled();
+  });
+
+  it("replaces the whole date when typing over it", async () => {
+    const user = userEvent.setup();
+    const onValue = vi.fn();
+    render(<Host onValue={onValue} />);
+    const input = screen.getByLabelText<HTMLInputElement>("التاريخ");
+    act(() => {
+      input.focus();
+    });
+    expect(input).toHaveValue("2027-01-10");
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 10]);
+    await user.keyboard("2027-02-05");
+    expect(onValue).toHaveBeenLastCalledWith("2027-02-05");
   });
 
   it("shows what will be sent once half-typed text loses the focus", async () => {

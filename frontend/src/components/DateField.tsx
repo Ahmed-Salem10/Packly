@@ -37,10 +37,18 @@ function PickerField({
   panel: ReactNode;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const editing = draft !== null;
+  // Taking the focus swaps "30 ديسمبر 2026" for "2026-12-30", which drops the
+  // selection: without this, what is typed next is added to the old value.
+  useLayoutEffect(() => {
+    if (editing) input.current?.select();
+  }, [editing]);
   const root = useRef<HTMLDivElement>(null);
   return (
     <div ref={root} className={cx("min-w-0", className)}>
       <TextField
+        ref={input}
         label={label}
         error={error}
         autoComplete="off"
