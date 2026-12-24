@@ -19,6 +19,7 @@ import {
   PlusIcon,
   SunIcon,
 } from "../components/icons";
+import { HelpLink } from "../components/HelpButton";
 import { Notice, buttonClass, cx } from "../components/ui";
 import { useMyInvitations } from "../features/invitations/queries";
 import { unreadLabel } from "../features/notifications/labels";
@@ -87,7 +88,7 @@ export function AppShell({ me }: { me: Me }) {
           <InvitationsLink />
           <UserMenu me={me} />
         </header>
-        <main id="main" className="mx-auto w-full max-w-[90rem] flex-1 px-4 pb-[calc(6rem+var(--bottom-bar,0px))] pt-4 sm:px-6 sm:pt-6">
+        <main id="main" data-app="" className="mx-auto w-full max-w-[90rem] flex-1 px-4 pb-[calc(6rem+var(--bottom-bar,0px))] pt-4 sm:px-6 sm:pt-6">
           <Outlet />
         </main>
       </div>
@@ -184,6 +185,7 @@ function SidebarContent({
           ))}
         </nav>
       )}
+      <HelpLink />
     </div>
   );
 }

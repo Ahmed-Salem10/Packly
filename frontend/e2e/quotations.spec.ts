@@ -85,7 +85,7 @@ test("B-A (quotations): listing, invite, accept, draft by a member, submit by th
     await expectAccessible(m, "quotation editor");
     await form.getByRole("button", { name: "حفظ المسودة" }).click();
     await expect(m.getByText("حُفظت المسودة. الإجماليات المعروضة أدناه من الخادم.")).toBeVisible();
-    await expect(m.getByText(/٢٬٨٥٠٫٠٠/)).toBeVisible(); // 2,500 + 14 % VAT, from the server
+    await expect(m.getByText(/2,850\.00/)).toBeVisible(); // 2,500 + 14 % VAT, from the server
     await expect(m.getByRole("button", { name: "إرسال العرض" })).toBeDisabled();
     await expect(m.getByText(/الإرسال والسحب: هذا الإجراء متاح لمالك المنشأة فقط/)).toBeVisible();
 
@@ -102,8 +102,8 @@ test("B-A (quotations): listing, invite, accept, draft by a member, submit by th
     // they arrive, PD5-21) show the total as stated by the factory.
     await b.reload();
     await expect(invited.getByText("عرض مُرسل (مراجعة 1)")).toBeVisible();
-    await expect(invited.getByText(/٢٬٨٥٠/)).toHaveCount(0);
-    await expect(b.getByRole("list", { name: "العروض المستلمة" }).getByText(/٢٬٨٥٠٫٠٠/)).toBeVisible();
+    await expect(invited.getByText(/2,850/)).toHaveCount(0);
+    await expect(b.getByRole("list", { name: "العروض المستلمة" }).getByText(/2,850\.00/)).toBeVisible();
     await expectAccessible(b, "RFQ with invitations");
   } finally {
     await Promise.all(opened.map((a) => a.close()));

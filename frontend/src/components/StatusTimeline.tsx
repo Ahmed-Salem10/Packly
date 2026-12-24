@@ -11,7 +11,7 @@ export interface TimelineEvent {
   details?: ReactNode;
 }
 
-const DATE = new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium", timeStyle: "short" });
+const DATE = new Intl.DateTimeFormat("ar-EG-u-nu-latn", { dateStyle: "medium", timeStyle: "short" });
 
 export function formatDate(iso: string): string {
   return DATE.format(new Date(iso));

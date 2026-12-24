@@ -178,7 +178,7 @@ function Editor({ design, onReload }: { design: Design; onReload: () => void }) 
         height_mm: doc.product === "food_wrap" ? null : doc.size.height_mm,
         // A photo has more colours than can be counted here.
         colors: colors <= 12 && imageIds(doc).length === 0 ? colors : null,
-        file: { id: stored.id, filename: stored.filename },
+        file: { id: stored.id, filename: stored.filename, size: stored.size_bytes },
       };
       await navigate(`/o/${orgId}/rfqs/new`, { state: { design: handoff } });
     });

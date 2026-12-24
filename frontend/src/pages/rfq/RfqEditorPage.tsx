@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import type { Rfq, RfqItemWrite, RfqWrite, Vocabulary } from "../../api/http";
 import { api, ApiError } from "../../api/http";
+import { DateField, TimeField, cairoToday } from "../../components/DateField";
+import { FileCard, isImageName } from "../../components/FileCard";
 import { FileDropzone } from "../../components/FileDropzone";
 import { SelectField, TextAreaField } from "../../components/forms";
 import { BagIcon, BoxIcon, CupIcon, LayersIcon, PlusIcon, TrashIcon, WrapIcon } from "../../components/icons";
@@ -14,6 +16,7 @@ import {
   cairoWallToInstant,
   toCairoIso,
 } from "../../features/cairoTime";
+import { ProtectedImage } from "../../features/files/ProtectedImage";
 import type { Handoff } from "../../features/designs/handoff";
 import { readHandoff } from "../../features/designs/handoff";
 import { UNITS } from "../../features/rfq/labels";
@@ -65,6 +68,7 @@ interface Attachment {
   file_id: string;
   filename: string;
   item_position: number | null;
+  size_bytes?: number;
 }
 
 interface Form {
@@ -136,6 +140,7 @@ function fromRfq(rfq: Rfq | undefined): Form {
     attachments: (rfq?.attachments ?? []).map((a) => ({
       file_id: a.file_id,
       filename: a.filename,
+      size_bytes: a.size_bytes,
       item_position: a.item_position,
     })),
   };
@@ -158,7 +163,7 @@ export function fromDesign(design: Handoff, packagingTypeId: string): Form {
         colors_count: design.colors?.toString() ?? "",
       },
     ],
-    attachments: [{ file_id: design.file.id, filename: design.file.filename, item_position: null }],
+    attachments: [{ file_id: design.file.id, filename: design.file.filename, size_bytes: design.file.size, item_position: null }],
   };
 }
 
@@ -358,6 +363,7 @@ function EditorForm({
             {
               file_id: stored.id,
               filename: stored.filename,
+              size_bytes: stored.size_bytes,
               item_position: null,
             },
           ],
@@ -519,12 +525,12 @@ function EditorForm({
               set({ delivery_address: e.target.value });
             }}
           />
-          <TextField
+          <DateField
             label="تاريخ التسليم المطلوب"
-            type="date"
+            min={cairoToday()}
             value={form.target_delivery_date}
-            onChange={(e) => {
-              set({ target_delivery_date: e.target.value });
+            onChange={(date) => {
+              set({ target_delivery_date: date });
             }}
           />
           <fieldset className="flex flex-col gap-2">
@@ -532,21 +538,22 @@ function EditorForm({
               آخر موعد لاستلام العروض (بتوقيت القاهرة)
             </legend>
             <div className="flex gap-2">
-              <TextField
+              <DateField
                 label="التاريخ"
-                type="date"
+                className="flex-1"
+                min={cairoToday()}
                 value={form.deadline_date}
                 error={errors.deadline}
-                onChange={(e) => {
-                  set({ deadline_date: e.target.value });
+                onChange={(date) => {
+                  set({ deadline_date: date });
                 }}
               />
-              <TextField
+              <TimeField
                 label="الوقت"
-                type="time"
+                className="w-32"
                 value={form.deadline_time}
-                onChange={(e) => {
-                  set({ deadline_time: e.target.value });
+                onChange={(time) => {
+                  set({ deadline_time: time });
                 }}
               />
             </div>
@@ -885,44 +892,54 @@ function EditorForm({
         />
         <ul className="flex flex-col gap-2">
           {form.attachments.map((a, ai) => (
-            <li key={a.file_id} className="flex flex-wrap items-end gap-3">
-              <span className="text-body break-all">{a.filename}</span>
-              <SelectField
-                label="مرتبط بالبند"
-                value={a.item_position?.toString() ?? ""}
-                onChange={(e) => {
-                  set({
-                    attachments: form.attachments.map((x, j) =>
-                      j === ai
-                        ? {
-                            ...x,
-                            item_position: e.target.value
-                              ? Number(e.target.value)
-                              : null,
-                          }
-                        : x,
-                    ),
-                  });
-                }}
+            <li key={a.file_id}>
+              <FileCard
+                filename={a.filename}
+                size={a.size_bytes}
+                thumbnail={
+                  isImageName(a.filename) ? (
+                    <ProtectedImage orgId={orgId} fileId={a.file_id} alt="" className="size-full object-cover" />
+                  ) : undefined
+                }
               >
-                <option value="">الطلب كله</option>
-                {form.items.map((_, i) => (
-                  <option key={i} value={i + 1}>
-                    البند {i + 1}
-                  </option>
-                ))}
-              </SelectField>
-              <Button
-                variant="ghost"
-                aria-label={`إزالة ${a.filename}`}
-                onClick={() => {
-                  set({
-                    attachments: form.attachments.filter((_, j) => j !== ai),
-                  });
-                }}
-              >
-                <TrashIcon size={16} />
-              </Button>
+                <SelectField
+                  label="مرتبط بالبند"
+                  className="min-w-32"
+                  value={a.item_position?.toString() ?? ""}
+                  onChange={(e) => {
+                    set({
+                      attachments: form.attachments.map((x, j) =>
+                        j === ai
+                          ? {
+                              ...x,
+                              item_position: e.target.value
+                                ? Number(e.target.value)
+                                : null,
+                            }
+                          : x,
+                      ),
+                    });
+                  }}
+                >
+                  <option value="">الطلب كله</option>
+                  {form.items.map((_, i) => (
+                    <option key={i} value={i + 1}>
+                      البند {i + 1}
+                    </option>
+                  ))}
+                </SelectField>
+                <Button
+                  variant="ghost"
+                  aria-label={`إزالة ${a.filename}`}
+                  onClick={() => {
+                    set({
+                      attachments: form.attachments.filter((_, j) => j !== ai),
+                    });
+                  }}
+                >
+                  <TrashIcon size={16} />
+                </Button>
+              </FileCard>
             </li>
           ))}
         </ul>

@@ -295,3 +295,9 @@ export const RulerIcon = (p: IconProps) => (
     <path d="M3.500 8.500h17v7h-17zM7.500 8.500v3M11.500 8.500v4M15.500 8.500v3" />
   </Icon>
 );
+
+export const CalendarIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4" />
+  </Icon>
+);

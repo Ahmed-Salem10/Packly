@@ -158,6 +158,23 @@
   }
 }
 
+/* In the app the menu carries the help link, so nothing floats over fields. */
+:root:has([data-app]) [data-help] {
+  display: none;
+}
+
+/* Pages and panels settle into place. No fading: text is readable from the
+   first frame, and reduced motion (below) turns it off. */
+@keyframes settle {
+  from {
+    transform: translateY(10px);
+  }
+}
+[data-app] > *,
+[data-picker] {
+  animation: settle var(--duration-enter) var(--ease-enter);
+}
+
 /* iOS Safari zooms the page into a focused field whose text is under 16px and
    stays zoomed, which cuts off the sides of the page. */
 @media (pointer: coarse) {

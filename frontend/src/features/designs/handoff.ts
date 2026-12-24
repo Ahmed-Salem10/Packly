@@ -9,7 +9,7 @@ export const handoffSchema = z.object({
     width_mm: z.number(),
     height_mm: z.number().nullable(),
     colors: z.number().nullable(),
-    file: z.object({ id: z.string(), filename: z.string() }),
+    file: z.object({ id: z.string(), filename: z.string(), size: z.number() }),
   }),
 });
 export type Handoff = z.infer<typeof handoffSchema>["design"];
