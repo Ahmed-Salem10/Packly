@@ -28,6 +28,7 @@ export function CreateOrganizationPage() {
   const queryClient = useQueryClient();
   const { data: me } = useMe();
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
   const form = useForm<z.input<typeof createSchema>, unknown, z.output<typeof createSchema>>({
     resolver: zodResolver(createSchema),
     defaultValues: { name: "", address: "" },
@@ -41,6 +42,7 @@ export function CreateOrganizationPage() {
         ...(address === "" ? {} : { address }),
       });
       const id = created.organization.id;
+      setDone(true);
       queryClient.setQueryData(orgKey(id), created);
       await queryClient.invalidateQueries({ queryKey: ME_KEY });
       rememberOrg(id);
@@ -51,7 +53,9 @@ export function CreateOrganizationPage() {
   });
   const errors = form.formState.errors;
   // While creating, /v1/me refreshes before the page changes: keep the form.
-  const types = form.formState.isSubmitting || !me ? (["buyer", "factory"] as const) : creatableTypes(me.memberships);
+  // Submitting ends a moment before the page changes: `done` covers that gap,
+  // or the redirect below would replace the page that says it was created.
+  const types = done || form.formState.isSubmitting || !me ? (["buyer", "factory"] as const) : creatableTypes(me.memberships);
   // A brand owner already has their one organization: go straight into it.
   if (types.length === 0) {
     const own = me?.memberships.find((m) => m.role === "owner" && m.organization.type === "buyer");
