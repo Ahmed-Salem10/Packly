@@ -353,14 +353,23 @@ function Delete({ orgId, name, blockers }: { orgId: string; name: string; blocke
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [test, setTest] = useState(false);
   const [typed, setTyped] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Files alone do not make an account real; anything else does.
+  const kept = blockers.filter((b) => b !== "files");
+  const ask = (testAccount: boolean) => {
+    setTest(testAccount);
+    setTyped("");
+    setError(null);
+    setOpen(true);
+  };
   const run = async () => {
     setPending(true);
     setError(null);
     try {
-      await api.accounts.deleteOrganization(orgId);
+      await api.accounts.deleteOrganization(orgId, test);
       await queryClient.invalidateQueries({ queryKey: [...ADMIN_KEY, "organizations"] });
       void navigate("/admin/organizations", { replace: true });
     } catch (e) {
@@ -373,24 +382,39 @@ function Delete({ orgId, name, blockers }: { orgId: string; name: string; blocke
       <h3 className="text-label font-bold">الحذف النهائي</h3>
       {blockers.length > 0 ? (
         <p className="text-body-sm text-on-surface-variant">
-          غير متاح لأن على المنشأة: {blockers.map((b) => BLOCKER[b]).join("، ")}. استخدم الإيقاف بدلًا منه.
+          غير متاح لأن على المنشأة: {blockers.map((b) => BLOCKER[b]).join("، ")}.{kept.length > 0 && " استخدم الإيقاف بدلًا منه."}
         </p>
       ) : (
         <>
           <p className="text-body-sm text-on-surface-variant">
             يحذف المنشأة وملفها نهائيًا. حسابات الأشخاص نفسها تفضل موجودة.
           </p>
-          <Button variant="danger" className="self-start" onClick={() => { setOpen(true); }}>
+          <Button variant="danger" className="self-start" onClick={() => { ask(false); }}>
             حذف المنشأة نهائيًا
+          </Button>
+        </>
+      )}
+      {kept.length === 0 && (
+        <>
+          <h4 className="pt-2 text-label font-bold">حساب تجريبي؟</h4>
+          <p className="text-body-sm text-on-surface-variant">
+            يمسح المنشأة وملفاتها وتصميماتها، وحسابات أعضائها اللي مالهمش منشأة تانية.
+          </p>
+          <Button variant="danger" className="self-start" onClick={() => { ask(true); }}>
+            مسح الحساب التجريبي
           </Button>
         </>
       )}
       <ConfirmDialog
         open={open}
         onOpenChange={setOpen}
-        title="حذف المنشأة نهائيًا"
-        description="لا يمكن التراجع عن الحذف. اكتب اسم المنشأة للتأكيد."
-        confirmLabel="حذف نهائي"
+        title={test ? "مسح الحساب التجريبي" : "حذف المنشأة نهائيًا"}
+        description={
+          test
+            ? "هتتمسح المنشأة وملفاتها وتصميماتها، وإيميلات أعضائها اللي مالهمش منشأة تانية. لا يمكن التراجع. اكتب اسم المنشأة للتأكيد."
+            : "لا يمكن التراجع عن الحذف. اكتب اسم المنشأة للتأكيد."
+        }
+        confirmLabel={test ? "مسح نهائي" : "حذف نهائي"}
         pending={pending}
         error={error}
         confirmDisabled={typed.trim() !== name}

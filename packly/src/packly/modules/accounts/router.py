@@ -157,9 +157,18 @@ async def cancel_subscription(
     dependencies=[Depends(admin_flood_limit)],
     responses={**_WRITE, 409: {"description": "organization_in_use, with blockers"}},
 )
-async def delete_organization(org_id: uuid.UUID, staff: StaffOwner, db: Db) -> None:
-    """Permanent. Refused when the organization has anything to keep."""
-    await _commit(db, service.delete_organization(db, staff.user_id, org_id))
+async def delete_organization(
+    org_id: uuid.UUID, staff: StaffOwner, db: Db, test_account: bool = False
+) -> None:
+    """Permanent. Refused when the organization has anything to keep.
+    ``test_account=true`` also deletes its files, and its members' accounts
+    when they belong to no other organization."""
+    await _commit(
+        db,
+        service.delete_organization(
+            db, staff.user_id, org_id, test_account=test_account
+        ),
+    )
 
 
 @router.get(

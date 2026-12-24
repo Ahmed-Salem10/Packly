@@ -169,6 +169,8 @@ export interface paths {
         /**
          * Delete Organization
          * @description Permanent. Refused when the organization has anything to keep.
+         *     ``test_account=true`` also deletes its files, and its members' accounts
+         *     when they belong to no other organization.
          */
         delete: operations["delete_organization_v1_admin_organizations__org_id__delete"];
         options?: never;
@@ -6820,7 +6822,9 @@ export interface operations {
     };
     delete_organization_v1_admin_organizations__org_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                test_account?: boolean;
+            };
             header?: never;
             path: {
                 org_id: string;

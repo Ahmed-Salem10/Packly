@@ -4,11 +4,11 @@ import { BuildingIcon, FactoryIcon, PlusIcon } from "../../components/icons";
 import { Card, buttonClass } from "../../components/ui";
 import { MyInvitationsList } from "../invitations/MyInvitations";
 
-/** Only for someone with no organization yet; everyone else goes straight into theirs. */
+/** Only for someone with no organization yet; everyone else, and Packly's team, goes straight in. */
 export function WelcomePage() {
   const { data: me } = useMe();
   if (!me) return null;
-  if (me.memberships.length > 0) return <Navigate to="/" replace />;
+  if (me.memberships.length > 0 || me.staff) return <Navigate to="/" replace />;
   const firstName = me.user.name.trim().split(/\s+/)[0] ?? me.user.name;
   return (
     <div className="flex max-w-3xl flex-col gap-6">

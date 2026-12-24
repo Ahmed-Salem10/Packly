@@ -8,6 +8,7 @@ from sqlalchemy import func, select, text, update
 
 from packly.core.audit import AuditEvents
 from packly.modules.accounts import reminders, service
+from packly.modules.files.models import Files
 from packly.modules.identity.models import (
     Memberships,
     MembershipType,
@@ -31,6 +32,7 @@ from tests.phase5.conftest import (
     published_rfq,
     quoted,
 )
+from tests.phase5.test_designs import DOCUMENT
 from tests.phase5.test_rfq_constraints import MIGRATION, _load, _run
 
 
@@ -535,6 +537,116 @@ async def test_delete_is_refused_when_there_is_anything_to_keep(
     r = await client.delete(admin(actors, "b", ""), headers=staff["owner"])
     assert r.json()["details"]["blockers"] == ["rfqs"]
     assert await db_session.get(Organizations, actors.orgs["f"]) is not None
+
+
+async def add_file(db, org, *, status="active") -> uuid.UUID:
+    row = Files(
+        organization_id=org,
+        filename="a.png",
+        content_type="image/png",
+        size_bytes=10,
+        sha256="0" * 64,
+        status=status,
+        deleted_at=datetime.now(UTC) if status == "deleted" else None,
+    )
+    db.add(row)
+    await db.commit()
+    return row.id
+
+
+async def people(db, org) -> set[uuid.UUID]:
+    return set(
+        await db.scalars(
+            select(Memberships.user_id).where(Memberships.organization_id == org)
+        )
+    )
+
+
+async def left(db, ids) -> set[uuid.UUID]:
+    return set(await db.scalars(select(Users.id).where(Users.id.in_(ids))))
+
+
+async def test_delete_a_test_account(client, db_session, actors, staff):
+    org, other = actors.orgs["b"], actors.orgs["c"]
+    r = await client.post(
+        f"/v1/organizations/{org}/designs",
+        json={"name": "تجربة", "document": DOCUMENT},
+        headers=actors.h("b_owner"),
+    )
+    assert r.status_code == 201, r.text
+    mine = [await add_file(db_session, org)]
+    mine.append(await add_file(db_session, org, status="deleted"))
+    kept = await add_file(db_session, other)
+    # This member also belongs to another organization: their account stays.
+    shared = actors.users["b_member"]
+    db_session.add(
+        Memberships(user_id=shared, organization_id=other, role=MembershipType.viewer)
+    )
+    await db_session.commit()
+    members, others = await people(db_session, org), await people(db_session, other)
+    assert len(members) > 1
+
+    # Without saying it is a test account, the files are still kept.
+    r = await client.delete(admin(actors, "b", ""), headers=staff["owner"])
+    assert r.json()["details"]["blockers"] == ["files"]
+    url = admin(actors, "b", "?test_account=true")
+    r = await client.delete(url, headers=staff["member"])
+    assert r.status_code == 403
+    r = await client.delete(url, headers=staff["owner"])
+    assert r.status_code == 204, r.text
+
+    assert await db_session.get(Organizations, org, populate_existing=True) is None
+    files = await db_session.scalars(
+        select(Files.id).where(Files.id.in_([*mine, kept]))
+    )
+    assert list(files) == [kept]
+    assert await left(db_session, members | others) == others
+    assert shared in others
+    assert (await actions(db_session, org))[-1] == "organization.deleted"
+    r = await client.get("/v1/me", headers=actors.h("b_owner"))
+    assert r.status_code == 401
+    r = await client.get("/v1/me", headers=actors.h("b_member"))
+    assert r.status_code == 200
+
+
+async def test_a_test_account_with_real_records_is_refused(
+    client, db_session, actors, staff, vocab
+):
+    await quoted(client, actors, vocab, db_session)
+    await subscribe(client, actors, staff)
+    for org, blockers in (
+        ("f", ["invitations", "verification", "payments"]),
+        ("b", ["rfqs"]),
+    ):
+        await add_file(db_session, actors.orgs[org])
+        members = await people(db_session, actors.orgs[org])
+        r = await client.delete(
+            admin(actors, org, "?test_account=true"), headers=staff["owner"]
+        )
+        assert r.status_code == 409, r.text
+        assert r.json()["details"]["blockers"] == blockers
+        assert await left(db_session, members) == members
+
+
+async def test_a_staff_member_survives_their_test_account(
+    client, db_session, actors, staff, vocab
+):
+    org = actors.orgs["f"]
+    await make_factory(db_session, org, vocab, verified=False)
+    helper = actors.users["f_owner"]
+    db_session.add(
+        Memberships(
+            user_id=helper,
+            organization_id=actors.orgs["staff"],
+            role=MembershipType.viewer,
+        )
+    )
+    await db_session.commit()
+    r = await client.delete(
+        admin(actors, "f", "?test_account=true"), headers=staff["owner"]
+    )
+    assert r.status_code == 204, r.text
+    assert await left(db_session, {helper}) == {helper}
 
 
 # ───────────────────────── staff directory ─────────────────────────
