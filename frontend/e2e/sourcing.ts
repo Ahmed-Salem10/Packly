@@ -57,7 +57,7 @@ export async function publishedRfq(
 ): Promise<string> {
   await p.goto(`/o/${orgId}/rfqs/new`);
   await p.getByLabel("عنوان الطلب").fill(title);
-  await p.getByLabel("نوع التغليف").first().selectOption({ index: 1 });
+  await p.getByRole("group", { name: "نوع التغليف" }).getByRole("radio").first().check();
   await p.getByLabel("محافظة التسليم").selectOption({ index: 1 });
   await p.getByLabel("تاريخ التسليم المطلوب").fill(cairoDate(20));
   await p.getByLabel("التاريخ", { exact: true }).fill(deadline.date);

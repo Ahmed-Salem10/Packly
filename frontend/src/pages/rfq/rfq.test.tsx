@@ -389,6 +389,8 @@ describe("F-02 lifecycle dialogs by role", () => {
           quote_deadline: "2026-12-01T10:00:00Z",
           quote_deadline_cairo: "2026-12-01T12:00:00+02:00",
           item_count: 1,
+          quotation_count: 0,
+          lowest_total: null,
           created_at: "2026-11-20T10:00:00Z",
           updated_at: "2026-11-20T10:00:00Z",
         },

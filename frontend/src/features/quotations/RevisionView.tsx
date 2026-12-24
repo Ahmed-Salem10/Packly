@@ -44,7 +44,7 @@ export function RevisionView({
     .filter(Boolean)
     .join(" — ");
   return (
-    <Card className="flex flex-col gap-4">
+    <Card className="flex flex-col gap-4 p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-title font-semibold">المراجعة {revision.revision_no}</h3>
         {state && <Badge tone={state.tone}>{state.label}</Badge>}

@@ -24,6 +24,10 @@ USER_SCOPED = {
     ("InvitationRepository", "list_for_invitee"): "the caller's own invitations",
     ("MembershipRepository", "get_user_memberships"): "the caller's own memberships",
     ("MembershipRepository", "list_for_me"): "the caller's own memberships",
+    (
+        "MembershipRepository",
+        "owned_types",
+    ): "one-organization rule: every org a user owns",
     ("MembershipRepository", "user_is_platform_staff"): "staff check for the caller",
 }
 
@@ -59,6 +63,7 @@ INVENTORY = {
         "list_members_page",
         "member_list_row",
         "membership_row",
+        "owned_types",
         "set_role",
         "update_membership",
         "user_is_platform_staff",

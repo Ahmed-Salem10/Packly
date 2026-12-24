@@ -1,4 +1,4 @@
-import type { OrgType, Role } from "../../api/http";
+import type { Me, OrgType, Role } from "../../api/http";
 
 /** Arabic terms (Part C, O10). */
 export const ROLE_LABEL: Record<Role, string> = {
@@ -12,6 +12,17 @@ export const TYPE_LABEL: Record<OrgType, string> = {
   factory: "مصنع",
   staff: "فريق Packly",
 };
+
+/**
+ * What this user may still create: a brand owner has one organization only, so
+ * owning a buyer rules out everything and owning a factory rules out a buyer.
+ * Memberships by invitation do not count. The server decides.
+ */
+export function creatableTypes(memberships: Me["memberships"]): ("buyer" | "factory")[] {
+  const owned = memberships.filter((m) => m.role === "owner").map((m) => m.organization.type);
+  if (owned.includes("buyer")) return [];
+  return owned.includes("factory") ? ["factory"] : ["buyer", "factory"];
+}
 
 const LAST_ORG = "packly.lastOrg";
 

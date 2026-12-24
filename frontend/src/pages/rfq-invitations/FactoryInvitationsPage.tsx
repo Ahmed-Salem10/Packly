@@ -56,7 +56,7 @@ function List() {
       ) : page.isError ? (
         <LoadError error={page.error} onRetry={() => void page.refetch()} />
       ) : page.data.items.length === 0 ? (
-        <Card>
+        <Card className="p-5">
           <p className="text-body text-on-surface-variant">لا توجد دعوات بعد.</p>
         </Card>
       ) : (
@@ -66,7 +66,7 @@ function List() {
             const q = inv.quotation_status ? QUOTATION_STATUS[inv.quotation_status] : null;
             return (
               <li key={inv.id}>
-                <Card className="flex flex-wrap items-center justify-between gap-3">
+                <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
                   <div className="flex flex-col gap-1">
                     <Link
                       to={`/o/${organization.id}/rfq-invitations/${inv.id}`}

@@ -1100,6 +1100,63 @@ export interface paths {
         patch: operations["update_organization_v1_organizations__org_id__patch"];
         trace?: never;
     };
+    "/v1/organizations/{org_id}/buyer-dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Buyer Dashboard
+         * @description Counts, the last six months and the newest events, for the buyer home.
+         */
+        get: operations["buyer_dashboard_v1_organizations__org_id__buyer_dashboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/designs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Designs */
+        get: operations["list_designs_v1_organizations__org_id__designs_get"];
+        put?: never;
+        /** Create Design */
+        post: operations["create_design_v1_organizations__org_id__designs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/designs/{design_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Design */
+        get: operations["get_design_v1_organizations__org_id__designs__design_id__get"];
+        /** Replace Design */
+        put: operations["replace_design_v1_organizations__org_id__designs__design_id__put"];
+        post?: never;
+        /** Delete Design */
+        delete: operations["delete_design_v1_organizations__org_id__designs__design_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{org_id}/factory": {
         parameters: {
             query?: never;
@@ -2618,6 +2675,21 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** BuyerDashboard */
+        BuyerDashboard: {
+            /** Active Orders */
+            active_orders: number;
+            /** Activity */
+            activity: components["schemas"]["DashboardEvent"][];
+            /** First Quotation Hours */
+            first_quotation_hours: number | null;
+            /** Months */
+            months: components["schemas"]["DashboardMonth"][];
+            /** Quotations */
+            quotations: number;
+            /** Rfqs */
+            rfqs: number;
+        };
         /** BuyerInvitationRead */
         BuyerInvitationRead: {
             /** Decline Note */
@@ -3178,6 +3250,41 @@ export interface components {
             /** Rfq Items */
             rfq_items: number;
         };
+        /** DashboardEvent */
+        DashboardEvent: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Factory Name */
+            factory_name?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "rfq_published" | "quotation_received" | "order";
+            /** Number */
+            number: number;
+            /** Order Status */
+            order_status?: string | null;
+            /** Title */
+            title: string;
+        };
+        /** DashboardMonth */
+        DashboardMonth: {
+            /** Month */
+            month: string;
+            /** Quotations */
+            quotations: number;
+            /** Rfqs */
+            rfqs: number;
+        };
         /** DeadlineWrite */
         DeadlineWrite: {
             /**
@@ -3210,6 +3317,68 @@ export interface components {
             reason: "capacity" | "not_our_products" | "deadline_too_short" | "other";
             /** Version */
             version: number;
+        };
+        /** DesignDocument */
+        DesignDocument: {
+            /**
+             * Material
+             * @enum {string}
+             */
+            material: "kraft" | "white";
+            /**
+             * Product
+             * @enum {string}
+             */
+            product: "shipping_box" | "product_box" | "pizza_box" | "paper_bag" | "paper_cup" | "food_wrap" | "pouch";
+            /** Sides */
+            sides: {
+                [key: string]: components["schemas"]["SideArt"];
+            };
+            size: components["schemas"]["Size"];
+        };
+        /** DesignPage */
+        DesignPage: {
+            /** Items */
+            items: components["schemas"]["DesignRead"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** DesignRead */
+        DesignRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            document: components["schemas"]["DesignDocument"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** DesignReplace */
+        DesignReplace: {
+            document: components["schemas"]["DesignDocument"];
+            /** Name */
+            name: string;
+            /** Version */
+            version: number;
+        };
+        /** DesignWrite */
+        DesignWrite: {
+            document: components["schemas"]["DesignDocument"];
+            /** Name */
+            name: string;
         };
         /** DirectoryCapability */
         DirectoryCapability: {
@@ -3690,6 +3859,39 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** ImageLayer */
+        ImageLayer: {
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** H */
+            h: number;
+            /** Id */
+            id: string;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Rotation
+             * @default 0
+             */
+            rotation: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "image";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /**
          * InvitationCreate
@@ -4679,6 +4881,15 @@ export interface components {
              */
             password: string;
         };
+        /** Pattern */
+        Pattern: {
+            /** Color */
+            color: string;
+            /** Kind */
+            kind: string;
+            /** Scale */
+            scale: number;
+        };
         /** ProfileRead */
         ProfileRead: {
             /** Address */
@@ -5289,8 +5500,12 @@ export interface components {
             id: string;
             /** Item Count */
             item_count: number;
+            /** Lowest Total */
+            lowest_total: string | null;
             /** Number */
             number: number;
+            /** Quotation Count */
+            quotation_count: number;
             /** Quote Deadline */
             quote_deadline: string | null;
             /** Quote Deadline Cairo */
@@ -5336,10 +5551,62 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** ShapeLayer */
+        ShapeLayer: {
+            /** Color */
+            color: string;
+            /** H */
+            h: number;
+            /** Id */
+            id: string;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Rotation
+             * @default 0
+             */
+            rotation: number;
+            /** Shape */
+            shape: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "shape";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** SideArt */
+        SideArt: {
+            /** Background */
+            background?: string | null;
+            /**
+             * Layers
+             * @default []
+             */
+            layers: (components["schemas"]["TextLayer"] | components["schemas"]["ImageLayer"] | components["schemas"]["ShapeLayer"])[];
+            pattern?: components["schemas"]["Pattern"] | null;
+        };
         /** SignInOptions */
         SignInOptions: {
             /** Google */
             google: boolean;
+        };
+        /** Size */
+        Size: {
+            /** Height Mm */
+            height_mm: number;
+            /** Length Mm */
+            length_mm: number;
+            /** Width Mm */
+            width_mm: number;
         };
         /** StaffDocument */
         StaffDocument: {
@@ -5883,6 +6150,54 @@ export interface components {
             reason?: string | null;
             /** Suspended */
             suspended: boolean;
+        };
+        /** TextLayer */
+        TextLayer: {
+            /**
+             * Align
+             * @default center
+             * @enum {string}
+             */
+            align: "start" | "center" | "end";
+            /**
+             * Bold
+             * @default false
+             */
+            bold: boolean;
+            /** Color */
+            color: string;
+            /** Font */
+            font: string;
+            /** Id */
+            id: string;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Rotation
+             * @default 0
+             */
+            rotation: number;
+            /** Size */
+            size: number;
+            /**
+             * Spacing
+             * @default 0
+             */
+            spacing: number;
+            /** Text */
+            text: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "text";
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /** UnitItem */
         UnitItem: {
@@ -8861,6 +9176,13 @@ export interface operations {
                     "application/json": components["schemas"]["OrganizationDetail"];
                 };
             };
+            /** @description one_organization_only: a brand owner has one organization */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description validation_error (also for unknown fields and type staff) */
             422: {
                 headers: {
@@ -8947,6 +9269,361 @@ export interface operations {
                 content?: never;
             };
             /** @description not_found: not a member, or no such organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    buyer_dashboard_v1_organizations__org_id__buyer_dashboard_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyerDashboard"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_designs_v1_organizations__org_id__designs_get: {
+        parameters: {
+            query?: {
+                after?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignPage"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_design_v1_organizations__org_id__designs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / design_limit_reached */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_design_v1_organizations__org_id__designs__design_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                design_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_design_v1_organizations__org_id__designs__design_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                design_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignReplace"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version_mismatch / design_limit_reached */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_design_v1_organizations__org_id__designs__design_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                design_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10425,7 +11102,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description last_owner: the organization would have no owner */
+            /** @description last_owner: the organization would have no owner; member_owns_organization: the target owns another organization */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11107,7 +11784,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description self_transfer: the target is the caller; already_owner: keep_owner to an existing owner */
+            /** @description self_transfer: the target is the caller; already_owner: keep_owner to an existing owner; member_owns_organization: the target owns another organization */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11935,6 +12612,7 @@ export interface operations {
             query?: {
                 status?: ("draft" | "published" | "closed" | "awarded" | "cancelled") | null;
                 q?: string | null;
+                with_quotations?: boolean;
                 after?: string | null;
                 limit?: number;
             };

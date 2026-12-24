@@ -174,7 +174,7 @@ async def test_create_organization_allows_duplicate_names(db_session, make_user)
 
     data = OrganizationCreate(
         name=unique_name(),
-        type=OrgType.buyer,
+        type=OrgType.factory,
         address="Cairo",
     )
 

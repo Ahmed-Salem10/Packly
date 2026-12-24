@@ -11,14 +11,14 @@ afterEach(() => {
 });
 
 describe("theme", () => {
-  it("is light until chosen, and is remembered", () => {
+  it("is dark until chosen, and is remembered", () => {
     startTheme();
-    expect(root.dataset.theme).toBe("light");
-    const { result } = renderHook(() => useTheme());
-    act(() => { setTheme("dark"); });
-    expect(result.current).toBe("dark");
     expect(root.dataset.theme).toBe("dark");
-    expect(localStorage.getItem("packly-theme")).toBe("dark");
+    const { result } = renderHook(() => useTheme());
+    act(() => { setTheme("light"); });
+    expect(result.current).toBe("light");
+    expect(root.dataset.theme).toBe("light");
+    expect(localStorage.getItem("packly-theme")).toBe("light");
   });
 
   it("keeps the landing page light and goes back after it", () => {

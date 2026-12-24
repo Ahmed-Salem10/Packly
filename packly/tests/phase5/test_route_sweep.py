@@ -39,6 +39,7 @@ PHASE5_PATHS = (
     "/rfqs",
     "/rfq-invitations",
     "/orders",
+    "/buyer-dashboard",
     "/factory-directory",
     "/rfq-listing",
 )

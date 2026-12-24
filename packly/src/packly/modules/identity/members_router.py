@@ -35,6 +35,7 @@ from packly.modules.identity.service import (
     IdentityService,
     LastOwnerError,
     MembershipNotFoundError,
+    OneOrganizationOnlyError,
     OrganizationNotFoundError,
     PermissionDeniedError,
     SelfTransferError,
@@ -102,6 +103,12 @@ def _mapped(exc: Exception) -> Exception:
         )
     if isinstance(exc, AlreadyOwnerError):
         return AppError("already_owner", "This member is already an owner.", 409)
+    if isinstance(exc, OneOrganizationOnlyError):
+        return AppError(
+            "member_owns_organization",
+            "This member already owns another organization.",
+            409,
+        )
     if isinstance(exc, LastOwnerError):
         return AppError(
             "last_owner", "An organization must keep at least one owner.", 409
@@ -153,7 +160,10 @@ async def list_members(
         **_401,
         **_403,
         **_404,
-        **_conflict("last_owner: the organization would have no owner"),
+        **_conflict(
+            "last_owner: the organization would have no owner; "
+            "member_owns_organization: the target owns another organization"
+        ),
         **_422,
         **_429,
         **_503,
@@ -226,7 +236,8 @@ async def remove_member(
         **_404,
         **_conflict(
             "self_transfer: the target is the caller; "
-            "already_owner: keep_owner to an existing owner"
+            "already_owner: keep_owner to an existing owner; "
+            "member_owns_organization: the target owns another organization"
         ),
         **_422,
         **_429,

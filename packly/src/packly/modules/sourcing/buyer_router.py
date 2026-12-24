@@ -24,6 +24,7 @@ from packly.modules.files import router as files_router
 from packly.modules.files import validation
 from packly.modules.sourcing import (
     award_service,
+    dashboard_service,
     directory_service,
     invitation_service,
     quotation_service,
@@ -35,6 +36,7 @@ from packly.modules.sourcing.matching import service as suggestion_service
 from packly.modules.sourcing.schemas import (
     AwardRead,
     AwardWrite,
+    BuyerDashboard,
     BuyerInvitationRead,
     BuyerQuotationRead,
     BuyerQuotationSummary,
@@ -99,11 +101,18 @@ async def list_rfqs(
     db: Db,
     status_filter: Annotated[RfqStatus | None, Query(alias="status")] = None,
     q: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+    with_quotations: bool = False,
     after: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> RfqPage:
     items, cursor, now = await rfq_service.list_page(
-        db, ctx.org_id, status=status_filter, q=q, after=after, limit=limit
+        db,
+        ctx.org_id,
+        status=status_filter,
+        q=q,
+        with_quotations=with_quotations,
+        after=after,
+        limit=limit,
     )
     return RfqPage(items=items, next_cursor=cursor, server_time=now)
 
@@ -296,6 +305,17 @@ _INVITE: Responses = {
     },
     422: {"description": "validation_error / reason_required"},
 }
+
+dashboard_router = APIRouter(
+    prefix="/v1/organizations/{org_id}/buyer-dashboard", tags=["RFQs"]
+)
+
+
+@dashboard_router.get("", response_model=BuyerDashboard, responses=_COMMON)
+async def buyer_dashboard(ctx: BuyerViewer, db: Db) -> BuyerDashboard:
+    """Counts, the last six months and the newest events, for the buyer home."""
+    return await dashboard_service.read(db, ctx.org_id)
+
 
 directory_router = APIRouter(
     prefix="/v1/organizations/{org_id}/factory-directory", tags=["RFQs"]

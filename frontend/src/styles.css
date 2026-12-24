@@ -85,6 +85,12 @@
   --shadow-card: 0 1px 3px rgb(16 37 68 / 0.05);
   --shadow-raised: 0 6px 24px rgb(16 37 68 / 0.07);
 
+  /* The menu floats above the page, and its current item above the menu. */
+  --menu-panel: #f8fbfe;
+  --menu-item: #ffffff;
+  --shadow-menu: 0 1px 2px rgb(16 37 68 / 0.06), 0 8px 28px rgb(16 37 68 / 0.16);
+  --shadow-menu-item: 0 1px 2px rgb(16 37 68 / 0.05), 0 5px 14px rgb(16 37 68 / 0.13);
+
   --ease-out-state: ease-out;
   --ease-enter: cubic-bezier(0.2, 0, 0, 1);
   --ease-exit: cubic-bezier(0.3, 0, 1, 1);
@@ -92,7 +98,7 @@
   --duration-enter: 220ms;
   --duration-exit: 150ms;
 
-  --spacing-sidebar: 16rem;
+  --spacing-sidebar: 17rem;
   --spacing-header: 4rem;
 }
 
@@ -100,22 +106,22 @@
    Text is 4.5:1 or more on every surface it is used on, as in light. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-primary: #5fb4f7;
-  --color-primary-hover: #82c5fa;
-  --color-on-primary: #06203a;
-  --color-primary-container: #12395c;
+  --color-primary: #4aa8ff;
+  --color-primary-hover: #78bfff;
+  --color-on-primary: #03142e;
+  --color-primary-container: #113f7d;
   --color-on-primary-container: #cfe8ff;
   --color-navy: #e8f0fa;
 
-  --color-surface: #0c1623;
-  --color-surface-lowest: #132030;
-  --color-surface-low: #1b2b3f;
-  --color-surface-container: #24374f;
+  --color-surface: #040d20;
+  --color-surface-lowest: #091a38;
+  --color-surface-low: #0f2549;
+  --color-surface-container: #17335f;
   --color-on-surface: #e8f0fa;
   --color-on-surface-variant: #a9bbd1;
-  --color-outline: #6b829e;
-  --color-outline-strong: #91a7c1;
-  --color-outline-variant: #283b53;
+  --color-outline: #5f82b4;
+  --color-outline-strong: #8fabd2;
+  --color-outline-variant: #1b3763;
 
   --color-success: #3ecf96;
   --color-on-success: #04291b;
@@ -131,6 +137,25 @@
   --color-scrim: #000000;
   --shadow-card: 0 1px 3px rgb(0 0 0 / 0.3);
   --shadow-raised: 0 6px 24px rgb(0 0 0 / 0.45);
+  --menu-panel: #0a1d3f;
+  --menu-item: #163361;
+  --shadow-menu: 0 0 0 1px rgb(120 170 240 / 0.07), 0 8px 30px rgb(0 0 0 / 0.7);
+  --shadow-menu-item: inset 0 1px 0 rgb(160 200 255 / 0.12), 0 5px 14px rgb(0 0 0 / 0.45);
+}
+
+/* The welcome and page banners are navy in both themes, so their text is fixed. */
+@utility banner {
+  color: #ffffff;
+  background:
+    radial-gradient(60% 140% at 12% 100%, #1577e0 0%, transparent 70%),
+    linear-gradient(105deg, #0b3f8c 0%, #082a63 45%, #061b42 100%);
+}
+
+/* The phone bottom bar (AppShell): page padding and the help button clear it. */
+@media (width < 64rem) {
+  :root:has([data-bottom-bar]) {
+    --bottom-bar: calc(4.5rem + env(safe-area-inset-bottom));
+  }
 }
 
 /* iOS Safari zooms the page into a focused field whose text is under 16px and

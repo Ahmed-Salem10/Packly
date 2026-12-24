@@ -199,3 +199,99 @@ export const DownloadIcon = (p: IconProps) => (
     <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />
   </Icon>
 );
+
+export const TagIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3.5 11.5V4.5a1 1 0 0 1 1-1h7l9 9-8 8-9-9z" /><circle cx="8" cy="8" r="1.25" />
+  </Icon>
+);
+
+export const ClockIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" />
+  </Icon>
+);
+
+export const ChartIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 20.5h16M7 17v-6M12 17V5M17 17V9" />
+  </Icon>
+);
+
+export const SearchIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" />
+  </Icon>
+);
+
+export const ScaleIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 4v16M8 20h8M5 7h14M5 7l-2.5 6h5L5 7zM19 7l-2.5 6h5L19 7z" />
+  </Icon>
+);
+
+export const BagIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5.5 8.5h13l1 12h-15l1-12z" /><path d="M9 11V7a3 3 0 0 1 6 0v4" />
+  </Icon>
+);
+
+export const CupIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M6.5 7.5h11l-1.5 13H8l-1.5-13zM5.5 4.5h13v3h-13zM7.2 12.5h9.6" />
+  </Icon>
+);
+
+export const WrapIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 6.5c5-3 11 3 16 0v11c-5 3-11-3-16 0v-11z" /><path d="M9 6.2v10.4M15 7.4v10.4" />
+  </Icon>
+);
+
+export const BrushIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M20 4 10.5 13.5" /><path d="M9.500 12.500a3.500 3.500 0 0 0-5 3.200c0 1.800-.6 2.800-1.500 3.300 3.500 1 8 .5 8.500-3a3.400 3.400 0 0 0-2-3.500z" />
+  </Icon>
+);
+
+export const UndoIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M8.500 5 4 9.500 8.500 14" /><path d="M4 9.500h9.500a5.500 5.500 0 0 1 0 11H9" />
+  </Icon>
+);
+
+export const RedoIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M15.500 5 20 9.500 15.500 14" /><path d="M20 9.500h-9.500a5.500 5.500 0 0 0 0 11H15" />
+  </Icon>
+);
+
+export const CopyIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M9 9h11v11H9z" /><path d="M5.500 15H4V4h11v1.500" />
+  </Icon>
+);
+
+export const TextIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5 6.500V4.500h14v2M12 4.500v15M9 19.500h6" />
+  </Icon>
+);
+
+export const ShapesIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="7.500" cy="16.500" r="4" /><path d="M13.500 12.500h7v7h-7zM12 3l4.500 7h-9L12 3z" />
+  </Icon>
+);
+
+export const UpIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="m6 14 6-6 6 6" />
+  </Icon>
+);
+
+export const RulerIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3.500 8.500h17v7h-17zM7.500 8.500v3M11.500 8.500v4M15.500 8.500v3" />
+  </Icon>
+);

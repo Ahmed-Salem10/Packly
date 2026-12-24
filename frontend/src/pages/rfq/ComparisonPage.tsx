@@ -135,7 +135,7 @@ function View({ orgId, data }: { orgId: string; data: Comparison }) {
       )}
 
       {data.columns.length === 0 ? (
-        <Card>
+        <Card className="p-5">
           <p className="text-body text-on-surface-variant">لا توجد عروض مُرسلة للمقارنة بعد.</p>
         </Card>
       ) : (
@@ -388,7 +388,7 @@ function ColumnCard({
 }) {
   const r = column.revision;
   return (
-    <Card className="flex flex-col gap-3">
+    <Card className="flex flex-col gap-3 p-5">
       <div className="flex flex-col gap-1">
         <h2 className="text-title font-semibold">{column.factory.name}</h2>
         <span className="text-body-sm text-on-surface-variant">

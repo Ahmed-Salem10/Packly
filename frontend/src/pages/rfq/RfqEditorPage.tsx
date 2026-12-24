@@ -1,25 +1,37 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { SyntheticEvent } from "react";
 import { useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import type { Rfq, RfqItemWrite, RfqWrite, Vocabulary } from "../../api/http";
 import { api, ApiError } from "../../api/http";
 import { FileDropzone } from "../../components/FileDropzone";
 import { SelectField, TextAreaField } from "../../components/forms";
-import { PlusIcon, TrashIcon } from "../../components/icons";
-import { Button, Card, Notice, TextField } from "../../components/ui";
+import { BagIcon, BoxIcon, CupIcon, LayersIcon, PlusIcon, TrashIcon, WrapIcon } from "../../components/icons";
+import { PackagingArt } from "../../components/PackagingArt";
+import { Button, Card, cx, Notice, TextField } from "../../components/ui";
 import {
   cairoInputs,
   cairoWallToInstant,
   toCairoIso,
 } from "../../features/cairoTime";
+import type { Handoff } from "../../features/designs/handoff";
+import { readHandoff } from "../../features/designs/handoff";
 import { UNITS } from "../../features/rfq/labels";
 import { rfqKey, rfqsKey, useRfq } from "../../features/rfq/queries";
 import { useVocabulary, valuesOf } from "../../features/vocabulary/queries";
 import { messageFor } from "../../lib/messages";
-import { LoadError, LoadingCard, PageTitle } from "../factory/common";
+import { LoadError, LoadingCard } from "../factory/common";
 import { useOrgDetail } from "../organizations/OrgLayout";
 import { BuyerOnly, newKey } from "./common";
+
+/** Pictures for the packaging types Packly ships with; a type added later gets the box. */
+const TYPE_ICON: Partial<Record<string, typeof BoxIcon>> = {
+  box: BoxIcon,
+  bag: BagIcon,
+  cup: CupIcon,
+  food_wrap: WrapIcon,
+  flexible_packaging: LayersIcon,
+};
 
 /** `/o/:orgId/rfqs/new` and `/o/:orgId/rfqs/:rfqId/edit` (FR-RFQ-02–04, 06). */
 export function RfqEditorPage() {
@@ -126,6 +138,27 @@ function fromRfq(rfq: Rfq | undefined): Form {
       filename: a.filename,
       item_position: a.item_position,
     })),
+  };
+}
+
+/** A new request started from a design: its file, type and size are filled in. */
+export function fromDesign(design: Handoff, packagingTypeId: string): Form {
+  return {
+    ...fromRfq(undefined),
+    title: design.name.length < 3 ? `تصميم ${design.name}` : design.name.slice(0, 150),
+    packaging_type_id: packagingTypeId,
+    items: [
+      {
+        ...emptyItem(),
+        name: design.name,
+        packaging_type_id: packagingTypeId,
+        length_mm: String(design.length_mm),
+        width_mm: String(design.width_mm),
+        height_mm: design.height_mm?.toString() ?? "",
+        colors_count: design.colors?.toString() ?? "",
+      },
+    ],
+    attachments: [{ file_id: design.file.id, filename: design.file.filename, item_position: null }],
   };
 }
 
@@ -267,7 +300,13 @@ function EditorForm({
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [form, setForm] = useState<Form>(() => fromRfq(rfq));
+  const location = useLocation();
+  const design = rfq ? null : readHandoff(location.state);
+  const [form, setForm] = useState<Form>(() =>
+    design
+      ? fromDesign(design, valuesOf(vocabulary, "packaging_type").find((v) => v.code === design.packaging)?.id ?? "")
+      : fromRfq(rfq),
+  );
   const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -375,12 +414,69 @@ function EditorForm({
       onSubmit={(e) => void save(e)}
       noValidate
     >
-      <PageTitle
-        title={rfq ? "تعديل مسودة طلب التسعير" : "طلب تسعير جديد"}
-        description="المسودة تُحفظ دون نشر. يكتمل الطلب للنشر عند تعبئة نوع التغليف ومحافظة التسليم والمواعيد وبند واحد على الأقل."
-      />
+      <div className="banner flex items-end justify-between gap-6 overflow-hidden rounded-card px-5 py-6 sm:px-8">
+        <div className="flex min-w-0 flex-col gap-2">
+          <h1 className="text-headline font-bold sm:text-display">
+            {rfq ? "تعديل مسودة طلب التسعير" : "طلب تسعير جديد"}
+          </h1>
+          <p className="max-w-2xl text-body">
+            المسودة تُحفظ دون نشر. يكتمل الطلب للنشر عند تعبئة نوع التغليف ومحافظة التسليم والمواعيد وبند واحد على الأقل.
+          </p>
+          <ol aria-label="خطوات الطلب" className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+            {["تفاصيل الطلب", "المراجعة والنشر", "دعوة المصانع"].map((step, i) => (
+              <li key={step} aria-current={i === 0 ? "step" : undefined} className="flex items-center gap-2 text-label font-semibold">
+                <span
+                  aria-hidden="true"
+                  className={cx(
+                    "grid size-7 place-items-center rounded-full border border-white/70 tabular-nums",
+                    i === 0 && "bg-white text-[#084a82]",
+                  )}
+                >
+                  {i + 1}
+                </span>
+                {step}
+              </li>
+            ))}
+          </ol>
+        </div>
+        <PackagingArt only="box" className="-mb-3 hidden w-44 shrink-0 md:block" />
+      </div>
+      {design && (
+        <Notice tone="success">
+          أضفنا تصميمك «{design.name}» كملف PDF مع مقاسه إلى الطلب. أكمل الكمية والخامة وبيانات التسليم، ثم احفظ وانشر.
+        </Notice>
+      )}
       {failure && <Notice tone="error">{failure}</Notice>}
-      <Card>
+      <Card className="p-5">
+        <fieldset>
+          <legend className="mb-3 text-title font-bold">نوع التغليف</legend>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {packaging.map((v) => {
+              const Icon = TYPE_ICON[v.code] ?? BoxIcon;
+              return (
+                <label
+                  key={v.id}
+                  className="relative flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-card border border-outline bg-surface-low p-3 text-center text-label font-semibold hover:border-outline-strong has-[:checked]:border-primary has-[:checked]:bg-primary-container has-[:checked]:text-on-primary-container has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary"
+                >
+                  <input
+                    type="radio"
+                    name="packaging-type"
+                    value={v.id}
+                    checked={form.packaging_type_id === v.id}
+                    onChange={() => {
+                      set({ packaging_type_id: v.id });
+                    }}
+                    className="absolute inset-0 size-full cursor-pointer appearance-none rounded-card opacity-0"
+                  />
+                  <Icon size={30} />
+                  {v.label_ar}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      </Card>
+      <Card className="p-5">
         <div className="grid gap-4 md:grid-cols-2">
           <TextField
             label="عنوان الطلب"
@@ -391,20 +487,6 @@ function EditorForm({
               set({ title: e.target.value });
             }}
           />
-          <SelectField
-            label="نوع التغليف"
-            value={form.packaging_type_id}
-            onChange={(e) => {
-              set({ packaging_type_id: e.target.value });
-            }}
-          >
-            <option value="">اختر</option>
-            {packaging.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.label_ar}
-              </option>
-            ))}
-          </SelectField>
           <TextAreaField
             label="الوصف"
             className="md:col-span-2"
@@ -493,7 +575,7 @@ function EditorForm({
           const p = `items.${String(index)}`;
           const parent = codeOf(item.packaging_type_id);
           return (
-            <Card key={item.key}>
+            <Card key={item.key} className="p-5">
               <fieldset className="grid gap-4 md:grid-cols-3">
                 <legend className="mb-2 flex w-full items-center justify-between gap-2 text-label font-semibold">
                   <span>البند {index + 1}</span>

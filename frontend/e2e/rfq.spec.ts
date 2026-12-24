@@ -40,7 +40,7 @@ test("B-A (RFQ): draft, publish, extend, close, duplicate, cancel; owner-only ac
 
   await p.getByRole("link", { name: "طلب تسعير جديد" }).click();
   await p.getByLabel("عنوان الطلب").fill("علب بيتزا مطبوعة");
-  await p.getByLabel("نوع التغليف").first().selectOption({ index: 1 });
+  await p.getByRole("group", { name: "نوع التغليف" }).getByRole("radio").first().check();
   await p.getByLabel("محافظة التسليم").selectOption({ index: 1 });
   await p.getByLabel("تاريخ التسليم المطلوب").fill(cairo(20).date);
   const deadline = cairo(3);

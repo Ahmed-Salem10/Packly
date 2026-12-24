@@ -242,7 +242,14 @@ ROUTES: dict[tuple[str, str], str] = {
     ): "buyer_org_viewer",
     # Step 5.2: directory, invitations, quotations (E12-E27, E42). Submit,
     # withdraw and the listing are owner-only (403 owner_required).
+    ("GET", "/v1/organizations/{org_id}/buyer-dashboard"): "buyer_org_member",
     ("GET", "/v1/organizations/{org_id}/factory-directory"): "buyer_org_member",
+    # Packaging design tool.
+    ("GET", "/v1/organizations/{org_id}/designs"): "buyer_org_viewer",
+    ("POST", "/v1/organizations/{org_id}/designs"): "buyer_org_member",
+    ("GET", "/v1/organizations/{org_id}/designs/{design_id}"): "buyer_org_viewer",
+    ("PUT", "/v1/organizations/{org_id}/designs/{design_id}"): "buyer_org_member",
+    ("DELETE", "/v1/organizations/{org_id}/designs/{design_id}"): "buyer_org_member",
     # Phase 6A.5: factory suggestions (E1 flag, then BuyerMember).
     (
         "GET",

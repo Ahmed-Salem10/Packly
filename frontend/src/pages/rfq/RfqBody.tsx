@@ -20,7 +20,7 @@ export function RfqBody({
 }) {
   return (
     <>
-      <Card>
+      <Card className="p-5">
         <dl className="grid gap-3 md:grid-cols-2">
           <Field label="نوع التغليف" value={rfq.packaging_type?.label_ar} />
           <Field

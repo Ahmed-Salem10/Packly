@@ -10,7 +10,7 @@ import { Button, Card, Notice, TextField } from "../../components/ui";
 import { ROLE_LABEL, TYPE_LABEL } from "../../features/organizations/labels";
 import { orgKey } from "../../features/organizations/queries";
 import { messageFor } from "../../lib/messages";
-import { VerifiedBadge } from "./OrgHomePage";
+import { VerifiedBadge } from "./VerifiedBadge";
 import { useOrgDetail } from "./OrgLayout";
 
 const editSchema = z.object({

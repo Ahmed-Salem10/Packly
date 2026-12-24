@@ -239,6 +239,10 @@ class RfqSummary(BaseModel):
     status: RfqStatus
     effective_status: RfqStatus
     item_count: int
+    # Submitted quotations now, and the lowest total among those that offer
+    # every item (a partial offer would look cheaper than it is).
+    quotation_count: int
+    lowest_total: Decimal | None
     quote_deadline: datetime | None
     quote_deadline_cairo: str | None
     created_at: datetime
@@ -249,6 +253,32 @@ class RfqPage(BaseModel):
     items: list[RfqSummary]
     next_cursor: str | None
     server_time: datetime
+
+
+class DashboardMonth(BaseModel):
+    month: str  # YYYY-MM, a Cairo calendar month
+    rfqs: int
+    quotations: int
+
+
+class DashboardEvent(BaseModel):
+    kind: Literal["rfq_published", "quotation_received", "order"]
+    id: uuid.UUID  # the order for ``order``, otherwise the RFQ
+    number: int
+    title: str
+    factory_name: str | None = None
+    order_status: str | None = None
+    at: datetime
+
+
+class BuyerDashboard(BaseModel):
+    rfqs: int
+    quotations: int
+    active_orders: int
+    # Average time from publishing to the first quotation; none yet: null.
+    first_quotation_hours: float | None
+    months: list[DashboardMonth]
+    activity: list[DashboardEvent]
 
 
 # ───────────── Step 5.2: directory, invitations, quotations ─────────────
