@@ -89,14 +89,15 @@ function Request({ id }: { id: string }) {
       <Card className="flex flex-col gap-3 p-6">
         <h2 className="text-title font-bold">بيانات المصنع عند الإرسال</h2>
         <dl className="grid gap-3 sm:grid-cols-2">
-          {Object.entries(SNAPSHOT_LABEL).map(([key, label]) =>
-            r.profile_snapshot[key] === undefined || r.profile_snapshot[key] === null ? null : (
+          {Object.entries(SNAPSHOT_LABEL).map(([key, label]) => {
+            const value: unknown = r.profile_snapshot[key];
+            return typeof value !== "string" && typeof value !== "number" ? null : (
               <div key={key} className="flex flex-col gap-0.5">
                 <dt className="text-body-sm text-on-surface-variant">{label}</dt>
-                <dd className="text-label font-semibold break-words">{String(r.profile_snapshot[key] as string | number)}</dd>
+                <dd className="text-label font-semibold break-words">{value}</dd>
               </div>
-            ),
-          )}
+            );
+          })}
         </dl>
       </Card>
       <Documents request={r} canReview={canDecide} />

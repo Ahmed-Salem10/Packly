@@ -202,7 +202,7 @@ function View({ orgId, order }: { orgId: string; order: Order }) {
           <ul aria-label="رسوم إضافية" className="flex flex-col gap-1 text-body">
             {order.charges.map((c) => (
               <li key={c.position}>
-                {labelOf(CHARGE_KINDS, c.kind as (typeof CHARGE_KINDS)[number]["value"])}
+                {labelOf(CHARGE_KINDS, c.kind)}
                 {c.description ? ` (${c.description})` : ""}: {formatMoney(c.amount)} قبل الضريبة
               </li>
             ))}
