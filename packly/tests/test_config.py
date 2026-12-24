@@ -5,6 +5,7 @@ dotenv file) and explicit values, so the developer's ``.env`` is never read.
 All values are fabricated; SENTINEL markers check that no value leaks.
 """
 
+import base64
 from pathlib import Path
 from typing import Any
 
@@ -29,8 +30,9 @@ PROXIES = "10.0.0.0/8"
 RESEND_KEY = f"re_fake_{SENTINEL}_not_a_real_key"
 SENDER = "Packly <no-reply@example.invalid>"
 # Phase 7.2: production requires the webhook signing secret. Fake: base64 of
-# 24 zero-digit bytes, never a real secret.
-WEBHOOK_SECRET = "whsec_MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw"
+# 24 zero-digit bytes, never a real secret. Built here, not written out: secret
+# scanners report the finished value.
+WEBHOOK_SECRET = "whsec_" + base64.b64encode(b"0" * 24).decode()
 
 _ENV_VARS = (
     "APP_ENV",

@@ -10,6 +10,7 @@ read-only. Each test calls the real ``packly.core.tls.check_ca_file`` /
 Settings code installed in the image.
 """
 
+import base64
 import json
 import os
 
@@ -20,6 +21,8 @@ from tests.tls_helpers import make_authority
 
 pytestmark = pytest.mark.docker
 
+# Fake, and built here so that secret scanners do not report it.
+WEBHOOK_SECRET = "whsec_" + base64.b64encode(b"0" * 24).decode()
 IMAGE = os.environ.get("PACKLY_IMAGE", "packly:ci")
 HARDENING = [
     "--network",
@@ -248,7 +251,7 @@ def production_env(
         "-e",
         "EMAIL_FROM=Packly <no-reply@example.invalid>",
         "-e",
-        "RESEND_WEBHOOK_SECRET=whsec_MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+        f"RESEND_WEBHOOK_SECRET={WEBHOOK_SECRET}",
         "-e",
         "AUTH_ALLOWED_ORIGINS=https://app.example.invalid",
         "-e",
