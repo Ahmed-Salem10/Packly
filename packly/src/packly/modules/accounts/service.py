@@ -9,7 +9,8 @@
 * **Subscriptions**: a factory whose period ended is treated like a blocked
   one until it renews. A factory that never had a period still receives
   RFQs: the rule starts with the first period staff record for it.
-* **Delete**: only an organization with nothing to keep.
+* **Delete**: only an organization with nothing to keep. For a test account,
+  staff may also give up its uploaded files, designs and people.
 
 Every change locks the organization, and writes its audit event and its
 notices in the same transaction. Reasons and notes are never audited.
@@ -34,7 +35,12 @@ from packly.modules.accounts.schemas import (
 )
 from packly.modules.catalog.models import Factory
 from packly.modules.files.models import Files
-from packly.modules.identity.models import Organizations, OrgType
+from packly.modules.identity.models import (
+    Memberships,
+    Organizations,
+    OrgType,
+    Users,
+)
 from packly.modules.identity.repository import AdminRepository
 from packly.modules.sourcing import clock
 from packly.modules.sourcing.models import Rfq, RfqInvitation
@@ -235,12 +241,24 @@ async def delete_blockers(db: AsyncSession, org_id: uuid.UUID) -> list[str]:
 
 
 async def delete_organization(
-    db: AsyncSession, actor_id: uuid.UUID, org_id: uuid.UUID
+    db: AsyncSession,
+    actor_id: uuid.UUID,
+    org_id: uuid.UUID,
+    *,
+    test_account: bool = False,
 ) -> None:
     """Members keep their user accounts. Any reference this check does not
-    know is refused by its foreign key."""
+    know is refused by its foreign key.
+
+    ``test_account`` also deletes its files, and the accounts of members who
+    belong to no other organization (so never a staff member's). Requests,
+    verification and payments still refuse. The files' bytes have no row any
+    more: the hourly ``files.purge`` removes them as orphans.
+    """
     org = await _locked(db, org_id)
     blockers = await delete_blockers(db, org_id)
+    if test_account:
+        blockers = [b for b in blockers if b != "files"]
     if blockers:
         raise AppError(
             "organization_in_use",
@@ -249,11 +267,35 @@ async def delete_organization(
             details={"blockers": blockers},
         )
     kind = OrgType(org.type).value
+    people: list[uuid.UUID] = []
+    if test_account:
+        # Locked (after the organization, as everywhere): nobody can join
+        # another organization between the check below and the delete.
+        people = list(
+            await db.scalars(
+                select(Users.id)
+                .join(Memberships, Memberships.user_id == Users.id)
+                .where(Memberships.organization_id == org_id)
+                .order_by(Users.id)
+                .with_for_update(of=Users)
+            )
+        )
     await db.execute(
         delete(Subscriptions).where(Subscriptions.organization_id == org_id)
     )
     await db.execute(delete(Factory).where(Factory.org_id == org_id))
+    if test_account:
+        await db.execute(delete(Files).where(Files.organization_id == org_id))
     await db.execute(delete(Organizations).where(Organizations.id == org_id))
+    if people:
+        await db.execute(
+            delete(Users)
+            .where(
+                Users.id.in_(people),
+                ~exists().where(Memberships.user_id == Users.id),
+            )
+            .execution_options(synchronize_session=False)
+        )
     _audit(db, "organization.deleted", org_id, actor_id, {"type": kind})
 
 

@@ -400,8 +400,9 @@ export const api = {
       authRequest<AccountControls>("POST", `/v1/admin/organizations/${enc(orgId)}/subscriptions`, body),
     cancelSubscription: (orgId: string, id: string) =>
       authRequest<AccountControls>("POST", `/v1/admin/organizations/${enc(orgId)}/subscriptions/${enc(id)}/cancel`),
-    deleteOrganization: (orgId: string) =>
-      authRequest<undefined>("DELETE", `/v1/admin/organizations/${enc(orgId)}`),
+    /** `testAccount` also deletes its files, and its people who are in no other organization. */
+    deleteOrganization: (orgId: string, testAccount = false) =>
+      authRequest<undefined>("DELETE", `/v1/admin/organizations/${enc(orgId)}${testAccount ? "?test_account=true" : ""}`),
     subscription: (orgId: string) =>
       authRequest<FactorySubscription>("GET", `/v1/organizations/${enc(orgId)}/subscription`),
   },

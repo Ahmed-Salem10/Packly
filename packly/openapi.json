@@ -12615,7 +12615,7 @@
     },
     "/v1/admin/organizations/{org_id}": {
       "delete": {
-        "description": "Permanent. Refused when the organization has anything to keep.",
+        "description": "Permanent. Refused when the organization has anything to keep.\n``test_account=true`` also deletes its files, and its members' accounts\nwhen they belong to no other organization.",
         "operationId": "delete_organization_v1_admin_organizations__org_id__delete",
         "parameters": [
           {
@@ -12626,6 +12626,16 @@
               "format": "uuid",
               "title": "Org Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "test_account",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Test Account",
+              "type": "boolean"
             }
           }
         ],

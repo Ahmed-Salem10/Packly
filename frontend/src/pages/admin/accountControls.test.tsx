@@ -117,6 +117,26 @@ describe("account controls", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("استخدم الإيقاف");
   });
 
+  it("deletes a test account with its files, after its name is typed", async () => {
+    const user = await show({ ...open, delete_blockers: ["files"] }, "owner", "buyer");
+    const remove = vi.spyOn(api.accounts, "deleteOrganization").mockResolvedValue(undefined);
+    expect(screen.queryByRole("button", { name: "حذف المنشأة نهائيًا" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "مسح الحساب التجريبي" }));
+    const dialog = await screen.findByRole("dialog");
+    await expectNoSeriousAxeViolations(document.body);
+    const confirm = within(dialog).getByRole("button", { name: "مسح نهائي" });
+    expect(confirm).toBeDisabled();
+    await user.type(within(dialog).getByLabelText("اسم المنشأة"), "مصنع النيل");
+    await user.click(confirm);
+    expect(remove).toHaveBeenCalledWith(ORG, true);
+  });
+
+  it.each(["rfqs", "invitations", "verification", "payments"] as const)("%s keep even a test account", async (blocker) => {
+    await show({ ...open, delete_blockers: ["files", blocker] });
+    expect(screen.queryByRole("button", { name: "مسح الحساب التجريبي" })).toBeNull();
+    expect(screen.getByText(/استخدم الإيقاف بدلًا منه/)).toBeInTheDocument();
+  });
+
   it("says why an account cannot be deleted", async () => {
     await show({ ...open, delete_blockers: ["rfqs", "payments"] });
     expect(screen.getByText(/طلبات تسعير، اشتراكات مدفوعة/)).toBeInTheDocument();

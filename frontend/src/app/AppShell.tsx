@@ -148,6 +148,8 @@ function SidebarContent({
   // Staff only: the verification queue count (the server checks the role).
   const queue = useStaffQueue(Boolean(staff));
   const create = newRequestPath(active?.organization.id ?? null, active?.role, active?.organization.type);
+  // Packly's team has no start page: its own section below is the menu.
+  const groups = !active && staff ? [] : groupNav(navFor(active?.organization.id ?? null, active?.role, active?.organization.type));
   return (
     <div className="flex min-h-full flex-col gap-5 p-4">
       <div className="flex justify-center px-2 pt-1">
@@ -167,8 +169,8 @@ function SidebarContent({
           طلب جديد
         </Link>
       )}
-      <nav aria-label="التنقل الرئيسي" className="flex flex-col gap-4">
-        {groupNav(navFor(active?.organization.id ?? null, active?.role, active?.organization.type)).map((g) => (
+      {groups.length > 0 && <nav aria-label="التنقل الرئيسي" className="flex flex-col gap-4">
+        {groups.map((g) => (
           <div key={g.group ?? "home"} className="flex flex-col gap-1">
             {g.group && <span className="px-3 text-body-sm font-semibold text-on-surface-variant">{g.group}</span>}
             {g.items.map((item) => (
@@ -176,7 +178,7 @@ function SidebarContent({
             ))}
           </div>
         ))}
-      </nav>
+      </nav>}
       {staff && (
         <nav aria-label="فريق Packly" className="flex flex-col gap-1">
           <span className="px-3 text-body-sm font-semibold text-on-surface-variant">فريق Packly</span>
