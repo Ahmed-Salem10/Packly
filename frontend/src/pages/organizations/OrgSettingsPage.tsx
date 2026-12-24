@@ -42,7 +42,7 @@ export function OrgSettingsPage() {
   const detail = useOrgDetail();
   const { organization: org, role } = detail;
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <h1 className="text-headline font-bold">ملف المنشأة</h1>
         <p className="text-body text-on-surface-variant">بيانات منشأتك كما تظهر لأعضائها.</p>
@@ -177,21 +177,23 @@ function EditForm({ detail }: { detail: OrganizationDetail }) {
       <form noValidate onSubmit={(e) => void submit(e)} className="flex flex-col gap-5">
         <h2 className="text-title font-bold">تعديل البيانات</h2>
         {result && <Notice tone={result.tone}>{result.text}</Notice>}
-        <TextField
-          label="اسم المنشأة"
-          autoComplete="organization"
-          maxLength={100}
-          error={errors.name?.message}
-          {...form.register("name")}
-        />
-        <TextField
-          label="العنوان (اختياري)"
-          autoComplete="street-address"
-          maxLength={200}
-          hint="اتركه فارغاً لحذف العنوان."
-          error={errors.address?.message}
-          {...form.register("address")}
-        />
+        <div className="grid items-start gap-5 md:grid-cols-2">
+          <TextField
+            label="اسم المنشأة"
+            autoComplete="organization"
+            maxLength={100}
+            error={errors.name?.message}
+            {...form.register("name")}
+          />
+          <TextField
+            label="العنوان (اختياري)"
+            autoComplete="street-address"
+            maxLength={200}
+            hint="اتركه فارغاً لحذف العنوان."
+            error={errors.address?.message}
+            {...form.register("address")}
+          />
+        </div>
         <div>
           <Button type="submit" loading={form.formState.isSubmitting} disabled={!form.formState.isDirty}>
             حفظ التغييرات

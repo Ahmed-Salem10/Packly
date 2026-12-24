@@ -42,7 +42,7 @@ export function InvitationsPage() {
   const { organization: org, role } = useOrgDetail();
   const isOwner = role === "owner";
   return (
-    <div className="flex max-w-4xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <h1 className="text-headline font-bold">الدعوات</h1>
         <p className="text-body text-on-surface-variant">
@@ -207,7 +207,7 @@ function PendingList({ orgId }: { orgId: string }) {
             {items.map((inv) => (
               <li key={inv.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span dir="ltr" className="truncate text-start text-label font-semibold">
+                  <span dir="ltr" className="truncate text-end text-label font-semibold">
                     {inv.email}
                   </span>
                   <span className="flex flex-wrap items-center gap-2 text-body-sm text-on-surface-variant">
