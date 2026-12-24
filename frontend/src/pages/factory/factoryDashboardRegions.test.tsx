@@ -19,7 +19,7 @@ import { FactoryDashboard } from "./FactoryDashboard";
 const ORG = "0190f2b4-0000-7000-8000-000000000001";
 
 const detail: OrganizationDetail = {
-  organization: { id: ORG, name: "مصنع النيل", type: "factory", verified: false, address: null, created_at: "2026-12-05T10:00:00Z" },
+  organization: { id: ORG, name: "مصنع النيل", type: "factory", verified: false, logo_file_id: null, address: null, created_at: "2026-12-05T10:00:00Z" },
   role: "owner",
   member_count: 2,
 };

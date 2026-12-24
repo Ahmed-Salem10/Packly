@@ -331,6 +331,7 @@ class DirectoryEntry(BaseModel):
     organization_id: uuid.UUID
     name: str
     display_name: str
+    logo_file_id: uuid.UUID | None
     governorate: ValueRead | None
     city: str | None
     description: str | None
@@ -434,6 +435,7 @@ class FactoryRef(BaseModel):
     organization_id: uuid.UUID
     name: str
     verified: bool
+    logo_file_id: uuid.UUID | None
 
 
 class QuotationSummary(BaseModel):

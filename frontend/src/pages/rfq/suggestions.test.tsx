@@ -339,7 +339,7 @@ describe("D6: the factory form's product type note", () => {
       id: ORG,
       name: "مصنع النور",
       type: "factory",
-      verified: true,
+      verified: true, logo_file_id: null,
       address: null,
       created_at: "2026-12-05T10:00:00Z",
     },

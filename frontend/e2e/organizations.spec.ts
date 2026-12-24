@@ -21,19 +21,20 @@ test("E1: a new user lands on the welcome screen and creates a buyer organizatio
   await signUp(page, "منى عادل");
   await expect(page).toHaveURL(/\/welcome$/);
   await expect(home(page)).toHaveText("أهلاً منى");
-  await expect(page.getByRole("heading", { name: "لا تنتمي إلى أي منشأة بعد" })).toBeVisible();
+  // The setup steps, on a page without the app's menu.
+  await expect(page.getByRole("navigation", { name: "التنقل الرئيسي" })).toHaveCount(0);
   await expect(orgSwitcher(page)).toHaveCount(0);
   await expectAccessible(page, "welcome");
 
-  await page.getByRole("link", { name: "إنشاء منشأة" }).click();
-  await expect(page).toHaveURL(/\/organizations\/new$/);
-  // Validation state: nothing chosen, nothing typed.
-  await page.getByRole("button", { name: "إنشاء المنشأة" }).click();
-  await expect(page.getByText("اختر نوع المنشأة.")).toBeVisible();
-  await expect(page.getByText("اكتب اسم المنشأة.")).toBeVisible();
-  await expectAccessible(page, "create organization (errors)");
-
+  // Validation state: nothing chosen, then nothing typed.
+  await page.getByRole("button", { name: "التالي" }).click();
+  await expect(page.getByText("اختار الأول: علامة تجارية أو مصنع.")).toBeVisible();
   await page.getByRole("radio", { name: /^مشتري/ }).check();
+  await page.getByRole("button", { name: "التالي" }).click();
+  await page.getByRole("button", { name: "إنشاء المنشأة" }).click();
+  await expect(page.getByText("اكتب اسم المنشأة.")).toBeVisible();
+  await expectAccessible(page, "setup details (errors)");
+
   await page.getByLabel("اسم المنشأة").fill("  شركة الأمل للتعبئة  ");
   await page.getByRole("button", { name: "إنشاء المنشأة" }).click();
 
@@ -56,6 +57,26 @@ test("E1: a new user lands on the welcome screen and creates a buyer organizatio
     await expect(page).toHaveURL(ORG_URL);
   }
   await expect(page.getByRole("heading", { level: 1, name: "شركة الأمل للتعبئة" })).toBeVisible();
+});
+
+test("a new factory fills in its details in the setup steps", async ({ page }) => {
+  await signUp(page, "سيف نبيل");
+  await page.getByRole("radio", { name: /^مصنع/ }).check();
+  await page.getByRole("button", { name: "التالي" }).click();
+  const name = `مصنع الخطوات ${Date.now()}`;
+  await page.getByLabel("اسم المصنع").fill(name);
+  await page.getByLabel("المحافظة").selectOption({ label: "القاهرة" });
+  await page.getByLabel(/^نبذة عن المصنع/).fill("علب كرتون مطبوعة.");
+  await expectAccessible(page, "setup factory details");
+  await page.getByRole("button", { name: "التالي" }).click();
+  await page.getByLabel("رقم الواتساب").fill(`010${String(Date.now()).slice(-8)}`);
+  await page.getByRole("checkbox", { name: "بوصّل لكل المحافظات" }).check();
+  await expectAccessible(page, "setup factory contact");
+  await page.getByRole("button", { name: "إنشاء المنشأة" }).click();
+  await expect(page).toHaveURL(ORG_URL);
+  await page.goto(`${page.url()}/factory/profile`);
+  await expect(page.getByLabel("اسم المصنع")).toHaveValue(name);
+  await expect(page.getByLabel(/^نبذة عن المصنع/)).toHaveValue("علب كرتون مطبوعة.");
 });
 
 test("owner edits the profile; the switcher and page follow the server", async ({ page }) => {

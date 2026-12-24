@@ -102,7 +102,12 @@ async def _factories(
 
 
 def _ref(org: Organizations) -> FactoryRef:
-    return FactoryRef(organization_id=org.id, name=org.name, verified=org.verified)
+    return FactoryRef(
+        organization_id=org.id,
+        name=org.name,
+        verified=org.verified,
+        logo_file_id=org.logo_file_id,
+    )
 
 
 async def _conflicted(

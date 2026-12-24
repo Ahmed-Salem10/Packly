@@ -154,7 +154,7 @@ test("an expired session opens the sign-in dialog over the page and keeps it", a
   const dialog = page.getByRole("dialog", { name: "انتهت الجلسة" });
   await expect(dialog).toBeVisible();
   // The page stays underneath (hidden from assistive tech while the modal is open).
-  await expect(page.locator('nav[aria-label="التنقل الرئيسي"]')).toBeAttached();
+  await expect(page.locator('form[aria-label="تجهيز الحساب"]')).toBeAttached();
   await signIn(dialog, email);
   await expect(dialog).toBeHidden();
   await expect(home(page)).toBeVisible();
@@ -163,6 +163,7 @@ test("an expired session opens the sign-in dialog over the page and keeps it", a
 test("mobile: the navigation opens as a drawer", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signUp(page);
+  await page.goto("/invitations");
   await expect(page.getByRole("navigation", { name: "التنقل الرئيسي" })).toBeHidden();
   await page.getByRole("button", { name: "فتح القائمة" }).click();
   await expect(page.getByRole("dialog", { name: "القائمة" }).getByRole("link", { name: "البداية" })).toBeVisible();

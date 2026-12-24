@@ -191,6 +191,9 @@ class OrderRead(OrderView):
 
     role: Literal["buyer", "factory"]
     actions: list[OrderAction]
+    # For the buyer only: whose logo to show, as it is now (not a term).
+    factory_org_id: uuid.UUID | None
+    factory_logo_file_id: uuid.UUID | None
 
 
 class StaffOrderRead(OrderView):
@@ -212,6 +215,9 @@ class OrderSummary(BaseModel):
     excluded_count: int
     created_at: datetime
     actions: list[OrderAction]
+    # For the buyer only: whose logo to show, as it is now (not a term).
+    factory_org_id: uuid.UUID | None
+    factory_logo_file_id: uuid.UUID | None
 
 
 class OrderPage(BaseModel):

@@ -26,7 +26,7 @@ const detail = (role: Role): OrganizationDetail => ({
     id: ORG,
     name: "شركة المشتري",
     type: "buyer",
-    verified: false,
+    verified: false, logo_file_id: null,
     address: null,
     created_at: "2026-12-05T10:00:00Z",
   },

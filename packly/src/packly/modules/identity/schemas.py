@@ -124,6 +124,7 @@ class OrganizationRead(BaseModel):
     verified: bool
     address: str | None
     created_at: datetime
+    logo_file_id: uuid.UUID | None
 
 
 class OrganizationDetail(BaseModel):
@@ -231,6 +232,7 @@ class MeOrganization(BaseModel):
     name: str
     type: OrgType
     verified: bool
+    logo_file_id: uuid.UUID | None
 
 
 class MeMembership(BaseModel):

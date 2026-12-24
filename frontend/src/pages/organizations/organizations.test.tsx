@@ -16,7 +16,7 @@ vi.mock("../../app/useMe", () => ({
   useMe: () => ({
     data: {
       user: { id: "u", name: "أحمد", email: "a@example.com" },
-      memberships: [{ role: "owner", organization: { id: "org-1", name: "متجر الورد", type: "buyer", verified: false } }],
+      memberships: [{ role: "owner", organization: { id: "org-1", name: "متجر الورد", type: "buyer", verified: false, logo_file_id: null } }],
       staff: null,
     },
   }),
@@ -28,7 +28,7 @@ function detail(role: Role, address: string | null = "القاهرة"): Organiza
       id: "0190f2b4-0000-7000-8000-000000000001",
       name: "شركة النيل",
       type: "buyer",
-      verified: false,
+      verified: false, logo_file_id: null,
       address,
       created_at: "2026-12-05T10:00:00Z",
     },
@@ -84,7 +84,7 @@ describe("changesFor", () => {
 });
 
 describe("creatableTypes: one organization per brand owner", () => {
-  const m = (type: "buyer" | "factory", role: Role) => ({ role, organization: { id: type, name: "x", type, verified: false } });
+  const m = (type: "buyer" | "factory", role: Role) => ({ role, organization: { id: type, name: "x", type, verified: false, logo_file_id: null } });
   it.each([
     [[], ["buyer", "factory"]],
     [[m("buyer", "owner")], []],

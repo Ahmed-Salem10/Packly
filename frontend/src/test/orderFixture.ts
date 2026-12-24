@@ -25,6 +25,8 @@ export const orderFixture = (
   rfq_title: "علب بيتزا",
   buyer_name: "شركة المشتري",
   factory_name: "مصنع 1",
+  factory_org_id: role === "buyer" ? "0190f2b4-0000-7000-8000-0000000000fa" : null,
+  factory_logo_file_id: null,
   status: "pending_confirmation",
   version: 1,
   currency: "EGP",

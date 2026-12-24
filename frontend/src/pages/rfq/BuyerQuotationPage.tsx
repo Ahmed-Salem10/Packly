@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import type { BuyerQuotation, QuotationRevision, Rfq } from "../../api/http";
 import { api } from "../../api/http";
+import { OrgLogo } from "../../components/OrgLogo";
 import { Badge, buttonClass, Notice } from "../../components/ui";
 import { saveBlob } from "../../features/files/ProtectedImage";
 import { useBuyerQuotation } from "../../features/quotations/queries";
@@ -55,6 +56,7 @@ function View({ orgId, rfq, quotation }: { orgId: string; rfq: Rfq; quotation: B
   return (
     <div className="flex flex-col gap-6">
       <PageTitle
+        icon={<OrgLogo orgId={quotation.factory.organization_id} fileId={quotation.factory.logo_file_id} type="factory" viewerOrgId={orgId} className="size-12 rounded-control" />}
         title={`عرض ${quotation.factory.name}`}
         description={`على طلب التسعير «${rfq.title}» رقم ${String(rfq.number)}`}
         action={quotation.factory.verified ? <Badge tone="success">موثّق</Badge> : undefined}

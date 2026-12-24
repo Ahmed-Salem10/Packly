@@ -1,10 +1,11 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useParams } from "react-router";
 import type { DirectoryEntry } from "../../api/http";
 import { api } from "../../api/http";
 import { SelectField } from "../../components/forms";
 import { BadgeCheckIcon, FactoryIcon } from "../../components/icons";
+import { OrgLogo } from "../../components/OrgLogo";
 import { Badge, Button, Card, EmptyState, TextField, buttonClass, cx } from "../../components/ui";
 import { useVocabulary, valuesOf } from "../../features/vocabulary/queries";
 import { LoadError, LoadingCard, PageTitle } from "../factory/common";
@@ -88,15 +89,21 @@ function Directory() {
 }
 
 export function FactoryCard({ factory: f, compact = false }: { factory: DirectoryEntry; compact?: boolean }) {
+  const { orgId } = useParams();
   const Name = compact ? "h3" : "h2";
   const place = [f.governorate?.label_ar, f.city].filter(Boolean).join(" · ");
   const types = [...new Set(f.capabilities.map((c) => c.packaging_type?.label_ar).filter((t) => t !== undefined))];
   return (
     <li className={cx("flex min-w-0 flex-col gap-3 rounded-card border border-outline-variant p-4", compact ? "bg-surface-low" : "bg-surface-lowest shadow-[var(--shadow-card)]")}>
       <div className="flex items-center gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-control bg-primary-container text-on-primary-container">
-          <FactoryIcon size={22} />
-        </span>
+        <OrgLogo
+          orgId={f.organization_id}
+          fileId={f.logo_file_id}
+          type="factory"
+          viewerOrgId={orgId}
+          iconSize={22}
+          className="size-11 rounded-control"
+        />
         <div className="flex min-w-0 flex-col">
           <Name className="text-label font-bold break-words">{f.name}</Name>
           {place && <span className="text-body-sm text-on-surface-variant">{place}</span>}

@@ -292,6 +292,7 @@ async def _build_entries(
             organization_id=org.id,
             name=org.name,
             display_name=factory.name,
+            logo_file_id=org.logo_file_id,
             governorate=_value(factory.governorate_value),
             city=factory.city,
             description=factory.description,

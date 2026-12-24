@@ -19,7 +19,7 @@ const design: Design = {
 
 function open(path: string, role: Role = "owner") {
   const detail: OrganizationDetail = {
-    organization: { id: ORG, name: "متجر الورد", type: "buyer", verified: false, address: null, created_at: "2026-12-05T10:00:00Z" },
+    organization: { id: ORG, name: "متجر الورد", type: "buyer", verified: false, logo_file_id: null, address: null, created_at: "2026-12-05T10:00:00Z" },
     role, member_count: 1,
   };
   const router = createMemoryRouter(

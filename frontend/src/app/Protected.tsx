@@ -5,6 +5,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { messageFor } from "../lib/messages";
 import { CheckingScreen, UnavailableScreen } from "../pages/StatusScreens";
 import { AppShell } from "./AppShell";
+import { OnboardingShell } from "./OnboardingShell";
 import { useMe } from "./useMe";
 
 // The public landing page loads on its own, only for signed-out visitors.
@@ -35,6 +36,8 @@ export function Protected() {
     const target = loggedOut || next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`;
     return <Navigate to={target} replace />;
   }
+  // Setting up a new account has its own page, without the menu.
+  if (me.data && location.pathname === "/welcome") return <OnboardingShell me={me.data} />;
   if (me.data) return <AppShell me={me.data} />;
   if (me.isError && !(me.error instanceof SessionError && me.error.result.kind === "signed_out")) {
     return <UnavailableScreen message={messageFor(me.error)} />;

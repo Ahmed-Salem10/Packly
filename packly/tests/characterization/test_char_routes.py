@@ -134,6 +134,7 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/v1/organizations/{org_id}/files/{file_id}"): "authenticated",
     ("DELETE", "/v1/organizations/{org_id}/files/{file_id}"): "authenticated",
     ("GET", "/v1/organizations/{org_id}/files/{file_id}/content"): "authenticated",
+    ("PUT", "/v1/organizations/{org_id}/logo"): "authenticated",
     ("POST", "/v1/me/invitations/{invitation_id}/accept"): "authenticated",
     ("POST", "/v1/me/invitations/{invitation_id}/decline"): "authenticated",
     # Staff catalog (graded in Step 2.7)
@@ -244,6 +245,10 @@ ROUTES: dict[tuple[str, str], str] = {
     # withdraw and the listing are owner-only (403 owner_required).
     ("GET", "/v1/organizations/{org_id}/buyer-dashboard"): "buyer_org_member",
     ("GET", "/v1/organizations/{org_id}/factory-directory"): "buyer_org_member",
+    (
+        "GET",
+        "/v1/organizations/{org_id}/factory-directory/{factory_org_id}/logo/{file_id}/content",
+    ): "buyer_org_member",
     # Packaging design tool.
     ("GET", "/v1/organizations/{org_id}/designs"): "buyer_org_viewer",
     ("POST", "/v1/organizations/{org_id}/designs"): "buyer_org_member",

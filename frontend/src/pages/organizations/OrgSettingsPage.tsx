@@ -6,8 +6,11 @@ import { z } from "zod";
 import type { OrganizationDetail, OrganizationUpdate } from "../../api/http";
 import { api, ApiError } from "../../api/http";
 import { ME_KEY } from "../../app/useMe";
+import { LogoPicker } from "../../components/LogoPicker";
+import { OrgLogo } from "../../components/OrgLogo";
 import { Button, Card, Notice, TextField } from "../../components/ui";
 import { ROLE_LABEL, TYPE_LABEL } from "../../features/organizations/labels";
+import { saveLogo } from "../../features/organizations/logo";
 import { orgKey } from "../../features/organizations/queries";
 import { messageFor } from "../../lib/messages";
 import { VerifiedBadge } from "./VerifiedBadge";
@@ -63,7 +66,10 @@ export function OrgSettingsPage() {
         </dl>
       </Card>
       {role === "owner" ? (
-        <EditForm key={org.id} detail={detail} />
+        <>
+          <LogoCard key={`logo-${org.id}`} detail={detail} />
+          <EditForm key={org.id} detail={detail} />
+        </>
       ) : (
         <Card className="flex flex-col gap-4 p-6">
           <dl className="flex flex-col gap-4">
@@ -82,6 +88,54 @@ export function OrgSettingsPage() {
         </Card>
       )}
     </div>
+  );
+}
+
+function LogoCard({ detail: { organization: org } }: { detail: OrganizationDetail }) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [saved, setSaved] = useState<string>();
+  const save = async (file: File | null) => {
+    setBusy(true);
+    setError(undefined);
+    setSaved(undefined);
+    try {
+      await saveLogo(queryClient, org.id, file);
+      await queryClient.invalidateQueries({ queryKey: ME_KEY });
+      setSaved(file ? "تم حفظ اللوجو." : "أُزيل اللوجو.");
+    } catch (e) {
+      setError(messageFor(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card className="flex flex-col gap-4 p-6">
+      {saved && <Notice tone="success">{saved}</Notice>}
+      <LogoPicker
+        label="لوجو المنشأة"
+        hint={org.type === "factory" ? "PNG أو JPEG. يظهر للمشترين في دليل المصانع." : "PNG أو JPEG. يظهر لأعضاء منشأتك."}
+        error={error}
+        busy={busy}
+        onPick={(file) => void save(file)}
+        onRejected={setError}
+        action={
+          org.logo_file_id && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void save(null)}
+              className="rounded-sm text-body-sm font-semibold text-on-error-container hover:underline"
+            >
+              إزالة اللوجو
+            </button>
+          )
+        }
+      >
+        <OrgLogo orgId={org.id} fileId={org.logo_file_id} type={org.type} iconSize={28} className="size-20 rounded-full" />
+      </LogoPicker>
+    </Card>
   );
 }
 

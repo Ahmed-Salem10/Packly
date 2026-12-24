@@ -26,6 +26,7 @@ from packly.modules.catalog.vocabulary.router import (
 )
 from packly.modules.catalog.vocabulary.router import router as vocabulary_router
 from packly.modules.designs.router import router as designs_router
+from packly.modules.files.logo import router as logo_router
 from packly.modules.files.router import UPLOAD_PATH_PATTERN
 from packly.modules.files.router import router as files_router
 from packly.modules.identity.admin_router import router as admin_router
@@ -121,6 +122,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notifications_router)  # Step 3.5
     app.include_router(operations_router)  # Step 3.7
     app.include_router(files_router)  # file storage
+    app.include_router(logo_router)
     app.include_router(webhook_router)  # Step 3.4: signature-authenticated
     app.include_router(health_router)  # /healthz (liveness), /readyz (readiness)
 

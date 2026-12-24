@@ -110,8 +110,11 @@ def not_scanned() -> AppError:
     )
 
 
-Purpose = Literal["general", "gallery", "verification", "rfq", "quotation"]
+Purpose = Literal["general", "gallery", "verification", "rfq", "quotation", "logo"]
 IMAGE_TYPES = frozenset({"image/png", "image/jpeg"})
+IMAGE_PURPOSES = ("gallery", "logo")
+# A directory page shows many logos at once.
+MAX_LOGO_BYTES = 2 * 1024 * 1024
 # Other modules drop their references to a file in the delete's transaction
 # (the gallery, Step 4.3): (session, file_id).
 DELETE_HOOKS: list[Callable[[AsyncSession, uuid.UUID], Awaitable[None]]] = []
@@ -208,7 +211,8 @@ async def upload_file(
         Purpose,
         Header(
             description="What the file is for (Phase 4): general (default), "
-            "gallery (PNG or JPEG only) or verification; Phase 5: rfq, quotation."
+            "gallery (PNG or JPEG only) or verification; Phase 5: rfq, quotation; "
+            "logo (PNG or JPEG only, up to 2 MB)."
         ),
     ] = "general",
 ) -> FileRead:
@@ -272,12 +276,14 @@ async def upload_file(
             raise validation.invalid(
                 "file_content_rejected", "This PDF contains active content."
             )
-        if x_file_purpose == "gallery" and content_type not in IMAGE_TYPES:
+        if x_file_purpose in IMAGE_PURPOSES and content_type not in IMAGE_TYPES:
             raise AppError(
                 "file_purpose_mismatch",
-                "Only PNG or JPEG images can be uploaded for the gallery.",
+                "Only PNG or JPEG images can be uploaded for this purpose.",
                 422,
             )
+        if x_file_purpose == "logo" and stored.size > MAX_LOGO_BYTES:
+            raise AppError("payload_too_large", "The logo is too large.", 413)
         malware = get_scanner()
         try:
             result = await malware.scan(storage.open(quarantine))

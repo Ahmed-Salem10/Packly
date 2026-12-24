@@ -63,7 +63,7 @@ export type StaffRequest = Schemas["StaffRequest"];
 export type StaffQueue = Schemas["Queue"];
 export type StaffOrganizationVerification = Schemas["StaffOrganizationVerification"];
 export type NewOrganization = Schemas["NewOrganization"];
-export type FilePurpose = "general" | "gallery" | "verification" | "rfq" | "quotation";
+export type FilePurpose = "general" | "gallery" | "verification" | "rfq" | "quotation" | "logo";
 // Phase 5: RFQs (Step 5.1)
 export type Rfq = Schemas["RfqRead"];
 export type RfqWrite = Schemas["RfqWrite"];
@@ -296,6 +296,8 @@ export const api = {
         `/v1/organizations/${encodeURIComponent(orgId)}`,
         input,
       ),
+    setLogo: (orgId: string, fileId: string | null) =>
+      authRequest<Schemas["LogoRead"]>("PUT", `${org(orgId)}/logo`, { file_id: fileId }),
   },
 
   members: {
@@ -578,6 +580,9 @@ export const api = {
     if (params.after) query.set("after", params.after);
     return authRequest<DirectoryPage>("GET", `${org(orgId)}/factory-directory?${query.toString()}`);
   },
+
+  directoryLogo: (orgId: string, factoryOrgId: string, fileId: string) =>
+    authDownload(`${org(orgId)}/factory-directory/${enc(factoryOrgId)}/logo/${enc(fileId)}/content`),
 
   // Step 5.2: the factory side (E16–E27, E42). Submit carries an
   // Idempotency-Key the caller keeps for retries of the same click.

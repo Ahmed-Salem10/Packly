@@ -38,7 +38,7 @@ const detail = (role: Role, type: "factory" | "buyer" = "factory"): Organization
     id: type === "factory" ? ORG : BUYER,
     name: type === "factory" ? "مصنع النور" : "شركة المشتري",
     type,
-    verified: true,
+    verified: true, logo_file_id: null,
     address: null,
     created_at: "2026-12-05T10:00:00Z",
   },
@@ -230,7 +230,7 @@ const entry = (n: number): DirectoryEntry => ({
   coverage: { all: false, governorates: [] },
   services: [],
   capabilities: [],
-  verified: true,
+  verified: true, logo_file_id: null,
 });
 
 function mountPicker(entries: DirectoryEntry[], invited = new Set<string>()) {

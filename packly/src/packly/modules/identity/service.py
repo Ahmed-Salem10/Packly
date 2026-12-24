@@ -704,7 +704,11 @@ class IdentityService:
             memberships.append(
                 MeMembership(
                     organization=MeOrganization(
-                        id=row.id, name=row.name, type=org_type, verified=row.verified
+                        id=row.id,
+                        name=row.name,
+                        type=org_type,
+                        verified=row.verified,
+                        logo_file_id=row.logo_file_id,
                     ),
                     role=role,
                 )
