@@ -45,10 +45,13 @@ test("E3: an owner invites an address; the new user registers, accepts and appea
   await expectAccessible(owner.page, "owner invitations page");
 
   const invitee = await actor(browser, "مدعو جديد", inviteeEmail);
-  // Welcome screen shows the invitation; the header link counts it.
+  // The welcome steps (no app header) show the invitation, ready to accept.
   await expect(invitee.page.getByRole("heading", { name: "دعوات بانتظارك" })).toBeVisible();
-  await expect(badge(invitee.page)).toHaveAccessibleName("دعواتي (1)");
+  await expect(invitee.page.getByRole("button", { name: `قبول دعوة ${orgName}` })).toBeVisible();
   await expectAccessible(invitee.page, "welcome with an invitation");
+  // Elsewhere in the app the header link counts it.
+  await invitee.page.goto("/notifications");
+  await expect(badge(invitee.page)).toHaveAccessibleName("دعواتي (1)");
   await badge(invitee.page).click();
   await expect(invitee.page.getByRole("heading", { level: 1, name: "دعواتي" })).toBeVisible();
   await expect(invitee.page.getByText(orgName)).toBeVisible();

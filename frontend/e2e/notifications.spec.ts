@@ -14,6 +14,8 @@ test("an invitation notifies an existing account; reading it and email preferenc
   const inviteeContext = await browser.newContext();
   const invitee = await inviteeContext.newPage();
   const inviteeEmail = await signUp(invitee, "مستلم الإشعار");
+  // The welcome steps have no app header, so start from a page that does.
+  await invitee.goto("/invitations");
   await expect(notificationsLink(invitee)).toHaveAccessibleName("الإشعارات");
 
   const ownerContext = await browser.newContext();
