@@ -38,6 +38,7 @@ from packly.modules.identity.schemas import (
 )
 from packly.modules.identity.service import (
     IdentityService,
+    OneOrganizationOnlyError,
     OrganizationNotFoundError,
     PermissionDeniedError,
 )
@@ -79,6 +80,9 @@ def _db_unavailable(exc: BaseException) -> bool:
     response_model=OrganizationDetail,
     status_code=status.HTTP_201_CREATED,
     responses={
+        409: {
+            "description": "one_organization_only: a brand owner has one organization"
+        },
         422: {
             "description": "validation_error (also for unknown fields and type staff)"
         },
@@ -113,6 +117,12 @@ async def create_organization(
     try:
         org = await service.create_organization(principal.user_id, data)
         detail = await service.organization_detail(org.id, MembershipType.owner)
+    except OneOrganizationOnlyError:
+        raise AppError(
+            "one_organization_only",
+            "A brand owner has one organization only.",
+            status=409,
+        ) from None
     except PermissionDeniedError:
         raise Forbidden("This organization type cannot be created here.") from None
     except Exception as exc:

@@ -18,6 +18,7 @@ import packly.modules.catalog.vocabulary.models  # noqa: F401  (Phase 4)
 import packly.modules.verification.models  # noqa: F401  (Phase 4, Step 4.4)
 import packly.modules.sourcing.models  # noqa: F401  (Phase 5)
 import packly.modules.accounts.models  # noqa: F401
+import packly.modules.designs.models  # noqa: F401
 import packly.modules.orders.models  # noqa: F401  (Phase 5, Step 5.3)
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

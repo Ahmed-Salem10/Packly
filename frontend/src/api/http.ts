@@ -74,6 +74,10 @@ export type RfqStatus = Rfq["status"];
 export type RfqCancelReason = Schemas["CancelWrite"]["reason"];
 // Phase 5, Step 5.2: directory, invitations, quotations
 export type DirectoryEntry = Schemas["DirectoryEntry"];
+export type Design = Schemas["DesignRead"];
+export type DesignDocument = Schemas["DesignDocument"];
+export type DesignPage = Schemas["DesignPage"];
+export type BuyerDashboard = Schemas["BuyerDashboard"];
 export type DirectoryPage = Schemas["DirectoryPage"];
 // Phase 6A.6: factory suggestions (read-only; inviting stays separate).
 export type SuggestionPage = Schemas["SuggestionPage"];
@@ -456,8 +460,9 @@ export const api = {
   // Phase 5, Step 5.1: the buyer's RFQs. Creates and duplicates carry an
   // Idempotency-Key the caller keeps for retries of the same action.
   rfqs: {
-    list: (orgId: string, params: { status?: RfqStatus; q?: string; after?: string } = {}) => {
+    list: (orgId: string, params: { status?: RfqStatus; q?: string; withQuotations?: boolean; after?: string } = {}) => {
       const query = new URLSearchParams({ limit: "20" });
+      if (params.withQuotations) query.set("with_quotations", "true");
       if (params.status) query.set("status", params.status);
       if (params.q) query.set("q", params.q);
       if (params.after) query.set("after", params.after);
@@ -546,6 +551,19 @@ export const api = {
         { version, reason, ...(note ? { note } : {}) },
       ),
   },
+
+  designs: {
+    list: (orgId: string, after = "") =>
+      authRequest<DesignPage>("GET", `${org(orgId)}/designs?limit=12${after ? `&after=${enc(after)}` : ""}`),
+    get: (orgId: string, id: string) => authRequest<Design>("GET", `${org(orgId)}/designs/${enc(id)}`),
+    create: (orgId: string, name: string, document: DesignDocument) =>
+      authRequest<Design>("POST", `${org(orgId)}/designs`, { name, document }),
+    replace: (orgId: string, id: string, version: number, name: string, document: DesignDocument) =>
+      authRequest<Design>("PUT", `${org(orgId)}/designs/${enc(id)}`, { version, name, document }),
+    remove: (orgId: string, id: string) => authRequest<undefined>("DELETE", `${org(orgId)}/designs/${enc(id)}`),
+  },
+
+  buyerDashboard: (orgId: string) => authRequest<BuyerDashboard>("GET", `${org(orgId)}/buyer-dashboard`),
 
   // Step 5.2: the buyers' factory directory (E12, members).
   directory: (

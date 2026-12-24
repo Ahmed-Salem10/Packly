@@ -122,7 +122,7 @@ function View({ orgId, order }: { orgId: string; order: Order }) {
       <OrderActions orgId={orgId} order={order} />
       {error && <Notice tone="error">{error}</Notice>}
 
-      <Card className="flex flex-col gap-3">
+      <Card className="flex flex-col gap-3 p-5">
         <h2 className="text-title font-semibold">الطرفان</h2>
         <dl className="grid gap-2 text-body md:grid-cols-2">
           <Row label="المشتري" value={order.buyer_name} />
@@ -131,7 +131,7 @@ function View({ orgId, order }: { orgId: string; order: Order }) {
         </dl>
       </Card>
 
-      <Card className="flex flex-col gap-3">
+      <Card className="flex flex-col gap-3 p-5">
         <h2 className="text-title font-semibold">البنود المتفق عليها</h2>
         <div className="overflow-x-auto">
           <table className="w-full text-body">
@@ -233,7 +233,7 @@ function View({ orgId, order }: { orgId: string; order: Order }) {
       </Card>
 
       {order.documents.length > 0 && (
-        <Card className="flex flex-col gap-2">
+        <Card className="flex flex-col gap-2 p-5">
           <h2 className="text-title font-semibold">المستندات</h2>
           <ul className="flex flex-col gap-1">
             {order.documents.map((d) => (
@@ -255,7 +255,7 @@ function View({ orgId, order }: { orgId: string; order: Order }) {
         </Card>
       )}
 
-      <Card className="flex flex-col gap-3">
+      <Card className="flex flex-col gap-3 p-5">
         <h2 className="text-title font-semibold">سجل الطلب</h2>
         <StatusTimeline
           label="سجل الطلب"

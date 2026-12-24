@@ -130,8 +130,11 @@ describe("Phase 4 navigation and labels", () => {
     expect(navFor(ORG, "member", "buyer").map((i) => i.to)).toEqual([
       `/o/${ORG}`,
       `/o/${ORG}/rfqs`,
+      `/o/${ORG}/quotes`,
+      `/o/${ORG}/factories`,
       // Step 5.3: orders, after the RFQs.
       `/o/${ORG}/orders`,
+      `/o/${ORG}/tools`,
       `/o/${ORG}/members`,
       `/o/${ORG}/settings`,
     ]);

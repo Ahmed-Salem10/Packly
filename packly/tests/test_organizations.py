@@ -446,13 +446,13 @@ async def test_sixth_creation_in_an_hour_is_429_with_retry_after(
     for i in range(5):
         r = await client.post(
             "/v1/organizations",
-            json={"name": f"Org {i}", "type": "buyer"},
+            json={"name": f"Org {i}", "type": "factory"},
             headers=bearer(token),
         )
         assert r.status_code == 201
     r = await client.post(
         "/v1/organizations",
-        json={"name": "Org 6", "type": "buyer"},
+        json={"name": "Org 6", "type": "factory"},
         headers=bearer(token),
     )
     assert r.status_code == 429
@@ -468,6 +468,54 @@ async def test_sixth_creation_in_an_hour_is_429_with_retry_after(
         )
     )
     assert events == 5
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "status"),
+    [
+        ("buyer", "buyer", 409),
+        ("buyer", "factory", 409),
+        ("factory", "buyer", 409),
+        ("factory", "factory", 201),
+    ],
+)
+async def test_a_brand_owner_has_one_organization(
+    client, db_session, make_user, sign_in, limit_users, first, second, status
+):
+    user = await make_user()
+    user_id = user.id  # the refusal rolls back and expires the object
+    limit_users.append(user_id)
+    token = (await sign_in(user)).access_token
+    codes = []
+    for org_type in (first, second):
+        r = await client.post(
+            "/v1/organizations",
+            json={"name": "x", "type": org_type},
+            headers=bearer(token),
+        )
+        codes.append(r.status_code)
+    assert codes == [201, status]
+    if status == 409:
+        assert r.json()["code"] == "one_organization_only"
+    assert await _owned(db_session, user_id) == (2 if status == 201 else 1)
+
+
+@pytest.mark.parametrize("role", ["member", "viewer"])
+async def test_being_invited_elsewhere_does_not_block_creation(
+    client, db_session, make_user, sign_in, limit_users, role
+):
+    user = await make_user()
+    limit_users.append(user.id)
+    org_id = await _org(db_session, "Another brand")
+    db_session.add(Memberships(user_id=user.id, organization_id=org_id, role=role))
+    await db_session.commit()
+    token = (await sign_in(user)).access_token
+    r = await client.post(
+        "/v1/organizations",
+        json={"name": "x", "type": "buyer"},
+        headers=bearer(token),
+    )
+    assert r.status_code == 201, r.text
 
 
 async def test_limit_store_unavailable_is_503_and_creates_nothing(

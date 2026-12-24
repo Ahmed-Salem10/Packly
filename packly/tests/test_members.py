@@ -17,7 +17,11 @@ from sqlalchemy import func, select
 from packly.core.audit import AuditEvents
 from packly.core.config import get_settings
 from packly.core.security import create_access_token
-from packly.modules.identity.models import Memberships, MembershipType
+from packly.modules.identity.models import (
+    Memberships,
+    MembershipType,
+    Organizations,
+)
 from packly.modules.identity.schemas import OwnershipTransferCreate
 from packly.modules.identity.service import IdentityService
 from packly.modules.identity.sessions import SessionService
@@ -244,6 +248,35 @@ async def test_transfer_to_co_owner_with_keep_owner_is_409(
         headers=_headers(team, "owner"),
     )
     assert (r.status_code, _code(r)) == (409, "already_owner")
+    assert await _snapshot(db_session, team.org_a) == before
+
+
+@pytest.mark.parametrize("how", ["transfer", "promote"])
+async def test_a_brand_owner_cannot_be_given_a_second_organization(
+    client, db_session, team, make_user, how
+):
+    b = await _add(db_session, team, "b", MembershipType.member, make_user)
+    own = Organizations(name="Own brand", type="buyer")
+    db_session.add(own)
+    await db_session.flush()
+    db_session.add(
+        Memberships(user_id=b, organization_id=own.id, role=MembershipType.owner)
+    )
+    await db_session.commit()
+    before = await _snapshot(db_session, team.org_a)
+    if how == "transfer":
+        r = await client.post(
+            TRANSFER.format(org=team.org_a),
+            json={"target_user_id": str(b), "previous_owner": "member"},
+            headers=_headers(team, "owner"),
+        )
+    else:
+        r = await client.patch(
+            f"/v1/organizations/{team.org_a}/members/{b}",
+            json={"role": "owner"},
+            headers=_headers(team, "owner"),
+        )
+    assert (r.status_code, _code(r)) == (409, "member_owns_organization")
     assert await _snapshot(db_session, team.org_a) == before
 
 

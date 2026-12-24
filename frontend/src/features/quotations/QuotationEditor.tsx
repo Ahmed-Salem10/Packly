@@ -260,7 +260,7 @@ export function QuotationEditor({
 
   return (
     <form onSubmit={(e) => void save(e)} className="flex flex-col gap-4" aria-label="مسودة العرض">
-      <Card className="flex flex-col gap-4">
+      <Card className="flex flex-col gap-4 p-5">
         <h3 className="text-title font-semibold">أسعار البنود</h3>
         <p className="text-body-sm text-on-surface-variant">
           الأسعار بدون ضريبة القيمة المضافة. يمكنك ترك بنود دون تسعير؛ ستظهر للمشتري «غير مُسعَّرة».
@@ -364,7 +364,7 @@ export function QuotationEditor({
         })}
       </Card>
 
-      <Card className="flex flex-col gap-4">
+      <Card className="flex flex-col gap-4 p-5">
         <h3 className="text-title font-semibold">رسوم إضافية</h3>
         {form.charges.map((c, i) => (
           <div key={i} className="grid gap-3 md:grid-cols-4">
@@ -437,7 +437,7 @@ export function QuotationEditor({
         )}
       </Card>
 
-      <Card className="flex flex-col gap-4">
+      <Card className="flex flex-col gap-4 p-5">
         <h3 className="text-title font-semibold">الشروط</h3>
         <div className="grid gap-3 md:grid-cols-2">
           <TextField

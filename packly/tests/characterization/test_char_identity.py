@@ -118,7 +118,6 @@ async def test_access_token_has_a_session_id_and_no_org_or_role(db_session, make
     database (design 5.1, T1)."""
     with_orgs = (await make_user()).id
     await _new_org(db_session, with_orgs)
-    await _new_org(db_session, with_orgs)
     without_orgs = (await make_user()).id
 
     for user_id in (with_orgs, without_orgs):
@@ -331,13 +330,13 @@ async def test_organization_names_are_not_unique(db_session, make_user):
     ``test_characterization_names_are_unique_but_case_sensitive``): names are
     display attributes, ids are the identity. Same name, any case: accepted.
     """
-    user_id = (await make_user()).id
+    owners = [(await make_user()).id for _ in range(3)]
     service = IdentityService(db_session)
     name = f"Acme {uuid.uuid4().hex[:8]}"
 
-    first = await service.create_organization(user_id, _org_data(name))
-    second = await service.create_organization(user_id, _org_data(name))
-    upper = await service.create_organization(user_id, _org_data(name.upper()))
+    first = await service.create_organization(owners[0], _org_data(name))
+    second = await service.create_organization(owners[1], _org_data(name))
+    upper = await service.create_organization(owners[2], _org_data(name.upper()))
     direct = await OrganizationRepository(db_session).create_organization(
         name, OrgType.buyer, "Cairo"
     )

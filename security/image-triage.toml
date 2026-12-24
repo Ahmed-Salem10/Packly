@@ -151,3 +151,17 @@ client certificate (no ssl_ca_file). The legacy provider has only ciphers and
 digests."""
 reviewed = 2026-12-23
 expires = 2027-03-22
+
+[[finding]]
+ids = ["CVE-2026-144715"]
+packages = ["libgssapi-krb5-2", "libk5crypto3", "libkrb5-3", "libkrb5support0"]
+images = ["backup", "postgres"]
+status = "not_applicable"
+evidence = """
+A bug of kadmind, the Kerberos administration server, in its set-key requests
+(bugzilla.redhat.com/show_bug.cgi?id=2601850). Neither kadmind (package
+krb5-admin-server) nor its libkadm5 libraries are in the images' SBOMs. The
+client libraries are reported only because they are built from the same source
+package."""
+reviewed = 2026-12-24
+expires = 2027-03-24

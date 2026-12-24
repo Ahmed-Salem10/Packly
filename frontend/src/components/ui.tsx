@@ -10,7 +10,7 @@ type Variant = "primary" | "secondary" | "ghost" | "danger";
 
 const VARIANTS: Record<Variant, string> = {
   primary:
-    "bg-primary text-on-primary hover:bg-primary-hover disabled:bg-primary/50 shadow-[0_1px_2px_rgb(62_0_142/0.25)]",
+    "bg-primary text-on-primary hover:bg-primary-hover disabled:bg-primary/50 shadow-[0_1px_2px_rgb(16_37_68/0.2)]",
   secondary:
     "bg-surface-lowest text-on-surface border border-outline hover:border-outline-strong hover:bg-surface-low disabled:text-on-surface-variant",
   ghost: "text-on-surface-variant hover:bg-surface-low hover:text-on-surface",
@@ -183,6 +183,30 @@ export function Badge({ tone = "neutral", children }: { tone?: BadgeTone; childr
     <span className={cx("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-label-sm font-semibold", styles)}>
       {children}
     </span>
+  );
+}
+
+/** Nothing here yet: what will appear, and the next step if there is one. */
+export function EmptyState({
+  icon,
+  title,
+  text,
+  action,
+}: {
+  icon: ReactNode;
+  title: string;
+  text?: string | undefined;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+      <span className="grid size-12 place-items-center rounded-full bg-surface-low text-on-surface-variant">{icon}</span>
+      <div className="flex max-w-md flex-col gap-1">
+        <p className="text-title font-semibold">{title}</p>
+        {text && <p className="text-body text-on-surface-variant">{text}</p>}
+      </div>
+      {action}
+    </div>
   );
 }
 

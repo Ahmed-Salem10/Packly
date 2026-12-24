@@ -166,6 +166,31 @@ export const router = createBrowserRouter([
                 }),
               },
               {
+                path: "quotes",
+                lazy: async () => ({
+                  Component: (await import("../pages/rfq/QuotesPage")).QuotesPage,
+                }),
+              },
+              // The packaging design tool.
+              {
+                path: "tools",
+                lazy: async () => ({
+                  Component: (await import("../pages/tools/ToolsPage")).ToolsPage,
+                }),
+              },
+              {
+                path: "tools/designs/:designId",
+                lazy: async () => ({
+                  Component: (await import("../pages/tools/DesignEditorPage")).DesignEditorPage,
+                }),
+              },
+              {
+                path: "factories",
+                lazy: async () => ({
+                  Component: (await import("../pages/rfq/FactoriesPage")).FactoriesPage,
+                }),
+              },
+              {
                 path: "rfqs/new",
                 lazy: async () => ({
                   Component: (await import("../pages/rfq/RfqEditorPage")).RfqEditorPage,

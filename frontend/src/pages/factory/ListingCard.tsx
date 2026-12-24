@@ -47,7 +47,7 @@ export function ListingCard({
   };
 
   return (
-    <Card className="flex flex-col gap-3">
+    <Card className="flex flex-col gap-3 p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-title font-semibold">الظهور في دليل المصانع</h2>
         <Badge tone={listed ? "success" : "neutral"}>{listed ? "مُدرج" : "غير مُدرج"}</Badge>

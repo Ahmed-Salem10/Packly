@@ -10,7 +10,7 @@ import { Badge, Button, Card, Notice, Skeleton } from "../../components/ui";
 import { MY_INVITATIONS_KEY, useMyInvitations } from "../../features/invitations/queries";
 import { ROLE_LABEL, TYPE_LABEL } from "../../features/organizations/labels";
 import { messageFor } from "../../lib/messages";
-import { VerifiedBadge } from "../organizations/OrgHomePage";
+import { VerifiedBadge } from "../organizations/VerifiedBadge";
 
 /** Western digits, year first (as the members page). */
 export function dayOf(iso: string): string {

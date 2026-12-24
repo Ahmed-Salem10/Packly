@@ -782,6 +782,57 @@
         "title": "AwardWrite",
         "type": "object"
       },
+      "BuyerDashboard": {
+        "properties": {
+          "active_orders": {
+            "title": "Active Orders",
+            "type": "integer"
+          },
+          "activity": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardEvent"
+            },
+            "title": "Activity",
+            "type": "array"
+          },
+          "first_quotation_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Quotation Hours"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardMonth"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "quotations": {
+            "title": "Quotations",
+            "type": "integer"
+          },
+          "rfqs": {
+            "title": "Rfqs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rfqs",
+          "quotations",
+          "active_orders",
+          "first_quotation_hours",
+          "months",
+          "activity"
+        ],
+        "title": "BuyerDashboard",
+        "type": "object"
+      },
       "BuyerInvitationRead": {
         "properties": {
           "decline_note": {
@@ -2680,6 +2731,91 @@
         "title": "Coverage",
         "type": "object"
       },
+      "DashboardEvent": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "factory_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factory Name"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "rfq_published",
+              "quotation_received",
+              "order"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "order_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Status"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "number",
+          "title",
+          "at"
+        ],
+        "title": "DashboardEvent",
+        "type": "object"
+      },
+      "DashboardMonth": {
+        "properties": {
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "quotations": {
+            "title": "Quotations",
+            "type": "integer"
+          },
+          "rfqs": {
+            "title": "Rfqs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "rfqs",
+          "quotations"
+        ],
+        "title": "DashboardMonth",
+        "type": "object"
+      },
       "DeadlineWrite": {
         "additionalProperties": false,
         "properties": {
@@ -2789,6 +2925,176 @@
           "reason"
         ],
         "title": "DeclineWrite",
+        "type": "object"
+      },
+      "DesignDocument": {
+        "additionalProperties": false,
+        "properties": {
+          "material": {
+            "enum": [
+              "kraft",
+              "white"
+            ],
+            "title": "Material",
+            "type": "string"
+          },
+          "product": {
+            "enum": [
+              "shipping_box",
+              "product_box",
+              "pizza_box",
+              "paper_bag",
+              "paper_cup",
+              "food_wrap",
+              "pouch"
+            ],
+            "title": "Product",
+            "type": "string"
+          },
+          "sides": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SideArt"
+            },
+            "propertyNames": {
+              "enum": [
+                "front",
+                "back",
+                "left",
+                "right",
+                "top",
+                "bottom",
+                "wrap",
+                "sheet"
+              ]
+            },
+            "title": "Sides",
+            "type": "object"
+          },
+          "size": {
+            "$ref": "#/components/schemas/Size"
+          }
+        },
+        "required": [
+          "product",
+          "size",
+          "material",
+          "sides"
+        ],
+        "title": "DesignDocument",
+        "type": "object"
+      },
+      "DesignPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DesignRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "DesignPage",
+        "type": "object"
+      },
+      "DesignRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "document": {
+            "$ref": "#/components/schemas/DesignDocument"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "document",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DesignRead",
+        "type": "object"
+      },
+      "DesignReplace": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/DesignDocument"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "document",
+          "version"
+        ],
+        "title": "DesignReplace",
+        "type": "object"
+      },
+      "DesignWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/DesignDocument"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "document"
+        ],
+        "title": "DesignWrite",
         "type": "object"
       },
       "DirectoryCapability": {
@@ -4295,6 +4601,75 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "ImageLayer": {
+        "additionalProperties": false,
+        "properties": {
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "h": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 6.0,
+            "title": "H",
+            "type": "number"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,40}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "opacity": {
+            "default": 1,
+            "maximum": 1.0,
+            "minimum": 0.05,
+            "title": "Opacity",
+            "type": "number"
+          },
+          "rotation": {
+            "default": 0,
+            "maximum": 360.0,
+            "minimum": -360.0,
+            "title": "Rotation",
+            "type": "number"
+          },
+          "type": {
+            "const": "image",
+            "title": "Type",
+            "type": "string"
+          },
+          "w": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 6.0,
+            "title": "W",
+            "type": "number"
+          },
+          "x": {
+            "maximum": 2.0,
+            "minimum": -1.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 2.0,
+            "minimum": -1.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y",
+          "type",
+          "file_id",
+          "w",
+          "h"
+        ],
+        "title": "ImageLayer",
         "type": "object"
       },
       "InvitationCreate": {
@@ -7021,6 +7396,34 @@
         "title": "PasswordReset",
         "type": "object"
       },
+      "Pattern": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "title": "Color",
+            "type": "string"
+          },
+          "kind": {
+            "pattern": "^[a-z0-9_]{1,30}$",
+            "title": "Kind",
+            "type": "string"
+          },
+          "scale": {
+            "maximum": 1.0,
+            "minimum": 0.02,
+            "title": "Scale",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "color",
+          "scale"
+        ],
+        "title": "Pattern",
+        "type": "object"
+      },
       "ProfileRead": {
         "properties": {
           "address": {
@@ -8920,8 +9323,23 @@
             "title": "Item Count",
             "type": "integer"
           },
+          "lowest_total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest Total"
+          },
           "number": {
             "title": "Number",
+            "type": "integer"
+          },
+          "quotation_count": {
+            "title": "Quotation Count",
             "type": "integer"
           },
           "quote_deadline": {
@@ -8975,6 +9393,8 @@
           "status",
           "effective_status",
           "item_count",
+          "quotation_count",
+          "lowest_total",
           "quote_deadline",
           "quote_deadline_cairo",
           "created_at",
@@ -9084,6 +9504,137 @@
         "title": "RfqWrite",
         "type": "object"
       },
+      "ShapeLayer": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "title": "Color",
+            "type": "string"
+          },
+          "h": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 6.0,
+            "title": "H",
+            "type": "number"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,40}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "opacity": {
+            "default": 1,
+            "maximum": 1.0,
+            "minimum": 0.05,
+            "title": "Opacity",
+            "type": "number"
+          },
+          "rotation": {
+            "default": 0,
+            "maximum": 360.0,
+            "minimum": -360.0,
+            "title": "Rotation",
+            "type": "number"
+          },
+          "shape": {
+            "pattern": "^[a-z0-9_]{1,30}$",
+            "title": "Shape",
+            "type": "string"
+          },
+          "type": {
+            "const": "shape",
+            "title": "Type",
+            "type": "string"
+          },
+          "w": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 6.0,
+            "title": "W",
+            "type": "number"
+          },
+          "x": {
+            "maximum": 2.0,
+            "minimum": -1.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 2.0,
+            "minimum": -1.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y",
+          "type",
+          "shape",
+          "color",
+          "w",
+          "h"
+        ],
+        "title": "ShapeLayer",
+        "type": "object"
+      },
+      "SideArt": {
+        "additionalProperties": false,
+        "properties": {
+          "background": {
+            "anyOf": [
+              {
+                "pattern": "^#[0-9a-f]{6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Background"
+          },
+          "layers": {
+            "default": [],
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "image": "#/components/schemas/ImageLayer",
+                  "shape": "#/components/schemas/ShapeLayer",
+                  "text": "#/components/schemas/TextLayer"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/TextLayer"
+                },
+                {
+                  "$ref": "#/components/schemas/ImageLayer"
+                },
+                {
+                  "$ref": "#/components/schemas/ShapeLayer"
+                }
+              ]
+            },
+            "maxItems": 40,
+            "title": "Layers",
+            "type": "array"
+          },
+          "pattern": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Pattern"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "SideArt",
+        "type": "object"
+      },
       "SignInOptions": {
         "properties": {
           "google": {
@@ -9095,6 +9646,36 @@
           "google"
         ],
         "title": "SignInOptions",
+        "type": "object"
+      },
+      "Size": {
+        "additionalProperties": false,
+        "properties": {
+          "height_mm": {
+            "maximum": 2000.0,
+            "minimum": 10.0,
+            "title": "Height Mm",
+            "type": "integer"
+          },
+          "length_mm": {
+            "maximum": 2000.0,
+            "minimum": 10.0,
+            "title": "Length Mm",
+            "type": "integer"
+          },
+          "width_mm": {
+            "maximum": 2000.0,
+            "minimum": 10.0,
+            "title": "Width Mm",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "length_mm",
+          "width_mm",
+          "height_mm"
+        ],
+        "title": "Size",
         "type": "object"
       },
       "StaffDocument": {
@@ -10702,6 +11283,102 @@
           "suspended"
         ],
         "title": "SuspensionUpdate",
+        "type": "object"
+      },
+      "TextLayer": {
+        "additionalProperties": false,
+        "properties": {
+          "align": {
+            "default": "center",
+            "enum": [
+              "start",
+              "center",
+              "end"
+            ],
+            "title": "Align",
+            "type": "string"
+          },
+          "bold": {
+            "default": false,
+            "title": "Bold",
+            "type": "boolean"
+          },
+          "color": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "title": "Color",
+            "type": "string"
+          },
+          "font": {
+            "pattern": "^[a-z0-9_]{1,30}$",
+            "title": "Font",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,40}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "opacity": {
+            "default": 1,
+            "maximum": 1.0,
+            "minimum": 0.05,
+            "title": "Opacity",
+            "type": "number"
+          },
+          "rotation": {
+            "default": 0,
+            "maximum": 360.0,
+            "minimum": -360.0,
+            "title": "Rotation",
+            "type": "number"
+          },
+          "size": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 6.0,
+            "title": "Size",
+            "type": "number"
+          },
+          "spacing": {
+            "default": 0,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Spacing",
+            "type": "number"
+          },
+          "text": {
+            "maxLength": 300,
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "const": "text",
+            "title": "Type",
+            "type": "string"
+          },
+          "x": {
+            "maximum": 2.0,
+            "minimum": -1.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 2.0,
+            "minimum": -1.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y",
+          "type",
+          "text",
+          "font",
+          "size",
+          "color"
+        ],
+        "title": "TextLayer",
         "type": "object"
       },
       "UnitItem": {
@@ -14766,6 +15443,9 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "description": "one_organization_only: a brand owner has one organization"
+          },
           "422": {
             "description": "validation_error (also for unknown fields and type staff)"
           },
@@ -14896,6 +15576,415 @@
         "summary": "Update Organization",
         "tags": [
           "Organizations"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/buyer-dashboard": {
+      "get": {
+        "description": "Counts, the last six months and the newest events, for the buyer home.",
+        "operationId": "buyer_dashboard_v1_organizations__org_id__buyer_dashboard_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerDashboard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden / owner_required"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Buyer Dashboard",
+        "tags": [
+          "RFQs"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/designs": {
+      "get": {
+        "operationId": "list_designs_v1_organizations__org_id__designs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Designs",
+        "tags": [
+          "Designs"
+        ]
+      },
+      "post": {
+        "operationId": "create_design_v1_organizations__org_id__designs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DesignWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "409": {
+            "description": "version_mismatch / design_limit_reached"
+          },
+          "422": {
+            "description": "validation_error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Design",
+        "tags": [
+          "Designs"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/designs/{design_id}": {
+      "delete": {
+        "operationId": "delete_design_v1_organizations__org_id__designs__design_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Design",
+        "tags": [
+          "Designs"
+        ]
+      },
+      "get": {
+        "operationId": "get_design_v1_organizations__org_id__designs__design_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Design",
+        "tags": [
+          "Designs"
+        ]
+      },
+      "put": {
+        "operationId": "replace_design_v1_organizations__org_id__designs__design_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DesignReplace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "409": {
+            "description": "version_mismatch / design_limit_reached"
+          },
+          "422": {
+            "description": "validation_error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Replace Design",
+        "tags": [
+          "Designs"
         ]
       }
     },
@@ -16703,7 +17792,7 @@
             "description": "not_found: not a member, or no such organization; member_not_found: the user is not a member of this organization"
           },
           "409": {
-            "description": "last_owner: the organization would have no owner"
+            "description": "last_owner: the organization would have no owner; member_owns_organization: the target owns another organization"
           },
           "422": {
             "description": "validation_error (also for unknown fields)"
@@ -17501,7 +18590,7 @@
             "description": "not_found: not a member, or no such organization; member_not_found: the user is not a member of this organization"
           },
           "409": {
-            "description": "self_transfer: the target is the caller; already_owner: keep_owner to an existing owner"
+            "description": "self_transfer: the target is the caller; already_owner: keep_owner to an existing owner; member_owns_organization: the target owns another organization"
           },
           "422": {
             "description": "validation_error (also for unknown fields)"
@@ -18515,6 +19604,16 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "with_quotations",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "With Quotations",
+              "type": "boolean"
             }
           },
           {

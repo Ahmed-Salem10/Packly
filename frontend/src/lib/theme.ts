@@ -6,13 +6,14 @@ const KEY = "packly-theme";
 const listeners = new Set<() => void>();
 // Pages drawn in the brand's light colours only (the public landing page).
 let lightOnly = 0;
+// Dark is the product's look; light is a choice the person makes.
 let theme: Theme = read();
 
 function read(): Theme {
   try {
-    return localStorage.getItem(KEY) === "dark" ? "dark" : "light";
+    return localStorage.getItem(KEY) === "light" ? "light" : "dark";
   } catch {
-    return "light"; // storage is blocked: the choice lasts for this visit
+    return "dark"; // storage is blocked: the choice lasts for this visit
   }
 }
 

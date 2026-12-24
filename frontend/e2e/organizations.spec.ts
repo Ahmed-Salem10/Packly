@@ -11,6 +11,7 @@ import {
   expectAccessible,
   home,
   orgSwitcher,
+  seedMembership,
   signUp,
 } from "./helpers";
 
@@ -49,8 +50,11 @@ test("E1: a new user lands on the welcome screen and creates a buyer organizatio
   await expectAccessible(page, "organization home");
 
   // The root now opens this organization, also after a reload.
-  await page.goto("/");
-  await expect(page).toHaveURL(ORG_URL);
+  // So do the start and creation pages: a brand owner has one organization.
+  for (const path of ["/welcome", "/organizations/new", "/"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(ORG_URL);
+  }
   await expect(page.getByRole("heading", { level: 1, name: "شركة الأمل للتعبئة" })).toBeVisible();
 });
 
@@ -82,17 +86,24 @@ test("owner edits the profile; the switcher and page follow the server", async (
   await expect(page.locator("dl")).toContainText("لم يُضف عنوان بعد");
 });
 
-test("E2: switching organizations needs no new code; the address and menu update", async ({ page }) => {
-  await signUp(page);
+test("E2: switching organizations needs no new code; the address and menu update", async ({ page, browser }) => {
+  const email = await signUp(page);
+  // A brand owner has one organization; the second one comes from an invitation.
+  const other = await browser.newContext();
+  const factoryOwner = await other.newPage();
+  await signUp(factoryOwner);
+  const factory = await createOrganization(factoryOwner, { type: "factory", name: "مصنع الكرتون" });
+  await other.close();
   const buyer = await createOrganization(page, { type: "buyer", name: "متجر الورد" });
-  const factory = await createOrganization(page, { type: "factory", name: "مصنع الكرتون" });
+  seedMembership(factory, email, "member");
+  await page.goto(`/o/${factory}`);
   // A new code would mean a new sign-in; switching must not need one.
   const signInsBefore = backendEvents("auth.signed_in");
 
   await expect(page).toHaveURL(new RegExp(`/o/${factory}$`));
   await orgSwitcher(page).click();
   const menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveCount(3); // two organizations + new
+  await expect(menu.getByRole("menuitem")).toHaveCount(2); // no "new": a brand owner has one organization
   await expectAccessible(page, "organization switcher");
   await menu.getByRole("menuitem", { name: /متجر الورد/ }).click();
 
@@ -122,10 +133,11 @@ test("E2: switching organizations needs no new code; the address and menu update
 test("the sixth organization in an hour is refused with an Arabic message", async ({ page }) => {
   await signUp(page);
   for (let i = 1; i <= 5; i++) {
-    await createOrganization(page, { type: "buyer", name: `منشأة ${i}` });
+    await createOrganization(page, { type: "factory", name: `منشأة ${i}` });
   }
   await page.goto("/organizations/new");
-  await page.getByRole("radio", { name: /^مشتري/ }).check();
+  await expect(page.getByRole("radio", { name: /^مشتري/ })).toHaveCount(0);
+  await page.getByRole("radio", { name: /^مصنع/ }).check();
   await page.getByLabel("اسم المنشأة").fill("منشأة 6");
   await page.getByRole("button", { name: "إنشاء المنشأة" }).click();
   const alert = page.getByRole("alert");

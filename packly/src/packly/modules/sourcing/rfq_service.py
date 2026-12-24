@@ -17,7 +17,7 @@ from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy import and_, delete, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from packly.core import audit
@@ -31,6 +31,9 @@ from packly.modules.files.models import Files
 from packly.modules.sourcing import clock, locks
 from packly.modules.sourcing.deps import SideContext
 from packly.modules.sourcing.models import (
+    Quotation,
+    QuotationItem,
+    QuotationRevision,
     Rfq,
     RfqAttachment,
     RfqItem,
@@ -814,6 +817,7 @@ async def list_page(
     *,
     status: str | None,
     q: str | None,
+    with_quotations: bool = False,
     after: str | None,
     limit: int,
 ) -> tuple[list[RfqSummary], str | None, datetime]:
@@ -822,11 +826,37 @@ async def list_page(
         select(func.count())
         .select_from(RfqItem)
         .where(RfqItem.rfq_id == Rfq.id)
+        .correlate(Rfq)
         .scalar_subquery()
     )
-    query = select(Rfq, count).where(Rfq.buyer_org_id == org_id)
+    current = and_(
+        Quotation.rfq_id == Rfq.id,
+        Quotation.buyer_org_id == org_id,
+        Quotation.status == "submitted",
+    )
+    offers = (
+        select(func.count()).select_from(Quotation).where(current).scalar_subquery()
+    )
+    offered = (
+        select(func.count())
+        .select_from(QuotationItem)
+        .where(QuotationItem.revision_id == QuotationRevision.id)
+        .correlate(QuotationRevision)
+        .scalar_subquery()
+    )
+    lowest = (
+        select(func.min(QuotationRevision.total))
+        .select_from(Quotation)
+        .join(QuotationRevision, QuotationRevision.id == Quotation.current_revision_id)
+        .where(current, QuotationRevision.status == "submitted", offered == count)
+        .correlate(Rfq)
+        .scalar_subquery()
+    )
+    query = select(Rfq, count, offers, lowest).where(Rfq.buyer_org_id == org_id)
     if status:
         query = query.where(_status_filter(status, now))
+    if with_quotations:
+        query = query.where(exists().where(current).correlate(Rfq))
     if q:
         query = query.where(Rfq.title.ilike(_like(q), escape="\\"))
     if after:
@@ -843,7 +873,7 @@ async def list_page(
         )
     ).all()
     page = rows[:limit]
-    walls = await clock.cairo_wall_times(db, [r.quote_deadline for r, _ in page])
+    walls = await clock.cairo_wall_times(db, [r.quote_deadline for r, *_ in page])
     items = [
         RfqSummary(
             id=r.id,
@@ -852,12 +882,14 @@ async def list_page(
             status=r.status,  # type: ignore[arg-type]
             effective_status=effective_status(r, now),  # type: ignore[arg-type]
             item_count=int(n or 0),
+            quotation_count=int(offers_n or 0),
+            lowest_total=low,
             quote_deadline=r.quote_deadline,
             quote_deadline_cairo=wall,
             created_at=r.created_at,
             updated_at=r.updated_at,
         )
-        for (r, n), wall in zip(page, walls, strict=True)
+        for (r, n, offers_n, low), wall in zip(page, walls, strict=True)
     ]
     cursor = encode_cursor(page[-1][0]) if len(rows) > limit else None
     return items, cursor, now

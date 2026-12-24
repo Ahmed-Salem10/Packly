@@ -25,6 +25,9 @@ const BY_CODE: Record<string, string | undefined> = {
   // Member management (Step 2.5, design 13.2)
   last_owner: "يجب أن يبقى للمنشأة مالك واحد على الأقل. عيّن مالكاً آخر أولاً.",
   already_owner: "هذا العضو مالك بالفعل.",
+  one_organization_only: "لكل صاحب علامة تجارية منشأة واحدة فقط، ولديك منشأة بالفعل.",
+  member_owns_organization: "لا يمكن جعل هذا العضو مالكاً، لأنه يملك منشأة أخرى.",
+  design_limit_reached: "وصلت إلى الحد الأقصى لعدد التصميمات المحفوظة. احذف تصميماً لا تحتاجه أولاً.",
   member_not_found: "لم يعد هذا الشخص عضواً في المنشأة.",
   self_transfer: "لا يمكنك نقل الملكية إلى نفسك.",
   // Invitations (Step 2.6, design 3)

@@ -322,6 +322,22 @@ class MembershipRepository:
         )
         return result.scalar_one()
 
+    async def owned_types(
+        self, user_id: uuid.UUID, *, except_org: uuid.UUID | None = None
+    ) -> set[OrgType]:
+        """Types of the organizations this user owns, other than ``except_org``."""
+        query = (
+            select(Organizations.type)
+            .join(Memberships, Memberships.organization_id == Organizations.id)
+            .where(
+                Memberships.user_id == user_id,
+                Memberships.role == MembershipType.owner,
+            )
+        )
+        if except_org is not None:
+            query = query.where(Organizations.id != except_org)
+        return {OrgType(t) for t in await self.session.scalars(query)}
+
     async def user_is_platform_staff(self, user_id: uuid.UUID) -> bool:
         result = await self.session.execute(
             select(Memberships.user_id)

@@ -1,12 +1,26 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { OrganizationDetail, Role } from "../../api/http";
 import { ApiError } from "../../api/http";
+import { creatableTypes } from "../../features/organizations/labels";
 import { formatSeconds, messageFor, organizationLimitMessage } from "../../lib/messages";
-import { createSchema } from "./CreateOrganizationPage";
+import { CreateOrganizationPage, createSchema } from "./CreateOrganizationPage";
+import { HomeRedirect } from "./HomeRedirect";
 import { changesFor, OrgSettingsPage } from "./OrgSettingsPage";
+import { WelcomePage } from "./WelcomePage";
+
+vi.mock("../../app/useMe", () => ({
+  ME_KEY: ["me"],
+  useMe: () => ({
+    data: {
+      user: { id: "u", name: "أحمد", email: "a@example.com" },
+      memberships: [{ role: "owner", organization: { id: "org-1", name: "متجر الورد", type: "buyer", verified: false } }],
+      staff: null,
+    },
+  }),
+}));
 
 function detail(role: Role, address: string | null = "القاهرة"): OrganizationDetail {
   return {
@@ -66,6 +80,36 @@ describe("changesFor", () => {
   });
   it("does not send an unchanged empty address", () => {
     expect(changesFor({ name: "A", address: null }, { name: "A", address: "" })).toBeNull();
+  });
+});
+
+describe("creatableTypes: one organization per brand owner", () => {
+  const m = (type: "buyer" | "factory", role: Role) => ({ role, organization: { id: type, name: "x", type, verified: false } });
+  it.each([
+    [[], ["buyer", "factory"]],
+    [[m("buyer", "owner")], []],
+    [[m("factory", "owner")], ["factory"]],
+    [[m("buyer", "member"), m("factory", "viewer")], ["buyer", "factory"]],
+  ])("case %#", (memberships, expected) => {
+    expect(creatableTypes(memberships)).toEqual(expected);
+  });
+});
+
+describe("a brand owner goes straight into their organization", () => {
+  it.each(["/", "/welcome", "/organizations/new"])("from %s", async (path) => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route index element={<HomeRedirect />} />
+            <Route path="welcome" element={<WelcomePage />} />
+            <Route path="organizations/new" element={<CreateOrganizationPage />} />
+            <Route path="o/org-1" element={<p>لوحة المنشأة</p>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("لوحة المنشأة")).toBeInTheDocument();
   });
 });
 

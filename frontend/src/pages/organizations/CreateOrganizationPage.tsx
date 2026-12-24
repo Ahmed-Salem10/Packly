@@ -2,13 +2,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link, useNavigate } from "react-router";
+import { Link, Navigate, useNavigate } from "react-router";
 import { z } from "zod";
 import { api } from "../../api/http";
-import { ME_KEY } from "../../app/useMe";
+import { ME_KEY, useMe } from "../../app/useMe";
 import { BuildingIcon, FactoryIcon } from "../../components/icons";
 import { Button, Card, Notice, RadioCard, TextField, buttonClass } from "../../components/ui";
-import { rememberOrg } from "../../features/organizations/labels";
+import { creatableTypes, rememberOrg } from "../../features/organizations/labels";
 import { orgKey } from "../../features/organizations/queries";
 import { messageFor, organizationLimitMessage } from "../../lib/messages";
 
@@ -26,7 +26,9 @@ export const createSchema = z.object({
 export function CreateOrganizationPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { data: me } = useMe();
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
   const form = useForm<z.input<typeof createSchema>, unknown, z.output<typeof createSchema>>({
     resolver: zodResolver(createSchema),
     defaultValues: { name: "", address: "" },
@@ -40,6 +42,7 @@ export function CreateOrganizationPage() {
         ...(address === "" ? {} : { address }),
       });
       const id = created.organization.id;
+      setDone(true);
       queryClient.setQueryData(orgKey(id), created);
       await queryClient.invalidateQueries({ queryKey: ME_KEY });
       rememberOrg(id);
@@ -49,6 +52,15 @@ export function CreateOrganizationPage() {
     }
   });
   const errors = form.formState.errors;
+  // While creating, /v1/me refreshes before the page changes: keep the form.
+  // Submitting ends a moment before the page changes: `done` covers that gap,
+  // or the redirect below would replace the page that says it was created.
+  const types = done || form.formState.isSubmitting || !me ? (["buyer", "factory"] as const) : creatableTypes(me.memberships);
+  // A brand owner already has their one organization: go straight into it.
+  if (types.length === 0) {
+    const own = me?.memberships.find((m) => m.role === "owner" && m.organization.type === "buyer");
+    return <Navigate to={own ? `/o/${own.organization.id}` : "/"} replace />;
+  }
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       <div className="flex flex-col gap-1">
@@ -61,13 +73,15 @@ export function CreateOrganizationPage() {
           <fieldset className="flex flex-col gap-3" aria-describedby={errors.type ? "org-type-error" : undefined}>
             <legend className="mb-3 text-label font-semibold">نوع المنشأة</legend>
             <div className="grid gap-3 sm:grid-cols-2">
-              <RadioCard
-                value="buyer"
-                title="مشتري / علامة تجارية"
-                description="تطلب منتجات التغليف من المصانع."
-                icon={<BuildingIcon size={20} />}
-                {...form.register("type")}
-              />
+              {types.includes("buyer") && (
+                <RadioCard
+                  value="buyer"
+                  title="مشتري / علامة تجارية"
+                  description="تطلب منتجات التغليف من المصانع."
+                  icon={<BuildingIcon size={20} />}
+                  {...form.register("type")}
+                />
+              )}
               <RadioCard
                 value="factory"
                 title="مصنع"

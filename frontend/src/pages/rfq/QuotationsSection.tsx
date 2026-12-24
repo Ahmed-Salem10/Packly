@@ -29,14 +29,14 @@ export function QuotationsSection({ orgId, rfq }: { orgId: string; rfq: Rfq }) {
       ) : quotations.isError ? (
         <LoadError error={quotations.error} onRetry={() => void quotations.refetch()} />
       ) : quotations.data.length === 0 ? (
-        <Card>
+        <Card className="p-5">
           <p className="text-body text-on-surface-variant">لم يصل أي عرض بعد.</p>
         </Card>
       ) : (
         <ul aria-label="العروض المستلمة" className="flex flex-col gap-3">
           {quotations.data.map((q) => (
             <li key={q.id}>
-              <Card className="flex flex-wrap items-center justify-between gap-3">
+              <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
                 <div className="flex flex-col gap-1">
                   <Link
                     to={`/o/${orgId}/rfqs/${rfq.id}/quotations/${q.id}`}

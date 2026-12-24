@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router";
 import type { OrderStatus } from "../../api/http";
 import { SelectField } from "../../components/forms";
-import { Button, Card } from "../../components/ui";
+import { BoxIcon } from "../../components/icons";
+import { Button, Card, EmptyState } from "../../components/ui";
 import { formatCairo } from "../../features/cairoTime";
 import { ORDER_FILTERS } from "../../features/orders/labels";
 import { useOrders } from "../../features/orders/queries";
@@ -57,14 +58,26 @@ function List() {
         <LoadError error={orders.error} onRetry={() => void orders.refetch()} />
       ) : items.length === 0 ? (
         <Card>
-          <p className="text-body text-on-surface-variant">لا توجد طلبات بعد.</p>
+          {status ? (
+            <EmptyState icon={<BoxIcon size={22} />} title="لا توجد نتائج" text="اختر حالة أخرى." />
+          ) : (
+            <EmptyState
+              icon={<BoxIcon size={22} />}
+              title="لا توجد طلبات بعد."
+              text={
+                buyer
+                  ? "عند ترسية طلب تسعير على عرض مصنع، يصدر أمر الشراء ويظهر هنا."
+                  : "عندما يختار مشترٍ عرضك، يصدر أمر الشراء ويظهر هنا."
+              }
+            />
+          )}
         </Card>
       ) : (
         <>
           <ul aria-label="الطلبات" className="flex flex-col gap-3">
             {items.map((o) => (
               <li key={o.id}>
-                <Card className="flex flex-wrap items-center justify-between gap-3">
+                <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
                   <div className="flex flex-col gap-1">
                     <Link
                       to={`/o/${organization.id}/orders/${o.id}`}

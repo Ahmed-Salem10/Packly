@@ -106,6 +106,11 @@ class AlreadyOwnerError(IdentityError):
     """``keep_owner`` transfer to a member who is already an owner."""
 
 
+class OneOrganizationOnlyError(IdentityError):
+    """A brand owner has one organization: the user would own a buyer
+    organization together with another one."""
+
+
 @dataclass(frozen=True)
 class MemberPageEntry:
     """A member list entry plus its membership keyset (``id``, ``created_at``)
@@ -235,6 +240,7 @@ class IdentityService:
     ) -> Organizations:
         try:
             await self._require_user(creator_id)
+            await self._require_one_organization(creator_id, OrgType(data.type))
             org = await self._add_organization(creator_id, data)
             await self.session.commit()
             return org
@@ -374,12 +380,16 @@ class IdentityService:
         the target. The current role is a no-op: no write, no event (U5).
         """
         try:
-            await self._lock_member_org(org_id)
+            org_type = await self._lock_member_org(org_id)
             await self._require_locked_owner(actor_id, org_id)
             target = await self._require_target(org_id, target_user_id)
             new_role = MembershipType(data.role)
 
             if target.role != new_role:
+                if new_role == MembershipType.owner:
+                    await self._require_one_organization(
+                        target_user_id, org_type, except_org=org_id
+                    )
                 if target.role == MembershipType.owner:
                     await self._ensure_not_last_owner(org_id)
                 await self._set_role(org_id, target_user_id, new_role)
@@ -466,7 +476,7 @@ class IdentityService:
         """
         target_user_id = data.target_user_id
         try:
-            await self._lock_member_org(org_id)
+            org_type = await self._lock_member_org(org_id)
             await self._require_locked_owner(actor_id, org_id)
             if target_user_id == actor_id:
                 raise SelfTransferError("You cannot transfer ownership to yourself.")
@@ -476,6 +486,9 @@ class IdentityService:
                 raise AlreadyOwnerError("This member is already an owner.")
 
             if target.role != MembershipType.owner:
+                await self._require_one_organization(
+                    target_user_id, org_type, except_org=org_id
+                )
                 await self._set_role(org_id, target_user_id, MembershipType.owner)
             caller_role = (
                 MembershipType.owner if keep else MembershipType(data.previous_owner)
@@ -574,11 +587,38 @@ class IdentityService:
             raise PermissionDeniedError("Only an owner can do this.")
 
     # Step 2.5 locked-path helpers: column reads only (design 10.2, 10.5).
-    async def _lock_member_org(self, org_id: uuid.UUID) -> None:
+    async def _lock_member_org(self, org_id: uuid.UUID) -> OrgType:
         """First statement of every member mutation: the organization lock.
         Since Step 2.7 (U8) this includes the staff organization: the router
         admits only its members, and the same rules apply (plan 1.3)."""
-        await self._require_org_for_update(org_id)
+        return OrgType((await self._require_org_for_update(org_id)).type)
+
+    async def _require_one_organization(
+        self,
+        user_id: uuid.UUID,
+        org_type: OrgType,
+        *,
+        except_org: uuid.UUID | None = None,
+    ) -> None:
+        """Before a user becomes owner of an ``org_type`` organization: a brand
+        owner has that one organization only, so nobody can run made-up ones.
+
+        Owning several factories stays possible (each is verified by staff),
+        and being invited as a member or viewer is not ownership. Users who
+        already owned more before this rule keep them. The user row is locked
+        so two requests at once cannot both pass; organization locks, where
+        there are any, are always taken before it.
+        """
+        if org_type not in self.SELF_SERVICE_ORG_TYPES:
+            return
+        try:
+            await self.sessions.lock_user(user_id, share=False)
+        except LookupError:
+            raise UserNotFoundError("User not found.") from None
+        owned = await self.memberships.owned_types(user_id, except_org=except_org)
+        owned &= self.SELF_SERVICE_ORG_TYPES
+        if OrgType.buyer in owned or (org_type == OrgType.buyer and owned):
+            raise OneOrganizationOnlyError("A brand owner has one organization only.")
 
     async def _require_locked_actor(
         self, actor_id: uuid.UUID, org_id: uuid.UUID
