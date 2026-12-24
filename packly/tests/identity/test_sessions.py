@@ -282,6 +282,7 @@ async def test_me_reflects_database_memberships_at_once(
             "name": buyer.name,
             "type": "buyer",
             "verified": False,
+            "logo_file_id": None,
         },
         "role": "owner",
     }

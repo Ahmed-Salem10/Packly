@@ -324,6 +324,10 @@ async def get_quotation(
     return read
 
 
+# Fields of the party's own order view that staff support does not get.
+_PARTY_ONLY = {"role", "actions", "factory_org_id", "factory_logo_file_id"}
+
+
 @router.get("/orders/{order_id}", response_model=StaffOrderRead, responses=_COMMON)
 async def get_order(
     order_id: uuid.UUID, ctx: SupportCtx, db: Db, response: Response
@@ -333,9 +337,9 @@ async def get_order(
     order = await db.get(Order, order_id)
     if order is None:
         raise orders.order_not_found()
-    # The buyer's view carries rfq_id; the side and actions are dropped.
+    # The buyer's view carries rfq_id; what only a party uses is dropped.
     full = await orders.read(db, order, order.buyer_org_id, MembershipType.viewer)
-    read = StaffOrderRead(**full.model_dump(exclude={"role", "actions"}))
+    read = StaffOrderRead(**full.model_dump(exclude=_PARTY_ONLY))
     await _audited(
         db,
         ctx,

@@ -68,11 +68,10 @@ test("dark mode is remembered, readable, and leaves the landing page light", asy
   test.setTimeout(150_000);
   const factory = await verifiedFactory(browser, opened, `مصنع داكن ${Date.now()}`);
   const f = factory.page;
-  // Dark is the default; the switch turns it off and on.
+  // Light is the default; the switch turns dark on and off.
   const toggle = f.getByRole("button", { name: "الوضع الداكن" });
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(f.locator("html")).toHaveAttribute("data-theme", "light");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   for (const path of ["", "/factory/profile", "/factory/products", "/factory/verification", "/members", "/orders", "/rfq-invitations", "/settings"]) {

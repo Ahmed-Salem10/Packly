@@ -367,6 +367,7 @@ class MembershipRepository:
                 Organizations.name,
                 Organizations.type,
                 Organizations.verified,
+                Organizations.logo_file_id,
                 Memberships.role,
             )
             .join(Organizations, Organizations.id == Memberships.organization_id)

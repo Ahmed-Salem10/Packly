@@ -20,6 +20,7 @@ import {
   SunIcon,
 } from "../components/icons";
 import { HelpLink } from "../components/HelpButton";
+import { OrgLogo } from "../components/OrgLogo";
 import { Notice, buttonClass, cx } from "../components/ui";
 import { useMyInvitations } from "../features/invitations/queries";
 import { unreadLabel } from "../features/notifications/labels";
@@ -40,7 +41,7 @@ function useActiveMembership(me: Me): Membership | null {
   // The staff team (Step 2.7, U8) is not in `memberships`; `/v1/me.staff` names it.
   if (me.staff && orgId === me.staff.organization_id) {
     return {
-      organization: { id: orgId, name: "فريق Packly", type: "staff", verified: false },
+      organization: { id: orgId, name: "فريق Packly", type: "staff", verified: false, logo_file_id: null },
       role: me.staff.role,
     };
   }
@@ -156,11 +157,21 @@ function SidebarContent({
         <BrandLockup />
       </div>
       {active && (
-        <div className="flex flex-col gap-0.5 rounded-control bg-surface-low px-3 py-2.5">
-          <span className="truncate text-label font-semibold">{active.organization.name}</span>
-          <span className="text-body-sm text-on-surface-variant">
-            {TYPE_LABEL[active.organization.type]} · {ROLE_LABEL[active.role]}
-          </span>
+        <div className="flex items-center gap-3 rounded-control bg-surface-low px-3 py-2.5">
+          {active.organization.logo_file_id && (
+            <OrgLogo
+              orgId={active.organization.id}
+              fileId={active.organization.logo_file_id}
+              type={active.organization.type}
+              className="size-10 rounded-full"
+            />
+          )}
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="truncate text-label font-semibold">{active.organization.name}</span>
+            <span className="text-body-sm text-on-surface-variant">
+              {TYPE_LABEL[active.organization.type]} · {ROLE_LABEL[active.role]}
+            </span>
+          </div>
         </div>
       )}
       {create && (
@@ -265,7 +276,7 @@ function initials(name: string): string {
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "؟";
 }
 
-function UserMenu({ me }: { me: Me }) {
+export function UserMenu({ me }: { me: Me }) {
   const { logout, logoutAll } = useAuth();
   const dark = useTheme() === "dark";
   const navigate = useNavigate();
@@ -325,7 +336,7 @@ function UserMenu({ me }: { me: Me }) {
 }
 
 /** Dark or light, remembered in this browser. On phones it is in the account menu. */
-function ThemeButton() {
+export function ThemeButton() {
   const dark = useTheme() === "dark";
   return (
     <button

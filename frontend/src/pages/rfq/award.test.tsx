@@ -39,7 +39,7 @@ const detail = (role: Role, type: "buyer" | "factory" = "buyer"): OrganizationDe
     id: type === "buyer" ? BUYER : FACTORY,
     name: type === "buyer" ? "شركة المشتري" : "مصنع النور",
     type,
-    verified: true,
+    verified: true, logo_file_id: null,
     address: null,
     created_at: "2026-12-05T10:00:00Z",
   },
@@ -70,7 +70,7 @@ const line = (itemId: string, patch: object = {}) => ({
 const column = (n: number, patch: Partial<ComparisonColumn> = {}): ComparisonColumn => ({
   quotation_id: `0190f2b4-0000-7000-8000-0000000000c${String(n)}`,
   status: "submitted",
-  factory: { organization_id: FACTORY, name: `مصنع ${String(n)}`, verified: true },
+  factory: { organization_id: FACTORY, name: `مصنع ${String(n)}`, verified: true, logo_file_id: null },
   revision: {
     id: `0190f2b4-0000-7000-8000-0000000000d${String(n)}`,
     revision_no: 1,
@@ -343,7 +343,7 @@ describe("F-05 negotiation history", () => {
       id: "0190f2b4-0000-7000-8000-0000000000c1",
       status: "submitted",
       withdraw_reason: null,
-      factory: { organization_id: FACTORY, name: "مصنع 1", verified: true },
+      factory: { organization_id: FACTORY, name: "مصنع 1", verified: true, logo_file_id: null },
       current_revision: revision({ id: "0190f2b4-0000-7000-8000-0000000000d2", revision_no: 2 }),
       history: [revision({ is_current: false, offer_state: "superseded", status: "superseded" })],
     });
@@ -361,7 +361,7 @@ describe("F-05 negotiation history", () => {
       id: "0190f2b4-0000-7000-8000-0000000000c1",
       status: "withdrawn",
       withdraw_reason: "capacity",
-      factory: { organization_id: FACTORY, name: "مصنع 1", verified: true },
+      factory: { organization_id: FACTORY, name: "مصنع 1", verified: true, logo_file_id: null },
       current_revision: null,
       history: [revision({ is_current: false, offer_state: "withdrawn" })],
     });
@@ -410,7 +410,7 @@ describe("named regions (Firefox crash fix)", () => {
       id: "0190f2b4-0000-7000-8000-0000000000c1",
       status: "submitted",
       withdraw_reason: null,
-      factory: { organization_id: FACTORY, name: "مصنع 1", verified: true },
+      factory: { organization_id: FACTORY, name: "مصنع 1", verified: true, logo_file_id: null },
       current_revision: revision({ id: "0190f2b4-0000-7000-8000-0000000000d2", revision_no: 2 }),
       history: [revision({ is_current: false, offer_state: "superseded", status: "superseded" })],
     });

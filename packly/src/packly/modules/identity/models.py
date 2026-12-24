@@ -127,6 +127,12 @@ class Organizations(Base, IdMixin, TimestampMixin):
             name="fk_organizations_verification_grant",
             use_alter=True,
         ),
+        ForeignKeyConstraint(
+            ["logo_file_id", "id"],
+            ["files.id", "files.organization_id"],
+            name="fk_organizations_logo_file",
+            use_alter=True,
+        ),
     )
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     type: Mapped[OrgType] = mapped_column(
@@ -136,6 +142,8 @@ class Organizations(Base, IdMixin, TimestampMixin):
         Boolean, default=False, server_default=false(), nullable=False
     )
     address: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # One of its own files, purpose ``logo`` (modules/files/logo.py).
+    logo_file_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     # Phase 4 (M4): for factory organizations ``verified`` equals "points at
     # an active grant of its own" (CHECKs and the composite FK below).
     verification_grant_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)

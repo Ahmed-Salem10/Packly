@@ -285,6 +285,8 @@ async def delete_organization(
     )
     await db.execute(delete(Factory).where(Factory.org_id == org_id))
     if test_account:
+        org.logo_file_id = None  # it references one of the files
+        await db.flush()
         await db.execute(delete(Files).where(Files.organization_id == org_id))
     await db.execute(delete(Organizations).where(Organizations.id == org_id))
     if people:

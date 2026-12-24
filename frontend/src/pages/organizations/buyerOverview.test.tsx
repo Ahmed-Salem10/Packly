@@ -46,7 +46,7 @@ const dashboard: BuyerDashboard = {
 
 function renderHome(role: Role = "owner") {
   const detail: OrganizationDetail = {
-    organization: { id: ORG, name: "شركة النيل", type: "buyer", verified: false, address: null, created_at: "2026-12-05T10:00:00Z" },
+    organization: { id: ORG, name: "شركة النيل", type: "buyer", verified: false, logo_file_id: null, address: null, created_at: "2026-12-05T10:00:00Z" },
     role,
     member_count: 3,
   };

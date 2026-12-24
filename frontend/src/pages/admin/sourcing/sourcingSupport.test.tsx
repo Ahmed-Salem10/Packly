@@ -62,7 +62,7 @@ const rfq = {
   invitations: [
     {
       id: "0190f2b4-0000-7000-8000-0000000000b1",
-      factory: { organization_id: "0190f2b4-0000-7000-8000-000000000002", name: "مصنع النور", verified: true },
+      factory: { organization_id: "0190f2b4-0000-7000-8000-000000000002", name: "مصنع النور", verified: true, logo_file_id: null },
       status: "accepted",
       effective_status: "accepted",
       invited_at: "2026-12-09T10:00:00Z",
@@ -83,7 +83,7 @@ const quotation = {
   id: QUOTE,
   status: "submitted",
   withdraw_reason: null,
-  factory: { organization_id: "0190f2b4-0000-7000-8000-000000000002", name: "مصنع النور", verified: true },
+  factory: { organization_id: "0190f2b4-0000-7000-8000-000000000002", name: "مصنع النور", verified: true, logo_file_id: null },
   current_revision: {
     id: "0190f2b4-0000-7000-8000-0000000000d1",
     revision_no: 1,

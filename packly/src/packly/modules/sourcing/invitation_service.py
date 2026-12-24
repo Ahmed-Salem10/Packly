@@ -371,7 +371,7 @@ async def of_rfq(db: AsyncSession, rfq: Rfq) -> list[BuyerInvitationRead]:
     now = await clock.db_clock(db)
     rows = (
         await db.execute(
-            select(RfqInvitation, Organizations.name, Organizations.verified)
+            select(RfqInvitation, Organizations)
             .join(Organizations, Organizations.id == RfqInvitation.factory_org_id)
             .where(RfqInvitation.rfq_id == rfq.id)
             .order_by(RfqInvitation.invited_at, RfqInvitation.id)
@@ -379,15 +379,14 @@ async def of_rfq(db: AsyncSession, rfq: Rfq) -> list[BuyerInvitationRead]:
     ).all()
     quotations = await _summaries(db, [r[0].id for r in rows])
     out = []
-    for invitation, name, verified in rows:
+    for invitation, org in rows:
         summary = quotations.get(invitation.id)
         out.append(
             buyer_read(
                 invitation,
                 rfq,
                 now,
-                name,
-                verified,
+                org,
                 summary if summary and summary.status != "draft" else None,
             )
         )
@@ -398,14 +397,16 @@ def buyer_read(
     invitation: RfqInvitation,
     rfq: Rfq,
     now: datetime,
-    name: str,
-    verified: bool,
+    org: Organizations,
     quotation: QuotationSummary | None,
 ) -> BuyerInvitationRead:
     return BuyerInvitationRead(
         id=invitation.id,
         factory=FactoryRef(
-            organization_id=invitation.factory_org_id, name=name, verified=verified
+            organization_id=invitation.factory_org_id,
+            name=org.name,
+            verified=org.verified,
+            logo_file_id=org.logo_file_id,
         ),
         status=invitation.status,  # type: ignore[arg-type]
         effective_status=effective(invitation, rfq, now),  # type: ignore[arg-type]
@@ -432,8 +433,7 @@ async def buyer_read_one(
         invitation,
         rfq,
         now,
-        org.name,
-        org.verified,
+        org,
         summary if summary and summary.status != "draft" else None,
     )
 

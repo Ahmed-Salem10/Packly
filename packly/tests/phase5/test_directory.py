@@ -9,6 +9,7 @@ PUBLIC_FIELDS = {
     "organization_id",
     "name",
     "display_name",
+    "logo_file_id",
     "governorate",
     "city",
     "description",

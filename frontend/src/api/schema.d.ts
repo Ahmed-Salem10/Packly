@@ -1197,6 +1197,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{org_id}/factory-directory/{factory_org_id}/logo/{file_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Directory Logo
+         * @description The logo of a listed factory, or of one this buyer has invited.
+         */
+        get: operations["directory_logo_v1_organizations__org_id__factory_directory__factory_org_id__logo__file_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{org_id}/factory/capabilities": {
         parameters: {
             query?: never;
@@ -1459,6 +1479,26 @@ export interface paths {
          * @description Owners only: a pending invitation of this organization becomes revoked.
          */
         delete: operations["cancel_invitation_v1_organizations__org_id__invitations__invitation_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Logo
+         * @description Set, replace or remove the logo. The replaced file is deleted.
+         */
+        put: operations["put_logo_v1_organizations__org_id__logo_put"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2460,6 +2500,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Logo File Id */
+            logo_file_id: string | null;
             /** Member Count */
             member_count: number;
             /** Name */
@@ -3425,6 +3467,8 @@ export interface components {
             /** Established Year */
             established_year: number | null;
             governorate: components["schemas"]["ValueRead"] | null;
+            /** Logo File Id */
+            logo_file_id: string | null;
             /** Name */
             name: string;
             /**
@@ -3666,6 +3710,8 @@ export interface components {
         };
         /** FactoryRef */
         FactoryRef: {
+            /** Logo File Id */
+            logo_file_id: string | null;
             /** Name */
             name: string;
             /**
@@ -4100,6 +4146,16 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** LogoRead */
+        LogoRead: {
+            /** Logo File Id */
+            logo_file_id: string | null;
+        };
+        /** LogoWrite */
+        LogoWrite: {
+            /** File Id */
+            file_id: string | null;
+        };
         /** MapLegacy */
         MapLegacy: {
             /**
@@ -4120,6 +4176,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Logo File Id */
+            logo_file_id: string | null;
             /** Name */
             name: string;
             type: components["schemas"]["OrgType"];
@@ -4566,8 +4624,12 @@ export interface components {
             events: components["schemas"]["OrderEventRead"][];
             /** Excluded Items */
             excluded_items: components["schemas"]["OrderExcludedItemRead"][];
+            /** Factory Logo File Id */
+            factory_logo_file_id: string | null;
             /** Factory Name */
             factory_name: string;
+            /** Factory Org Id */
+            factory_org_id: string | null;
             /**
              * Id
              * Format: uuid
@@ -4656,6 +4718,10 @@ export interface components {
             currency: string;
             /** Excluded Count */
             excluded_count: number;
+            /** Factory Logo File Id */
+            factory_logo_file_id: string | null;
+            /** Factory Org Id */
+            factory_org_id: string | null;
             /**
              * Id
              * Format: uuid
@@ -4742,6 +4808,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Logo File Id */
+            logo_file_id: string | null;
             /** Name */
             name: string;
             type: components["schemas"]["OrgType"];
@@ -9814,6 +9882,68 @@ export interface operations {
             };
         };
     };
+    directory_logo_v1_organizations__org_id__factory_directory__factory_org_id__logo__file_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                factory_org_id: string;
+                file_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The logo, as an attachment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                    "image/png": unknown;
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_capabilities_v1_organizations__org_id__factory_capabilities_get: {
         parameters: {
             query?: {
@@ -10493,8 +10623,8 @@ export interface operations {
             header: {
                 /** @description The file's name, percent-encoded UTF-8. A header, not a query parameter, so proxy access logs do not record it. */
                 "x-file-name": string;
-                /** @description What the file is for (Phase 4): general (default), gallery (PNG or JPEG only) or verification; Phase 5: rfq, quotation. */
-                "x-file-purpose"?: "general" | "gallery" | "verification" | "rfq" | "quotation";
+                /** @description What the file is for (Phase 4): general (default), gallery (PNG or JPEG only) or verification; Phase 5: rfq, quotation; logo (PNG or JPEG only, up to 2 MB). */
+                "x-file-purpose"?: "general" | "gallery" | "verification" | "rfq" | "quotation" | "logo";
             };
             path: {
                 org_id: string;
@@ -10921,6 +11051,74 @@ export interface operations {
             };
             /** @description service_unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    put_logo_v1_organizations__org_id__logo_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogoWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden: owners only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found / file_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error / file_purpose_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

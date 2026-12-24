@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import type { BuyerInvitation, Rfq, Suggestion, SuggestionItem } from "../../api/http";
 import { api, ApiError } from "../../api/http";
 import { AlertIcon, CheckIcon, CloseIcon, RefreshIcon } from "../../components/icons";
+import { OrgLogo } from "../../components/OrgLogo";
 import { Badge, Button, Notice } from "../../components/ui";
 import {
   SUGGESTION_FIT,
@@ -175,7 +176,10 @@ export function SuggestionsPanel({
                         toggle(id);
                       }}
                     />
-                    <span className="font-semibold">{s.factory.name}</span>
+                    <span className="flex items-center gap-2 font-semibold">
+                      <OrgLogo orgId={id} fileId={s.factory.logo_file_id} type="factory" viewerOrgId={orgId} className="size-9 rounded-control" />
+                      {s.factory.name}
+                    </span>
                     <span className="col-start-2 text-body-sm text-on-surface-variant">
                       {place || "—"} · يغطي {String(s.summary.covered)} من {String(s.summary.rfq_items)}{" "}
                       {s.summary.rfq_items === 1 ? "بند" : "بنود"}

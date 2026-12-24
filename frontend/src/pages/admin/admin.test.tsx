@@ -29,7 +29,7 @@ const detail: AdminOrganizationDetail = {
     id: ORG,
     name: "شركة النيل",
     type: "buyer",
-    verified: false,
+    verified: false, logo_file_id: null,
     address: "القاهرة",
     created_at: "2026-12-05T10:00:00Z",
   },
@@ -121,7 +121,7 @@ describe("staff pages", () => {
     const events = mockDetail();
     const verify = vi
       .spyOn(api.admin, "setVerification")
-      .mockResolvedValue({ ...detail.organization, ...NO_CONTROLS, verified: true, member_count: 2 });
+      .mockResolvedValue({ ...detail.organization, ...NO_CONTROLS, verified: true, logo_file_id: null, member_count: 2 });
     const user = renderAt(`/admin/organizations/${ORG}`, "member");
     await user.click(await screen.findByRole("button", { name: "توثيق المنشأة" }));
     expect(verify).toHaveBeenCalledWith(ORG, true);

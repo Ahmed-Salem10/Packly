@@ -265,7 +265,7 @@ test("leave: a seeded member leaves and lands on the welcome screen", async ({ b
   await expectAccessible(member.page, "leave dialog");
   await dialog.getByRole("button", { name: "مغادرة" }).click();
   await expect(member.page).toHaveURL(/\/welcome$/);
-  await expect(member.page.getByRole("heading", { name: "لا تنتمي إلى أي منشأة بعد" })).toBeVisible();
+  await expect(member.page.getByRole("form", { name: "تجهيز الحساب" })).toBeVisible();
 
   await owner.page.goto(membersUrl(orgId));
   await expect(table(owner.page)).toBeVisible();

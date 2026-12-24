@@ -4,6 +4,7 @@ import type { Order } from "../../api/http";
 import { api } from "../../api/http";
 import { FileDownload } from "../../components/FileCard";
 import { StatusTimeline } from "../../components/StatusTimeline";
+import { OrgLogo } from "../../components/OrgLogo";
 import { buttonClass, Card, Notice } from "../../components/ui";
 import { formatCairo } from "../../features/cairoTime";
 import { saveBlob } from "../../features/files/ProtectedImage";
@@ -82,6 +83,17 @@ function View({ orgId, order }: { orgId: string; order: Order }) {
   return (
     <div className="flex flex-col gap-6">
       <PageTitle
+        icon={
+          order.factory_org_id && (
+            <OrgLogo
+              orgId={order.factory_org_id}
+              fileId={order.factory_logo_file_id}
+              type="factory"
+              viewerOrgId={orgId}
+              className="size-12 rounded-control"
+            />
+          )
+        }
         title={`أمر شراء رقم ${String(order.number)}`}
         description={`${order.rfq_title} — طلب تسعير رقم ${String(order.rfq_number)}`}
         action={<OrderStatusBadge status={order.status} />}

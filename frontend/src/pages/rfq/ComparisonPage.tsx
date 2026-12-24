@@ -2,6 +2,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import type { Comparison, ComparisonColumn } from "../../api/http";
 import { SelectField } from "../../components/forms";
+import { OrgLogo } from "../../components/OrgLogo";
 import { Badge, Button, buttonClass, Card, Notice } from "../../components/ui";
 import { formatCairo } from "../../features/cairoTime";
 import { formatMoney, formatUnitPrice } from "../../features/quotations/money";
@@ -177,6 +178,19 @@ function View({ orgId, data }: { orgId: string; data: Comparison }) {
   );
 }
 
+function FactoryLogo({ factory }: { factory: ComparisonColumn["factory"] }) {
+  const { orgId } = useParams();
+  return (
+    <OrgLogo
+      orgId={factory.organization_id}
+      fileId={factory.logo_file_id}
+      type="factory"
+      viewerOrgId={orgId}
+      className="size-9 rounded-control"
+    />
+  );
+}
+
 function Flags({ column }: { column: ComparisonColumn }) {
   const r = column.revision;
   return (
@@ -264,7 +278,10 @@ function WideTable({
             {columns.map((c) => (
               <th key={c.quotation_id} scope="col" className="p-2 text-start align-top">
                 <div className="flex flex-col gap-1">
-                  <span className="font-semibold">{c.factory.name}</span>
+                  <span className="flex items-center gap-2 font-semibold">
+                    <FactoryLogo factory={c.factory} />
+                    {c.factory.name}
+                  </span>
                   <span className="text-body-sm font-normal text-on-surface-variant">
                     المراجعة {c.revision.revision_no}
                     {c.revision.submitted_at ? ` · ${formatCairo(c.revision.submitted_at)}` : ""}
@@ -390,7 +407,10 @@ function ColumnCard({
   return (
     <Card className="flex flex-col gap-3 p-5">
       <div className="flex flex-col gap-1">
-        <h2 className="text-title font-semibold">{column.factory.name}</h2>
+        <div className="flex items-center gap-2">
+          <FactoryLogo factory={column.factory} />
+          <h2 className="text-title font-semibold">{column.factory.name}</h2>
+        </div>
         <span className="text-body-sm text-on-surface-variant">
           المراجعة {r.revision_no}
           {r.submitted_at ? ` · ${formatCairo(r.submitted_at)}` : ""} · {coverageText(column)}

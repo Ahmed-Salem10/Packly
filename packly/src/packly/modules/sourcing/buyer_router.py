@@ -295,6 +295,8 @@ for _hook in (
 # Architecture section 9 (starting values, not measured).
 RFQ_INVITE = (user_limits.Window("day", 100, 86400),)
 FACTORY_DIRECTORY = (user_limits.Window("hour", 120, 3600),)
+# A directory page asks for one logo per factory.
+FACTORY_LOGO = (user_limits.Window("hour", 3000, 3600),)
 
 _INVITE: Responses = {
     **_COMMON,
@@ -342,6 +344,27 @@ async def search_directory(
         after=after,
         limit=limit,
     )
+
+
+@directory_router.get(
+    "/{factory_org_id}/logo/{file_id}/content",
+    responses={
+        **_COMMON,
+        200: {
+            "description": "The logo, as an attachment",
+            "content": {t: {} for t in sorted(files_router.IMAGE_TYPES)},
+        },
+    },
+    response_class=Response,
+)
+async def directory_logo(
+    factory_org_id: uuid.UUID, file_id: uuid.UUID, ctx: BuyerMember, db: Db
+) -> StreamingResponse:
+    """The logo of a listed factory, or of one this buyer has invited."""
+    await require_quota("factory_logo", ctx.user_id, FACTORY_LOGO)
+    record = await directory_service.logo(db, ctx.org_id, factory_org_id, file_id)
+    await files_router.ensure_downloadable(record)
+    return files_router.attachment_response(record)
 
 
 # ───────────── Phase 6A.5: factory suggestions (decision record A-9) ─────────────

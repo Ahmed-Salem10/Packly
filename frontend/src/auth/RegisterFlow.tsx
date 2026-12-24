@@ -1,7 +1,8 @@
 /**
  * Registration on one page (person, password, organization), then the code
  * sent to the address. After Google sign-in the address is already proven:
- * the same form without the email, the password and the code.
+ * only the name and the phone
+ * are asked here; the setup steps on `/welcome` ask for the organization.
  */
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
@@ -44,7 +45,7 @@ const schema = z
     checkOrganization(v, ctx);
     if (v.password !== v.confirm) ctx.addIssue({ code: "custom", path: ["confirm"], message: PASSWORDS_DIFFER });
   });
-const googleSchema = z.object(person).superRefine(checkOrganization);
+const googleSchema = z.object({ name: rules.name, phone: rules.phone });
 type Values = z.output<typeof schema>;
 
 export function RegisterFlow({
@@ -62,7 +63,7 @@ export function RegisterFlow({
 }) {
   const [submitted, setSubmitted] = useState<Values | null>(null);
   const [atCode, setAtCode] = useState(false);
-  if (google) return <GoogleRegister next={next} initialType={initialType} invited={invited} onDone={onDone} />;
+  if (google) return <GoogleRegister next={next} onDone={onDone} />;
   if (atCode && submitted) {
     return <CodeStep values={submitted} onBack={() => { setAtCode(false); }} onDone={onDone} />;
   }
@@ -199,7 +200,7 @@ function CodeStep({ values, onBack, onDone }: { values: Values; onBack: () => vo
   );
 }
 
-function GoogleRegister(props: { next: string; initialType: OrgType | null; invited: boolean; onDone: () => void }) {
+function GoogleRegister({ next, onDone }: { next: string; onDone: () => void }) {
   const pending = useQuery({
     queryKey: ["auth", "google-pending"],
     queryFn: api.googlePending,
@@ -219,39 +220,33 @@ function GoogleRegister(props: { next: string; initialType: OrgType | null; invi
       <div className="flex flex-col gap-5">
         <StepHeading title="أنشئ حسابك" />
         <Notice tone="error">{messageFor(pending.error)}</Notice>
-        <GoogleButton next={props.next} />
+        <GoogleButton next={next} />
       </div>
     );
   }
-  return <GoogleDetails {...props} email={pending.data.email} name={pending.data.name} />;
+  return <GoogleDetails onDone={onDone} email={pending.data.email} name={pending.data.name} />;
 }
 
 function GoogleDetails({
   email,
   name,
-  initialType,
-  invited,
   onDone,
 }: {
   email: string;
   name: string;
-  initialType: OrgType | null;
-  invited: boolean;
   onDone: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const form = useForm<z.input<typeof googleSchema>, unknown, z.output<typeof googleSchema>>({
     resolver: zodResolver(googleSchema),
-    defaultValues: { name, phone: "", invited, type: initialType, organization: "" },
+    defaultValues: { name, phone: "" },
   });
   const submit = form.handleSubmit(async (values) => {
     setError(null);
-    const organization = organizationOf(values);
     try {
       await api.googleRegister({
         name: values.name,
         ...(values.phone ? { phone: values.phone } : {}),
-        ...(organization ? { organization } : {}),
       });
       onDone();
     } catch (e) {
@@ -268,16 +263,8 @@ function GoogleDetails({
       {error && <Notice tone="error">{error}</Notice>}
       <TextField label="الاسم" autoComplete="name" error={errors.name?.message} {...form.register("name")} />
       <PhoneField error={errors.phone?.message} {...form.register("phone")} />
-      <OrganizationFields
-        invited={useWatch({ control: form.control, name: "invited" })}
-        typeField={form.register("type")}
-        nameField={form.register("organization")}
-        invitedField={form.register("invited")}
-        typeError={errors.type?.message}
-        nameError={errors.organization?.message}
-      />
       <Button type="submit" block loading={form.formState.isSubmitting}>
-        إنشاء الحساب
+        التالي
       </Button>
       <PrivacyNote />
     </form>

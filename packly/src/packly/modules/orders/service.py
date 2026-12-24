@@ -20,7 +20,7 @@ from packly.core import audit
 from packly.core.errors import AppError, NotFound
 from packly.core.pagination import decode_cursor, encode_cursor
 from packly.modules.files.models import Files
-from packly.modules.identity.models import MembershipType, Users
+from packly.modules.identity.models import MembershipType, Organizations, Users
 from packly.modules.orders.models import (
     Order,
     OrderCharge,
@@ -483,6 +483,14 @@ async def read(
         snapshot_sha256=order.snapshot_sha256,
         server_time=now,
         actions=actions_for(order, role, member_role),
+        factory_org_id=order.factory_org_id if role == "buyer" else None,
+        factory_logo_file_id=await db.scalar(
+            select(Organizations.logo_file_id).where(
+                Organizations.id == order.factory_org_id
+            )
+        )
+        if role == "buyer"
+        else None,
     )
 
 
@@ -501,7 +509,11 @@ async def list_page(
         .where(OrderItem.order_id == Order.id)
         .scalar_subquery()
     )
-    query = select(Order, count).where(_party(org_id))
+    query = (
+        select(Order, count, Organizations.logo_file_id)
+        .join(Organizations, Organizations.id == Order.factory_org_id)
+        .where(_party(org_id))
+    )
     if status:
         query = query.where(Order.status == status)
     if after:
@@ -519,7 +531,7 @@ async def list_page(
     ).all()
     page = rows[:limit]
     items = []
-    for order, n in page:
+    for order, n, logo in page:
         role = _role(order, org_id)
         items.append(
             OrderSummary(
@@ -538,6 +550,8 @@ async def list_page(
                 excluded_count=len(order.excluded_items),
                 created_at=order.created_at,
                 actions=actions_for(order, role, member_role),
+                factory_org_id=order.factory_org_id if role == "buyer" else None,
+                factory_logo_file_id=logo if role == "buyer" else None,
             )
         )
     cursor = encode_cursor(page[-1][0]) if len(rows) > limit else None

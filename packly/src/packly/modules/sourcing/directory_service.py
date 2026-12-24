@@ -17,9 +17,12 @@ from packly.core import audit
 from packly.core.errors import AppError
 from packly.modules.catalog import profile
 from packly.modules.catalog.models import Capability, Factory, FactoryValue
+from packly.modules.files import router as files_router
+from packly.modules.files.models import Files
 from packly.modules.identity.models import Organizations
 from packly.modules.sourcing import clock, eligibility, locks
 from packly.modules.sourcing.deps import SideContext
+from packly.modules.sourcing.models import RfqInvitation
 from packly.modules.sourcing.schemas import (
     DirectoryCapability,
     DirectoryCoverage,
@@ -157,6 +160,35 @@ async def search(
     return DirectoryPage(items=items, next_cursor=next_cursor)
 
 
+async def logo(
+    db: AsyncSession,
+    buyer_org_id: uuid.UUID,
+    factory_org_id: uuid.UUID,
+    file_id: uuid.UUID,
+) -> Files:
+    """The current logo of a factory this buyer sees: listed, or once invited
+    by the buyer (its quotations and orders stay visible after it is unlisted).
+    Anything else is the same 404."""
+    invited = exists().where(
+        RfqInvitation.buyer_org_id == buyer_org_id,
+        RfqInvitation.factory_org_id == Organizations.id,
+    )
+    found = await db.scalar(
+        select(Files)
+        .join(Organizations, Organizations.logo_file_id == Files.id)
+        .join(Factory, Factory.org_id == Organizations.id)
+        .where(
+            Organizations.id == factory_org_id,
+            Files.id == file_id,
+            Files.status == "active",
+            or_(invited, and_(*eligibility.listed_conditions())),
+        )
+    )
+    if found is None:
+        raise files_router.not_found()
+    return found
+
+
 async def _entry(
     db: AsyncSession, org: Organizations, factory: Factory
 ) -> DirectoryEntry:
@@ -172,6 +204,7 @@ async def _entry(
         organization_id=org.id,
         name=org.name,
         display_name=factory.name,
+        logo_file_id=org.logo_file_id,
         governorate=_value(factory.governorate_value),
         city=factory.city,
         description=factory.description,

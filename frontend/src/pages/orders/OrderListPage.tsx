@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { OrderStatus } from "../../api/http";
 import { SelectField } from "../../components/forms";
 import { BoxIcon } from "../../components/icons";
+import { OrgLogo } from "../../components/OrgLogo";
 import { Button, Card, EmptyState } from "../../components/ui";
 import { formatCairo } from "../../features/cairoTime";
 import { ORDER_FILTERS } from "../../features/orders/labels";
@@ -78,18 +79,29 @@ function List() {
             {items.map((o) => (
               <li key={o.id}>
                 <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
-                  <div className="flex flex-col gap-1">
-                    <Link
-                      to={`/o/${organization.id}/orders/${o.id}`}
-                      className="font-semibold text-primary underline-offset-4 hover:underline"
-                    >
-                      أمر شراء رقم {o.number} — {o.rfq_title}
-                    </Link>
-                    <span className="text-body-sm text-on-surface-variant">
-                      {buyer ? "المصنع" : "المشتري"}: {o.counterparty_name} · {o.item_count} بنود
-                      {o.excluded_count > 0 ? ` · ${String(o.excluded_count)} بنود غير مشمولة` : ""} ·{" "}
-                      {formatCairo(o.created_at)}
-                    </span>
+                  <div className="flex min-w-0 items-center gap-3">
+                    {o.factory_org_id && (
+                      <OrgLogo
+                        orgId={o.factory_org_id}
+                        fileId={o.factory_logo_file_id}
+                        type="factory"
+                        viewerOrgId={organization.id}
+                        className="size-10 rounded-control"
+                      />
+                    )}
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <Link
+                        to={`/o/${organization.id}/orders/${o.id}`}
+                        className="font-semibold text-primary underline-offset-4 hover:underline"
+                      >
+                        أمر شراء رقم {o.number} — {o.rfq_title}
+                      </Link>
+                      <span className="text-body-sm text-on-surface-variant">
+                        {buyer ? "المصنع" : "المشتري"}: {o.counterparty_name} · {o.item_count} بنود
+                        {o.excluded_count > 0 ? ` · ${String(o.excluded_count)} بنود غير مشمولة` : ""} ·{" "}
+                        {formatCairo(o.created_at)}
+                      </span>
+                    </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-semibold">{formatMoney(o.total)}</span>

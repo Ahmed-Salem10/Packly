@@ -13,12 +13,25 @@ export function FactoryOnly({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-export function PageTitle({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
+export function PageTitle({
+  title,
+  description,
+  action,
+  icon,
+}: {
+  title: string;
+  description?: string;
+  action?: ReactNode;
+  icon?: ReactNode;
+}) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="text-headline font-bold break-words sm:text-display">{title}</h1>
-        {description && <p className="text-body text-on-surface-variant">{description}</p>}
+      <div className="flex min-w-0 items-center gap-3">
+        {icon}
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="text-headline font-bold break-words sm:text-display">{title}</h1>
+          {description && <p className="text-body text-on-surface-variant">{description}</p>}
+        </div>
       </div>
       {action}
     </div>

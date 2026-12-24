@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import type { Rfq } from "../../api/http";
+import { OrgLogo } from "../../components/OrgLogo";
 import { Badge, buttonClass, Card } from "../../components/ui";
 import { formatCairo } from "../../features/cairoTime";
 import { formatMoney } from "../../features/quotations/money";
@@ -37,26 +38,29 @@ export function QuotationsSection({ orgId, rfq }: { orgId: string; rfq: Rfq }) {
           {quotations.data.map((q) => (
             <li key={q.id}>
               <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
-                <div className="flex flex-col gap-1">
-                  <Link
-                    to={`/o/${orgId}/rfqs/${rfq.id}/quotations/${q.id}`}
-                    className="font-semibold text-primary underline-offset-4 hover:underline"
-                  >
-                    {q.factory.name}
-                  </Link>
-                  <span className="text-body-sm text-on-surface-variant">
-                    {q.status === "withdrawn"
-                      ? `مسحوب — ليس عرضاً سارياً${q.withdraw_reason ? ` (${labelOf(WITHDRAW_REASONS, q.withdraw_reason)})` : ""}`
-                      : [
-                          `المراجعة ${String(q.current_revision_no ?? "")}`,
-                          q.coverage
-                            ? `يسعّر ${String(q.coverage.quoted_items)} من ${String(q.coverage.rfq_items)} بنود`
-                            : null,
-                          q.submitted_at ? formatCairo(q.submitted_at) : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                  </span>
+                <div className="flex min-w-0 items-center gap-3">
+                  <OrgLogo orgId={q.factory.organization_id} fileId={q.factory.logo_file_id} type="factory" viewerOrgId={orgId} className="size-10 rounded-control" />
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <Link
+                      to={`/o/${orgId}/rfqs/${rfq.id}/quotations/${q.id}`}
+                      className="font-semibold text-primary underline-offset-4 hover:underline"
+                    >
+                      {q.factory.name}
+                    </Link>
+                    <span className="text-body-sm text-on-surface-variant">
+                      {q.status === "withdrawn"
+                        ? `مسحوب — ليس عرضاً سارياً${q.withdraw_reason ? ` (${labelOf(WITHDRAW_REASONS, q.withdraw_reason)})` : ""}`
+                        : [
+                            `المراجعة ${String(q.current_revision_no ?? "")}`,
+                            q.coverage
+                              ? `يسعّر ${String(q.coverage.quoted_items)} من ${String(q.coverage.rfq_items)} بنود`
+                              : null,
+                            q.submitted_at ? formatCairo(q.submitted_at) : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                    </span>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {q.factory.verified && <Badge tone="success">موثّق</Badge>}

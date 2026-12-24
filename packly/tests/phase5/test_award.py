@@ -591,7 +591,7 @@ async def test_award_creates_order_with_snapshot(
         orders_url(actors, "f", f"/{body['order_id']}"), headers=actors.h("f_viewer")
     )
     assert b_read.status_code == 200 and f_read.status_code == 200, f_read.text
-    shared = {"role", "rfq_id", "server_time", "actions"}
+    shared = {"role", "rfq_id", "server_time", "actions", "factory_org_id"}
     assert {k: v for k, v in b_read.json().items() if k not in shared} == {
         k: v for k, v in f_read.json().items() if k not in shared
     }

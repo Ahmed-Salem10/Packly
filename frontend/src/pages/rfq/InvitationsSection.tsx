@@ -4,6 +4,7 @@ import type { BuyerInvitation, RevokeReason, Rfq } from "../../api/http";
 import { api, ApiError } from "../../api/http";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { SelectField, TextAreaField } from "../../components/forms";
+import { OrgLogo } from "../../components/OrgLogo";
 import { Badge, Button, Notice } from "../../components/ui";
 import { formatCairo } from "../../features/cairoTime";
 import { buyerInvitationsKey, useBuyerInvitations } from "../../features/quotations/queries";
@@ -123,15 +124,18 @@ export function InvitationsSection({
                 key={inv.id}
                 className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-outline-variant p-3"
               >
-                <div className="flex flex-col gap-1">
-                  <span className="font-semibold">{inv.factory.name}</span>
-                  <span className="text-body-sm text-on-surface-variant">
-                    دُعي {formatCairo(inv.invited_at)}
-                    {inv.viewed_at ? " · اطّلع على الطلب" : " · لم يطّلع بعد"}
-                    {inv.status === "declined" && ` · السبب: ${labelOf(DECLINE_REASONS, inv.decline_reason)}`}
-                    {inv.decline_note ? ` — ${inv.decline_note}` : ""}
-                    {inv.status === "revoked" && ` · سبب السحب: ${labelOf(REVOKE_REASONS, inv.revoke_reason)}`}
-                  </span>
+                <div className="flex min-w-0 items-center gap-3">
+                  <OrgLogo orgId={inv.factory.organization_id} fileId={inv.factory.logo_file_id} type="factory" viewerOrgId={orgId} className="size-10 rounded-control" />
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <span className="font-semibold">{inv.factory.name}</span>
+                    <span className="text-body-sm text-on-surface-variant">
+                      دُعي {formatCairo(inv.invited_at)}
+                      {inv.viewed_at ? " · اطّلع على الطلب" : " · لم يطّلع بعد"}
+                      {inv.status === "declined" && ` · السبب: ${labelOf(DECLINE_REASONS, inv.decline_reason)}`}
+                      {inv.decline_note ? ` — ${inv.decline_note}` : ""}
+                      {inv.status === "revoked" && ` · سبب السحب: ${labelOf(REVOKE_REASONS, inv.revoke_reason)}`}
+                    </span>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {status && <Badge tone={status.tone}>{status.label}</Badge>}

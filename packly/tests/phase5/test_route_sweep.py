@@ -118,6 +118,7 @@ async def _ids(client, actors, w) -> dict[str, str]:
         "invitation_id": invitation,
         "order_id": w["order_id"],
         "file_id": w["file"]["id"],
+        "factory_org_id": str(actors.orgs["f"]),
     }
 
 
