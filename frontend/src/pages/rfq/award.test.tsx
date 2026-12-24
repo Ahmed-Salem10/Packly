@@ -393,7 +393,7 @@ describe("orders", () => {
     const excluded = screen.getByRole("list", { name: "بنود غير مشمولة" });
     expect(within(excluded).getByText(/غطاء/)).toBeInTheDocument();
     expect(screen.getByText("<b>كما هو</b>")).toBeInTheDocument(); // text, never HTML
-    expect(screen.getByRole("button", { name: "تنزيل spec.pdf" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^تنزيل spec\.pdf/ })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "طلب التسعير" }) !== null).toBe(side === "buyer");
     for (const name of [/تأكيد/, /اعتذار/, /إلغاء/]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();

@@ -158,7 +158,7 @@ describe("autosave", () => {
 
 describe("the hand-off to a request", () => {
   it("reads only what the design tool sent", () => {
-    const design = { name: "علبة", packaging: PRODUCTS.product_box.packaging, length_mm: 1, width_mm: 2, height_mm: null, colors: 3, file: { id: "f", filename: "a.pdf" } };
+    const design = { name: "علبة", packaging: PRODUCTS.product_box.packaging, length_mm: 1, width_mm: 2, height_mm: null, colors: 3, file: { id: "f", filename: "a.pdf", size: 9 } };
     expect(readHandoff({ design })).toEqual(design);
     expect(readHandoff(null)).toBeNull();
     expect(readHandoff({ design: { name: "x" } })).toBeNull();

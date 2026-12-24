@@ -1,5 +1,6 @@
 import type { QuotationRevision, Rfq } from "../../api/http";
-import { Badge, Button, Card } from "../../components/ui";
+import { FileDownload } from "../../components/FileCard";
+import { Badge, Card } from "../../components/ui";
 import { formatCairo } from "../cairoTime";
 import {
   CHARGE_KINDS,
@@ -143,17 +144,16 @@ export function RevisionView({
         <p className="whitespace-pre-line text-body">{revision.commercial_notes}</p>
       )}
       {revision.attachments.length > 0 && onDownload && (
-        <ul className="flex flex-col gap-1">
+        <ul className="grid gap-2 md:grid-cols-2">
           {revision.attachments.map((a) => (
             <li key={a.file_id}>
-              <Button
-                variant="ghost"
-                onClick={() => {
+              <FileDownload
+                filename={a.filename}
+                size={a.size_bytes}
+                onDownload={() => {
                   onDownload(a.file_id, a.filename);
                 }}
-              >
-                تنزيل {a.filename}
-              </Button>
+              />
             </li>
           ))}
         </ul>

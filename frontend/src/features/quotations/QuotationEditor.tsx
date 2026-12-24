@@ -9,6 +9,7 @@ import type {
 } from "../../api/http";
 import { api } from "../../api/http";
 import { FileDropzone } from "../../components/FileDropzone";
+import { DateField, cairoToday } from "../../components/DateField";
 import { SelectField, TextAreaField } from "../../components/forms";
 import { Button, Card, Notice, TextField } from "../../components/ui";
 import { messageFor } from "../../lib/messages";
@@ -440,12 +441,12 @@ export function QuotationEditor({
       <Card className="flex flex-col gap-4 p-5">
         <h3 className="text-title font-semibold">الشروط</h3>
         <div className="grid gap-3 md:grid-cols-2">
-          <TextField
+          <DateField
             label="العرض صالح حتى"
-            type="date"
+            min={cairoToday()}
             value={form.valid_until}
-            onChange={(e) => {
-              setForm({ ...form, valid_until: e.target.value });
+            onChange={(valid_until) => {
+              setForm({ ...form, valid_until });
             }}
           />
           <SelectField

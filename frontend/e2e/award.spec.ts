@@ -77,7 +77,7 @@ test("B-B: revision history, early close, comparison and award of the current re
     await received.getByRole("link", { name: factoryName }).click();
     const current = b.getByRole("region", { name: "العرض الحالي" });
     await expect(current.getByText("المراجعة 1")).toBeVisible();
-    await expect(current.getByText(/٢٬٨٥٠٫٠٠/)).toBeVisible(); // 2,500 + 14 % VAT
+    await expect(current.getByText(/2,850\.00/)).toBeVisible(); // 2,500 + 14 % VAT
     const quotationPath = new URL(b.url()).pathname;
 
     // Revision 2: the factory revises its price.
@@ -89,7 +89,7 @@ test("B-B: revision history, early close, comparison and award of the current re
     // The buyer: revision 2 current, revision 1 in the history, superseded.
     await b.goto(quotationPath);
     await expect(current.getByText("المراجعة 2")).toBeVisible();
-    await expect(current.getByText(/٢٬٧٣٦٫٠٠/)).toBeVisible(); // 2,400 + 14 % VAT
+    await expect(current.getByText(/2,736\.00/)).toBeVisible(); // 2,400 + 14 % VAT
     const history = b.getByRole("region", { name: /سجل التفاوض/ });
     await expect(history.getByText("المراجعة 1")).toBeVisible();
     await expect(history.getByText("سابقة — ليست العرض الحالي")).toBeVisible();
@@ -115,7 +115,7 @@ test("B-B: revision history, early close, comparison and award of the current re
     // The status badge and the timeline's first entry.
     await expect(b.getByText("بانتظار تأكيد المصنع")).toHaveCount(2);
     await expect(b.getByRole("list", { name: "سجل الطلب" }).getByText("بانتظار تأكيد المصنع")).toBeVisible();
-    await expect(b.getByText(/٢٬٧٣٦٫٠٠/).first()).toBeVisible();
+    await expect(b.getByText(/2,736\.00/).first()).toBeVisible();
     await expectAccessible(b, "order (buyer)");
     const orderTitle = await b.getByRole("heading", { level: 1 }).textContent();
     await b.goto(rfqPath);
@@ -127,7 +127,7 @@ test("B-B: revision history, early close, comparison and award of the current re
     await expectAccessible(f, "orders (factory)");
     await f.getByRole("link", { name: new RegExp(title) }).click();
     await expect(f.getByRole("heading", { level: 1, name: orderTitle ?? "" })).toBeVisible();
-    await expect(f.getByText(/٢٬٧٣٦٫٠٠/).first()).toBeVisible();
+    await expect(f.getByText(/2,736\.00/).first()).toBeVisible();
     await expectAccessible(f, "order (factory)");
   } finally {
     await Promise.all(opened.map((a) => a.close()));

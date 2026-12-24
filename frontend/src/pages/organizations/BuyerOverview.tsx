@@ -262,7 +262,7 @@ function Activity({ orgId, data }: { orgId: string; data: BuyerDashboard | undef
   );
 }
 
-const monthName = new Intl.DateTimeFormat("ar-EG", { month: "long", timeZone: "UTC" });
+const monthName = new Intl.DateTimeFormat("ar-EG-u-nu-latn", { month: "long", timeZone: "UTC" });
 
 function Performance({ data }: { data: BuyerDashboard | undefined }) {
   const months = data?.months ?? [];

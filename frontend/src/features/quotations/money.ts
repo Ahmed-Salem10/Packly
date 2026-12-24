@@ -3,11 +3,11 @@
  * server and are never added up here except for labelled previews. Totals
  * shown as final always come from the server (PD5-25).
  */
-const AMOUNT = new Intl.NumberFormat("ar-EG", {
+const AMOUNT = new Intl.NumberFormat("ar-EG-u-nu-latn", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-const PRICE = new Intl.NumberFormat("ar-EG", {
+const PRICE = new Intl.NumberFormat("ar-EG-u-nu-latn", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 4,
 });

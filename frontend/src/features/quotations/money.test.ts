@@ -23,10 +23,10 @@ describe("quotation money previews", () => {
     expect(previewSum(["0.10", "0.20"])).toBe("0.30");
   });
 
-  it("formats in ar-EG with two or up to four decimals", () => {
-    expect(formatMoney("2500")).toContain("٢٬٥٠٠٫٠٠");
-    expect(formatUnitPrice("2.5")).toContain("٢٫٥٠");
-    expect(formatUnitPrice("1.2345")).toContain("١٫٢٣٤٥");
+  it("formats in Latin digits with two or up to four decimals", () => {
+    expect(formatMoney("2500")).toContain("2,500.00");
+    expect(formatUnitPrice("2.5")).toContain("2.50");
+    expect(formatUnitPrice("1.2345")).toContain("1.2345");
     expect(formatMoney(null)).toBe("—");
   });
 });

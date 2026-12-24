@@ -2,8 +2,9 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import type { Order } from "../../api/http";
 import { api } from "../../api/http";
+import { FileDownload } from "../../components/FileCard";
 import { StatusTimeline } from "../../components/StatusTimeline";
-import { Button, buttonClass, Card, Notice } from "../../components/ui";
+import { buttonClass, Card, Notice } from "../../components/ui";
 import { formatCairo } from "../../features/cairoTime";
 import { saveBlob } from "../../features/files/ProtectedImage";
 import { ORDER_STATUS, reasonLabel } from "../../features/orders/labels";
@@ -235,20 +236,17 @@ function View({ orgId, order }: { orgId: string; order: Order }) {
       {order.documents.length > 0 && (
         <Card className="flex flex-col gap-2 p-5">
           <h2 className="text-title font-semibold">المستندات</h2>
-          <ul className="flex flex-col gap-1">
+          <ul className="grid gap-2 md:grid-cols-2">
             {order.documents.map((d) => (
-              <li key={d.file_id} className="flex flex-wrap items-center gap-2">
-                <span className="text-body-sm text-on-surface-variant">
-                  {d.source === "rfq" ? "من طلب التسعير" : "من عرض المصنع"}
-                </span>
-                <Button
-                  variant="ghost"
-                  onClick={() => {
+              <li key={d.file_id}>
+                <FileDownload
+                  filename={d.filename}
+                  size={d.size_bytes}
+                  note={d.source === "rfq" ? "من طلب التسعير" : "من عرض المصنع"}
+                  onDownload={() => {
                     download(d.file_id, d.filename);
                   }}
-                >
-                  تنزيل {d.filename}
-                </Button>
+                />
               </li>
             ))}
           </ul>

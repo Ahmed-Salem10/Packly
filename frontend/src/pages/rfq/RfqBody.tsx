@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Rfq } from "../../api/http";
-import { Button, Card } from "../../components/ui";
+import { FileDownload } from "../../components/FileCard";
+import { Card } from "../../components/ui";
 import { formatCairo } from "../../features/cairoTime";
 import { unitLabel } from "../../features/rfq/labels";
 
@@ -108,18 +109,17 @@ export function RfqBody({
           <h2 id="files-title" className="text-title font-semibold">
             المرفقات
           </h2>
-          <ul className="flex flex-col gap-2">
+          <ul className="grid gap-2 md:grid-cols-2">
             {rfq.attachments.map((a) => (
               <li key={a.file_id}>
-                <Button
-                  variant="ghost"
-                  onClick={() => {
+                <FileDownload
+                  filename={a.filename}
+                  size={a.size_bytes}
+                  note={a.item_position ? `البند ${String(a.item_position)}` : null}
+                  onDownload={() => {
                     onDownload(a.file_id, a.filename);
                   }}
-                >
-                  تنزيل {a.filename}
-                  {a.item_position ? ` (البند ${String(a.item_position)})` : ""}
-                </Button>
+                />
               </li>
             ))}
           </ul>

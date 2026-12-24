@@ -3,9 +3,10 @@ import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { Rfq, RfqCancelReason } from "../../api/http";
 import { api, ApiError } from "../../api/http";
+import { DateField, TimeField, cairoToday } from "../../components/DateField";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { SelectField, TextAreaField } from "../../components/forms";
-import { Button, buttonClass, Notice, TextField } from "../../components/ui";
+import { Button, buttonClass, Notice } from "../../components/ui";
 import {
   cairoInputs,
   cairoWallToInstant,
@@ -374,20 +375,21 @@ function RfqView({ orgId, rfq }: { orgId: string; rfq: Rfq }) {
         }}
       >
         <div className="flex gap-2">
-          <TextField
+          <DateField
             label="التاريخ (القاهرة)"
-            type="date"
+            className="flex-1"
+            min={cairoToday()}
             value={deadline.date}
-            onChange={(e) => {
-              setDeadline({ ...deadline, date: e.target.value });
+            onChange={(date) => {
+              setDeadline({ ...deadline, date });
             }}
           />
-          <TextField
+          <TimeField
             label="الوقت (القاهرة)"
-            type="time"
+            className="w-36"
             value={deadline.time}
-            onChange={(e) => {
-              setDeadline({ ...deadline, time: e.target.value });
+            onChange={(time) => {
+              setDeadline({ ...deadline, time });
             }}
           />
         </div>

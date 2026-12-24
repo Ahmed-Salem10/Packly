@@ -67,7 +67,11 @@ export function ConfirmDialog({
             const target = returnFocusRef?.current ?? opener.current;
             if (target?.isConnected) target.focus();
           }}
-          onEscapeKeyDown={block}
+          onEscapeKeyDown={(e) => {
+            // An open calendar takes the first Escape.
+            if (document.querySelector("[data-picker]")) e.preventDefault();
+            else block(e);
+          }}
           onPointerDownOutside={block}
           onInteractOutside={block}
           className="fixed inset-x-0 top-1/2 z-50 mx-auto flex max-h-[90dvh] w-[calc(100%-2rem)] max-w-[30rem] -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-card border border-outline-variant bg-surface-lowest p-6 shadow-[var(--shadow-raised)]"
