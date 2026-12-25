@@ -115,7 +115,7 @@ describe("navigation groups and the bottom bar", () => {
   it("groups the buyer menu in order", () => {
     expect(groupNav(navFor(ORG, "owner", "buyer")).map((g) => [g.group, g.items.length])).toEqual([
       [undefined, 1],
-      ["العمل", 5],
+      ["العمل", 6],
       ["المنشأة", 3],
     ]);
   });

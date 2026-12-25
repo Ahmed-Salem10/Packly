@@ -4,8 +4,8 @@ export type Theme = "light" | "dark";
 
 const KEY = "packly-theme";
 const listeners = new Set<() => void>();
-// Pages drawn in the brand's light colours only (the public landing page).
-let lightOnly = 0;
+// Pages drawn in one theme only (the public landing page, the brand starter).
+let fixed: Theme[] = [];
 // Light is the product's look; dark is a choice the person makes.
 let theme: Theme = read();
 
@@ -18,7 +18,7 @@ function read(): Theme {
 }
 
 function apply(): void {
-  document.documentElement.dataset.theme = lightOnly > 0 ? "light" : theme;
+  document.documentElement.dataset.theme = fixed.at(-1) ?? theme;
 }
 
 /** Before the first render, so a dark page never flashes light. */
@@ -55,13 +55,16 @@ export function useTheme(): Theme {
   );
 }
 
-export function useLightOnly(): void {
+function useOnly(only: Theme): void {
   useLayoutEffect(() => {
-    lightOnly += 1;
+    fixed = [...fixed, only];
     apply();
     return () => {
-      lightOnly -= 1;
+      const at = fixed.lastIndexOf(only);
+      fixed = fixed.filter((_, i) => i !== at);
       apply();
     };
-  }, []);
+  }, [only]);
 }
+export const useLightOnly = () => { useOnly("light"); };
+export const useDarkOnly = () => { useOnly("dark"); };

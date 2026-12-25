@@ -1,0 +1,37 @@
+import type { BrandKitContent } from "../../api/http";
+import { api } from "../../api/http";
+import type { Brand } from "./draft";
+import type { Look } from "./starter";
+import { logoFile, lookOf, nameOf, packaging } from "./starter";
+
+/** What a failed attempt already stored, so trying again never doubles it. */
+export interface Progress {
+  orgId?: string;
+  designId?: string;
+  logoId?: string;
+}
+
+const MOST_COLORS = 24;
+const MOST_LOGOS = 12;
+/** Adds the brand to the kit; what the team already chose stays. */
+export function mergeKit(kit: BrandKitContent, look: Look, logoId: string): BrandKitContent {
+  const colors = [...kit.colors];
+  for (const [name, color] of [["الأساسي", look.base], ["المساعد", look.accent], ["الكلام", look.ink]] as const)
+    if (colors.length < MOST_COLORS && !colors.some((c) => c.color === color)) colors.push({ name, color });
+  return {
+    ...kit,
+    colors,
+    heading_font: kit.heading_font ?? look.face,
+    logos: kit.logos.length < MOST_LOGOS && !kit.logos.some((l) => l.file_id === logoId) ? [...kit.logos, { name: look.name, file_id: logoId }] : kit.logos,
+  };
+}
+
+/** The brand as a Studio design and in the brand kit; returns the design's id. */
+export async function saveBrand(orgId: string, brand: Brand, progress: Progress): Promise<string> {
+  const look = lookOf(brand);
+  progress.designId ??= (await api.designs.create(orgId, nameOf(brand), packaging(look, brand.pack))).id;
+  progress.logoId ??= (await api.files.upload(orgId, await logoFile(look), "general")).id;
+  const { version, kit } = await api.brandKit.get(orgId);
+  await api.brandKit.save(orgId, version, mergeKit(kit, look, progress.logoId));
+  return progress.designId;
+}

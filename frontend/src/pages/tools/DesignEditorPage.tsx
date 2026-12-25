@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import type { Design } from "../../api/http";
 import { ApiError, api } from "../../api/http";
 import { BackIcon, CheckIcon, DownloadIcon, LayersIcon, RedoIcon, UndoIcon } from "../../components/icons";
@@ -10,6 +10,7 @@ import { Autosaver } from "../../features/designs/autosave";
 import { canvasOf } from "../../features/designs/draw";
 import { designPdf, finishText } from "../../features/designs/exportDesign";
 import type { Handoff } from "../../features/designs/handoff";
+import { readAsk } from "../../features/designs/handoff";
 import type { Sheet } from "../../features/designs/layers";
 import { editable, group, moveBy, pasted, reorder, ungroup } from "../../features/designs/layers";
 import type { Doc, Layer, Side } from "../../features/designs/model";
@@ -105,7 +106,8 @@ function Editor({ design, onReload }: { design: Design; onReload: () => void }) 
   const [editing, setEditing] = useState<string | null>(null);
   const [view, setView] = useState<View>("side");
   const [tab, setTab] = useState<Tab | null>(() => (readOnly ? (wide ? null : "layers") : wide ? "templates" : null));
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const ask = readAsk(useLocation().state);
+  const [dialog, setDialog] = useState<Dialog | null>(() => (ask && !readOnly ? "send" : null));
   const [angle, setAngle] = useState<Angle>(() => startAngle(design.document));
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [saveFailure, setSaveFailure] = useState<string | null>(null);
@@ -295,6 +297,7 @@ function Editor({ design, onReload }: { design: Design; onReload: () => void }) 
           `الشكل: ${structureOf(fixed).name}${fixed.dieline ? ` (قالب ${fixed.dieline.name})` : ""}.`,
           ...(finishing ? [`التشطيب المطلوب: ${finishing}.`] : []),
         ].join("\n"),
+        quantity: ask?.quantity ?? null,
         files: [stored, ...sources].map((f) => ({ id: f.id, filename: f.filename, size: f.size_bytes })),
         version: { id: frozen.id, number: frozen.number },
       };

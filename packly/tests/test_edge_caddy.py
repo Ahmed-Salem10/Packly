@@ -367,6 +367,24 @@ def test_eb4_built_assets_are_served_with_long_caching(edge):
     assert headers["x-content-type-options"] == "nosniff"
 
 
+@pytest.mark.parametrize("coding", ["br", "gzip"])
+def test_eb4_built_assets_are_sent_compressed_but_the_page_is_not(edge, coding):
+    accept = {"Accept-Encoding": coding}
+    _, page_headers, shell = request(edge.https, "GET", "/", headers=accept)
+    assert "content-encoding" not in page_headers
+    asset = re.search(rb'src="(/assets/[^"]+\.js)"', shell)
+    assert asset is not None
+    name = asset.group(1).decode()
+    _, plain_headers, plain = request(edge.https, "GET", name)
+    assert "content-encoding" not in plain_headers
+    status, headers, small = request(edge.https, "GET", name, headers=accept)
+    assert status == 200
+    assert headers["content-encoding"] == coding
+    assert headers["content-type"] == plain_headers["content-type"]
+    assert "immutable" in headers["cache-control"]
+    assert len(small) < len(plain) / 2
+
+
 # ─────────────────────────────── EB-5 ───────────────────────────────
 @pytest.mark.parametrize("path", ["/", "/organizations/x/orders", "/login"])
 def test_eb5_app_routes_serve_the_shell_with_security_headers(edge, path):

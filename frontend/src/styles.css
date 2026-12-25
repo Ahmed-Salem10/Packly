@@ -16,6 +16,13 @@
  *   instead of the hairline, so fields are visible (WCAG 1.4.11);
  * - every interactive element gets a visible 2px focus ring.
  */
+/* Room for a panel beside a picture: large screens, and phones on their side. */
+@custom-variant wide {
+  @media (min-width: 64rem), (min-width: 40rem) and (orientation: landscape) {
+    @slot;
+  }
+}
+
 @theme {
   /* Brand (2026-12 identity): blue and cyan. `primary` carries text and
      filled controls, so it is the deeper blue: 4.67:1 or more as text on
