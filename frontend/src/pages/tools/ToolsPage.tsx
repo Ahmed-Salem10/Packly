@@ -9,13 +9,16 @@ import { PackagingArt } from "../../components/PackagingArt";
 import { Button, Card, EmptyState, Notice, Spinner } from "../../components/ui";
 import type { Images } from "../../features/designs/draw";
 import type { Doc, Product } from "../../features/designs/model";
-import { PRODUCTS, PRODUCT_CODES, starter } from "../../features/designs/model";
-import { designsKey, useDesignImages, useDesigns } from "../../features/designs/queries";
+import { PRODUCTS, PRODUCT_CODES, newDoc, starter } from "../../features/designs/model";
+import { designsKey, useDesignImages, useDesignStats, useDesigns } from "../../features/designs/queries";
 import { messageFor } from "../../lib/messages";
 import { LoadError, LoadingCard } from "../factory/common";
 import { dayOf } from "../invitations/MyInvitations";
 import { useOrgDetail } from "../organizations/OrgLayout";
 import { BuyerOnly } from "../rfq/common";
+import { Choices, IconButton } from "./controls";
+import { DielineDialog } from "./DielineDialog";
+import { UploadIcon } from "./icons";
 import { ModelPicture } from "./Model";
 
 /** `/o/:orgId/tools`: the packaging designer and the organization's designs. */
@@ -41,9 +44,13 @@ function Tools() {
   const [failure, setFailure] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Design | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [start, setStart] = useState<"sample" | "blank">("sample");
+  const [importing, setImporting] = useState(false);
+  const templates = useDesigns(orgId, "template");
+  const saved = templates.data?.pages.flatMap((p) => p.items) ?? [];
   const returnFocus = useRef<HTMLElement | null>(null);
   const items = designs.data?.pages.flatMap((p) => p.items) ?? [];
-  const refresh = () => queryClient.invalidateQueries({ queryKey: [...designsKey(orgId), "list"] });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: designsKey(orgId), predicate: (q) => q.queryKey[2] !== "one" });
 
   const create = async (key: string, name: string, document: Doc) => {
     setBusy(key);
@@ -88,9 +95,12 @@ function Tools() {
 
       {canEdit && (
         <section aria-label="ابدأ تصميماً جديداً" className="flex flex-col gap-3">
-          <h2 className="text-title font-bold">ابدأ تصميماً جديداً</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-title font-bold">ابدأ تصميماً جديداً</h2>
+            <Choices label="طريقة البدء" value={start} options={[["sample", "بتصميم جاهز"], ["blank", "من الصفر"]]} onChange={setStart} />
+          </div>
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-            {samples.map(([product, doc]) => (
+            {samples.map(([product, sample]) => [product, start === "blank" ? newDoc(product) : sample] as const).map(([product, doc]) => (
               <li key={product}>
                 <button
                   type="button"
@@ -106,9 +116,39 @@ function Tools() {
                 </button>
               </li>
             ))}
+            <li>
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => { setImporting(true); }}
+                className="flex h-full min-h-44 w-full flex-col items-center justify-center gap-2 rounded-card border border-dashed border-outline bg-surface-lowest p-4 text-center transition-colors hover:border-primary hover:bg-surface-low"
+              >
+                <UploadIcon size={28} className="text-primary" />
+                <span className="text-label font-semibold">عندي قالب من المصنع</span>
+                <span className="text-body-sm text-on-surface-variant">ارفع ملف القص SVG وصمّم عليه بمقاسه الحقيقي</span>
+              </button>
+            </li>
           </ul>
+          {saved.length > 0 && (
+            <>
+              <h3 className="mt-2 text-label font-bold">قوالب منشأتك</h3>
+              <ul aria-label="قوالب منشأتك" className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-6">
+                {saved.map((t) => (
+                  <li key={t.id}>
+                    <button type="button" disabled={busy !== null} onClick={() => void create(t.id, t.name, t.document)} className="flex w-full flex-col items-center gap-2 rounded-card border border-outline-variant bg-surface-lowest p-3 text-body-sm font-semibold hover:border-primary hover:bg-surface-low disabled:cursor-wait">
+                      <Thumbnail orgId={orgId} design={t} />
+                      <span className="flex max-w-full items-center gap-2">{busy === t.id && <Spinner />}<span className="truncate">{t.name}</span></span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {templates.hasNextPage && <div><Button variant="secondary" loading={templates.isFetchingNextPage} onClick={() => void templates.fetchNextPage()}>عرض المزيد من القوالب</Button></div>}
+            </>
+          )}
         </section>
       )}
+
+      <Stats orgId={orgId} />
 
       <section aria-label="تصميماتك" className="flex flex-col gap-3">
         <h2 className="text-title font-bold">تصميماتك</h2>
@@ -136,22 +176,20 @@ function Tools() {
                   </div>
                   {canEdit && (
                     <span className="relative z-10 flex shrink-0">
-                      <Button variant="ghost" className="size-9 px-0" disabled={busy !== null} aria-label={`نسخة من ${design.name}`} onClick={() => void create(design.id, `نسخة من ${design.name}`, design.document)}>
+                      <IconButton label={`نسخة من ${design.name}`} disabled={busy !== null} onClick={() => void create(design.id, `نسخة من ${design.name}`, design.document)}>
                         <CopyIcon size={18} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        className="size-9 px-0"
+                      </IconButton>
+                      <IconButton
+                        label={`حذف ${design.name}`}
                         disabled={busy !== null}
-                        aria-label={`حذف ${design.name}`}
-                        onClick={(e) => {
-                          returnFocus.current = e.currentTarget;
+                        onClick={() => {
+                          returnFocus.current = document.activeElement as HTMLElement | null;
                           setDeleteError(null);
                           setDeleting(design);
                         }}
                       >
                         <TrashIcon size={18} />
-                      </Button>
+                      </IconButton>
                     </span>
                   )}
                 </div>
@@ -165,6 +203,7 @@ function Tools() {
           </div>
         )}
       </section>
+      {importing && <DielineDialog onClose={() => { setImporting(false); }} onReady={(doc) => { setImporting(false); void create("dieline", doc.dieline?.name ?? "قالب مصنع", doc); }} />}
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => { if (!open) setDeleting(null); }}
@@ -177,6 +216,31 @@ function Tools() {
         returnFocusRef={returnFocus}
       />
     </div>
+  );
+}
+
+/** Counted from the organization's own designs and requests; nothing is tracked. */
+function Stats({ orgId }: { orgId: string }) {
+  const { data } = useDesignStats(orgId);
+  if (!data || data.designs === 0) return null;
+  const top = Object.entries(data.products).sort(([, a], [, b]) => b - a)[0];
+  const cards: [string, number][] = [
+    ["تصميمات", data.designs], ["عُدّلت آخر 30 يوماً", data.edited_last_30_days], ["نسخ أُرسلت", data.sent],
+    ["طلبات فيها تصميم", data.rfqs_with_design], ["عروض وصلت عليها", data.offers_on_designs],
+  ];
+  return (
+    <section aria-label="نشاط التصميم" className="flex flex-col gap-3">
+      <h2 className="text-title font-bold">نشاط التصميم</h2>
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        {cards.map(([label, value]) => (
+          <div key={label} className="flex flex-col-reverse gap-1 rounded-card border border-outline-variant bg-surface-lowest p-4">
+            <dt className="text-body-sm text-on-surface-variant">{label}</dt>
+            <dd className="text-headline font-bold tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {top && <p className="text-body-sm text-on-surface-variant">أكثر منتج تصممه: {PRODUCTS[top[0] as Product].name} ({top[1]}).</p>}
+    </section>
   );
 }
 

@@ -5,6 +5,8 @@ export interface PdfPage {
   /** Pixels. */
   width: number;
   height: number;
+  /** The page in millimetres; A4 on its side without it. */
+  mm?: { w: number; h: number };
 }
 
 const A4 = { long: 841.89, short: 595.28 };
@@ -35,9 +37,10 @@ export function buildPdf(pages: PdfPage[]): Blob {
   object(2, `<< /Type /Pages /Count ${n(pages.length)} /Kids [${pages.map((_, i) => `${n(3 + i * 3)} 0 R`).join(" ")}] >>`);
   pages.forEach((page, i) => {
     const id = 3 + i * 3;
-    const box = `${n(A4.long)} ${n(A4.short)}`;
+    const [pw, ph] = page.mm ? [page.mm.w, page.mm.h].map((v) => Number(((v / 25.4) * 72).toFixed(3))) : [A4.long, A4.short];
+    const box = `${n(pw)} ${n(ph)}`;
     object(id, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${box}] /Contents ${n(id + 1)} 0 R /Resources << /XObject << /Im ${n(id + 2)} 0 R >> >> >>`);
-    const content = encoder.encode(`q ${n(A4.long)} 0 0 ${n(A4.short)} 0 0 cm /Im Do Q`);
+    const content = encoder.encode(`q ${n(pw)} 0 0 ${n(ph)} 0 0 cm /Im Do Q`);
     object(id + 1, `<< /Length ${n(content.length)} >>`, content);
     object(
       id + 2,
@@ -54,11 +57,11 @@ export function buildPdf(pages: PdfPage[]): Blob {
 }
 
 /**
- * The server refuses a PDF whose bytes name a script (`/JS`), and compressed
- * picture data can spell those three bytes by chance.
+ * The server refuses a PDF whose bytes name a script (`/JS`) or a form
+ * (`/XFA`), and compressed picture data can spell those by chance.
  */
 export function namesScript(bytes: Uint8Array): boolean {
   for (let i = bytes.indexOf(0x2f); i !== -1; i = bytes.indexOf(0x2f, i + 1))
-    if (bytes[i + 1] === 0x4a && bytes[i + 2] === 0x53) return true;
+    if ((bytes[i + 1] === 0x4a && bytes[i + 2] === 0x53) || (bytes[i + 1] === 0x58 && bytes[i + 2] === 0x46 && bytes[i + 3] === 0x41)) return true;
   return false;
 }

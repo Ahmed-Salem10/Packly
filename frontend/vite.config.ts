@@ -31,6 +31,8 @@ export default defineConfig({
       "/v1": { target: apiTarget, changeOrigin: false, xfwd: true },
     },
   },
+  // The licences of every bundled package, served with the app.
+  build: { license: { fileName: "licenses.md" } },
   preview: { port, strictPort: true, host: "localhost", ...(https ? { https } : {}) },
   test: {
     environment: "jsdom",

@@ -795,6 +795,133 @@
         "title": "AwardWrite",
         "type": "object"
       },
+      "BrandColor": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "title": "Color",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 40,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "color"
+        ],
+        "title": "BrandColor",
+        "type": "object"
+      },
+      "BrandKitContent": {
+        "additionalProperties": false,
+        "properties": {
+          "body_font": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9_]{1,30}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Font"
+          },
+          "colors": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BrandColor"
+            },
+            "maxItems": 24,
+            "title": "Colors",
+            "type": "array"
+          },
+          "heading_font": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9_]{1,30}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heading Font"
+          },
+          "logos": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BrandLogo"
+            },
+            "maxItems": 12,
+            "title": "Logos",
+            "type": "array"
+          }
+        },
+        "title": "BrandKitContent",
+        "type": "object"
+      },
+      "BrandKitRead": {
+        "properties": {
+          "kit": {
+            "$ref": "#/components/schemas/BrandKitContent"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "kit"
+        ],
+        "title": "BrandKitRead",
+        "type": "object"
+      },
+      "BrandKitWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "kit": {
+            "$ref": "#/components/schemas/BrandKitContent"
+          },
+          "version": {
+            "minimum": 0.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "kit"
+        ],
+        "title": "BrandKitWrite",
+        "type": "object"
+      },
+      "BrandLogo": {
+        "additionalProperties": false,
+        "properties": {
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "file_id"
+        ],
+        "title": "BrandLogo",
+        "type": "object"
+      },
       "BuyerDashboard": {
         "properties": {
           "active_orders": {
@@ -2744,6 +2871,43 @@
         "title": "Coverage",
         "type": "object"
       },
+      "Crop": {
+        "additionalProperties": false,
+        "properties": {
+          "h": {
+            "maximum": 1.0,
+            "minimum": 0.02,
+            "title": "H",
+            "type": "number"
+          },
+          "w": {
+            "maximum": 1.0,
+            "minimum": 0.02,
+            "title": "W",
+            "type": "number"
+          },
+          "x": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "title": "Crop",
+        "type": "object"
+      },
       "DashboardEvent": {
         "properties": {
           "at": {
@@ -2940,9 +3104,76 @@
         "title": "DeclineWrite",
         "type": "object"
       },
+      "DesignCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/DesignDocument"
+          },
+          "kind": {
+            "default": "design",
+            "enum": [
+              "design",
+              "template"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "document"
+        ],
+        "title": "DesignCreate",
+        "type": "object"
+      },
       "DesignDocument": {
         "additionalProperties": false,
         "properties": {
+          "coating": {
+            "anyOf": [
+              {
+                "enum": [
+                  "matte",
+                  "gloss",
+                  "soft_touch"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coating"
+          },
+          "dieline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dieline"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finish_notes": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finish Notes"
+          },
           "material": {
             "enum": [
               "kraft",
@@ -2950,6 +3181,16 @@
             ],
             "title": "Material",
             "type": "string"
+          },
+          "print": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrintArea"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "product": {
             "enum": [
@@ -2959,7 +3200,8 @@
               "paper_bag",
               "paper_cup",
               "food_wrap",
-              "pouch"
+              "pouch",
+              "custom_dieline"
             ],
             "title": "Product",
             "type": "string"
@@ -2985,6 +3227,18 @@
           },
           "size": {
             "$ref": "#/components/schemas/Size"
+          },
+          "structure": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9_]{1,30}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structure"
           }
         },
         "required": [
@@ -3064,6 +3318,70 @@
         "title": "DesignRead",
         "type": "object"
       },
+      "DesignRefRead": {
+        "description": "Which design version the request is about (buyer and factories).",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version_id",
+          "file_id",
+          "name",
+          "number",
+          "sha256",
+          "created_at"
+        ],
+        "title": "DesignRefRead",
+        "type": "object"
+      },
+      "DesignRefWrite": {
+        "additionalProperties": false,
+        "description": "The design version to price, and the attached file made from it.",
+        "properties": {
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version_id",
+          "file_id"
+        ],
+        "title": "DesignRefWrite",
+        "type": "object"
+      },
       "DesignReplace": {
         "additionalProperties": false,
         "properties": {
@@ -3090,24 +3408,81 @@
         "title": "DesignReplace",
         "type": "object"
       },
-      "DesignWrite": {
-        "additionalProperties": false,
+      "DesignStats": {
+        "description": "The organization's own use of the tool, counted from its saved rows.",
         "properties": {
-          "document": {
-            "$ref": "#/components/schemas/DesignDocument"
+          "designs": {
+            "title": "Designs",
+            "type": "integer"
+          },
+          "edited_last_30_days": {
+            "title": "Edited Last 30 Days",
+            "type": "integer"
+          },
+          "offers_on_designs": {
+            "title": "Offers On Designs",
+            "type": "integer"
+          },
+          "products": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Products",
+            "type": "object"
+          },
+          "rfqs_with_design": {
+            "title": "Rfqs With Design",
+            "type": "integer"
+          },
+          "sent": {
+            "title": "Sent",
+            "type": "integer"
+          },
+          "templates": {
+            "title": "Templates",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "designs",
+          "templates",
+          "edited_last_30_days",
+          "sent",
+          "rfqs_with_design",
+          "offers_on_designs",
+          "products"
+        ],
+        "title": "DesignStats",
+        "type": "object"
+      },
+      "Dieline": {
+        "additionalProperties": false,
+        "description": "The factory's own cutting drawing, in millimetres from its corner.",
+        "properties": {
+          "crease": {
+            "maxLength": 200000,
+            "pattern": "^(M[MLCQZ0-9 .,\\-]*)?$",
+            "title": "Crease",
+            "type": "string"
+          },
+          "cut": {
+            "maxLength": 200000,
+            "pattern": "^(M[MLCQZ0-9 .,\\-]*)?$",
+            "title": "Cut",
+            "type": "string"
           },
           "name": {
-            "maxLength": 100,
-            "minLength": 1,
+            "maxLength": 150,
             "title": "Name",
             "type": "string"
           }
         },
         "required": [
           "name",
-          "document"
+          "cut",
+          "crease"
         ],
-        "title": "DesignWrite",
+        "title": "Dieline",
         "type": "object"
       },
       "DirectoryCapability": {
@@ -4610,6 +4985,41 @@
         "title": "GoogleRegister",
         "type": "object"
       },
+      "Gradient": {
+        "additionalProperties": false,
+        "properties": {
+          "angle": {
+            "default": 0,
+            "maximum": 360.0,
+            "minimum": -360.0,
+            "title": "Angle",
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "linear",
+              "radial"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/Stop"
+            },
+            "maxItems": 5,
+            "minItems": 2,
+            "title": "Stops",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "stops"
+        ],
+        "title": "Gradient",
+        "type": "object"
+      },
       "GrantRead": {
         "properties": {
           "granted_at": {
@@ -4645,10 +5055,73 @@
       "ImageLayer": {
         "additionalProperties": false,
         "properties": {
+          "crop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Crop"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "file_id": {
             "format": "uuid",
             "title": "File Id",
             "type": "string"
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "enum": [
+                  "foil_gold",
+                  "foil_silver",
+                  "foil_copper",
+                  "emboss",
+                  "deboss",
+                  "spot_uv"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finish"
+          },
+          "flip_x": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flip X"
+          },
+          "flip_y": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flip Y"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
           },
           "h": {
             "exclusiveMinimum": 0.0,
@@ -4656,10 +5129,44 @@
             "title": "H",
             "type": "number"
           },
+          "hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden"
+          },
           "id": {
             "pattern": "^[A-Za-z0-9_-]{1,40}$",
             "title": "Id",
             "type": "string"
+          },
+          "locked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           },
           "opacity": {
             "default": 1,
@@ -4668,12 +5175,50 @@
             "title": "Opacity",
             "type": "number"
           },
+          "radius": {
+            "anyOf": [
+              {
+                "maximum": 0.5,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Radius"
+          },
           "rotation": {
             "default": 0,
             "maximum": 360.0,
             "minimum": -360.0,
             "title": "Rotation",
             "type": "number"
+          },
+          "source_file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source File Id"
+          },
+          "source_page": {
+            "anyOf": [
+              {
+                "maximum": 999.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Page"
           },
           "type": {
             "const": "image",
@@ -7556,6 +8101,206 @@
         "title": "PasswordReset",
         "type": "object"
       },
+      "PathLayer": {
+        "additionalProperties": false,
+        "description": "A free outline in a 100 by 100 box, stretched to the layer.",
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "pattern": "^#[0-9a-f]{6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "d": {
+            "maxLength": 60000,
+            "pattern": "^M[MLCQZ0-9 .,\\-]*$",
+            "title": "D",
+            "type": "string"
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "enum": [
+                  "foil_gold",
+                  "foil_silver",
+                  "foil_copper",
+                  "emboss",
+                  "deboss",
+                  "spot_uv"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finish"
+          },
+          "flip_x": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flip X"
+          },
+          "flip_y": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flip Y"
+          },
+          "gradient": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gradient"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
+          "h": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 6.0,
+            "title": "H",
+            "type": "number"
+          },
+          "hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,40}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "locked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "opacity": {
+            "default": 1,
+            "maximum": 1.0,
+            "minimum": 0.05,
+            "title": "Opacity",
+            "type": "number"
+          },
+          "rotation": {
+            "default": 0,
+            "maximum": 360.0,
+            "minimum": -360.0,
+            "title": "Rotation",
+            "type": "number"
+          },
+          "rule": {
+            "default": "nonzero",
+            "enum": [
+              "nonzero",
+              "evenodd"
+            ],
+            "title": "Rule",
+            "type": "string"
+          },
+          "stroke": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stroke"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "path",
+            "title": "Type",
+            "type": "string"
+          },
+          "w": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 6.0,
+            "title": "W",
+            "type": "number"
+          },
+          "x": {
+            "maximum": 2.0,
+            "minimum": -1.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 2.0,
+            "minimum": -1.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y",
+          "type",
+          "d",
+          "color",
+          "w",
+          "h"
+        ],
+        "title": "PathLayer",
+        "type": "object"
+      },
       "Pattern": {
         "additionalProperties": false,
         "properties": {
@@ -7582,6 +8327,35 @@
           "scale"
         ],
         "title": "Pattern",
+        "type": "object"
+      },
+      "PrintArea": {
+        "additionalProperties": false,
+        "description": "Margins the buyer was given. Packly supplies no values of its own.",
+        "properties": {
+          "bleed_mm": {
+            "maximum": 30.0,
+            "minimum": 0.0,
+            "title": "Bleed Mm",
+            "type": "number"
+          },
+          "from_factory": {
+            "title": "From Factory",
+            "type": "boolean"
+          },
+          "safe_mm": {
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Safe Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "bleed_mm",
+          "safe_mm",
+          "from_factory"
+        ],
+        "title": "PrintArea",
         "type": "object"
       },
       "ProfileRead": {
@@ -9206,6 +9980,14 @@
             "title": "Description",
             "type": "string"
           },
+          "designs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DesignRefRead"
+            },
+            "title": "Designs",
+            "type": "array"
+          },
           "effective_status": {
             "enum": [
               "draft",
@@ -9392,6 +10174,21 @@
             "minLength": 0,
             "title": "Description",
             "type": "string"
+          },
+          "designs": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DesignRefWrite"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designs"
           },
           "items": {
             "items": {
@@ -9607,6 +10404,21 @@
             "title": "Description",
             "type": "string"
           },
+          "designs": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DesignRefWrite"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designs"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/RfqItemWrite"
@@ -9672,16 +10484,113 @@
             "title": "Color",
             "type": "string"
           },
+          "finish": {
+            "anyOf": [
+              {
+                "enum": [
+                  "foil_gold",
+                  "foil_silver",
+                  "foil_copper",
+                  "emboss",
+                  "deboss",
+                  "spot_uv"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finish"
+          },
+          "flip_x": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flip X"
+          },
+          "flip_y": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flip Y"
+          },
+          "gradient": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gradient"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
           "h": {
             "exclusiveMinimum": 0.0,
             "maximum": 6.0,
             "title": "H",
             "type": "number"
           },
+          "hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden"
+          },
           "id": {
             "pattern": "^[A-Za-z0-9_-]{1,40}$",
             "title": "Id",
             "type": "string"
+          },
+          "locked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           },
           "opacity": {
             "default": 1,
@@ -9701,6 +10610,16 @@
             "pattern": "^[a-z0-9_]{1,30}$",
             "title": "Shape",
             "type": "string"
+          },
+          "stroke": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stroke"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "type": {
             "const": "shape",
@@ -9754,12 +10673,23 @@
             ],
             "title": "Background"
           },
+          "gradient": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gradient"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "layers": {
             "default": [],
             "items": {
               "discriminator": {
                 "mapping": {
                   "image": "#/components/schemas/ImageLayer",
+                  "path": "#/components/schemas/PathLayer",
                   "shape": "#/components/schemas/ShapeLayer",
                   "text": "#/components/schemas/TextLayer"
                 },
@@ -9774,10 +10704,13 @@
                 },
                 {
                   "$ref": "#/components/schemas/ShapeLayer"
+                },
+                {
+                  "$ref": "#/components/schemas/PathLayer"
                 }
               ]
             },
-            "maxItems": 40,
+            "maxItems": 200,
             "title": "Layers",
             "type": "array"
           },
@@ -10931,6 +11864,14 @@
             "title": "Description",
             "type": "string"
           },
+          "designs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DesignRefRead"
+            },
+            "title": "Designs",
+            "type": "array"
+          },
           "effective_status": {
             "enum": [
               "draft",
@@ -11125,6 +12066,61 @@
           "order_id"
         ],
         "title": "StaffSearchResult",
+        "type": "object"
+      },
+      "Stop": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "At",
+            "type": "number"
+          },
+          "color": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "title": "Color",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "color"
+        ],
+        "title": "Stop",
+        "type": "object"
+      },
+      "Stroke": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "title": "Color",
+            "type": "string"
+          },
+          "dashed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dashed"
+          },
+          "width": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 0.3,
+            "title": "Width",
+            "type": "number"
+          }
+        },
+        "required": [
+          "color",
+          "width"
+        ],
+        "title": "Stroke",
         "type": "object"
       },
       "SubmitWrite": {
@@ -11468,15 +12464,140 @@
             "title": "Color",
             "type": "string"
           },
+          "direction": {
+            "anyOf": [
+              {
+                "enum": [
+                  "rtl",
+                  "ltr"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "enum": [
+                  "foil_gold",
+                  "foil_silver",
+                  "foil_copper",
+                  "emboss",
+                  "deboss",
+                  "spot_uv"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finish"
+          },
+          "flip_x": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flip X"
+          },
+          "flip_y": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flip Y"
+          },
           "font": {
             "pattern": "^[a-z0-9_]{1,30}$",
             "title": "Font",
             "type": "string"
           },
+          "gradient": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gradient"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
+          "hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden"
+          },
           "id": {
             "pattern": "^[A-Za-z0-9_-]{1,40}$",
             "title": "Id",
             "type": "string"
+          },
+          "line_height": {
+            "anyOf": [
+              {
+                "maximum": 3.0,
+                "minimum": 0.8,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Height"
+          },
+          "locked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           },
           "opacity": {
             "default": 1,
@@ -11505,6 +12626,16 @@
             "title": "Spacing",
             "type": "number"
           },
+          "stroke": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stroke"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "text": {
             "maxLength": 300,
             "title": "Text",
@@ -11514,6 +12645,19 @@
             "const": "text",
             "title": "Type",
             "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 6.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
           },
           "x": {
             "maximum": 2.0,
@@ -11841,6 +12985,224 @@
           "verified"
         ],
         "title": "VerificationUpdate",
+        "type": "object"
+      },
+      "VersionCreate": {
+        "additionalProperties": false,
+        "description": "Freeze the saved design. ``version`` proves which save is meant.",
+        "properties": {
+          "kind": {
+            "default": "manual",
+            "enum": [
+              "manual",
+              "submitted"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "VersionCreate",
+        "type": "object"
+      },
+      "VersionList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VersionSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "VersionList",
+        "type": "object"
+      },
+      "VersionRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "design_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Id"
+          },
+          "document": {
+            "$ref": "#/components/schemas/DesignDocument"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "auto",
+              "manual",
+              "submitted"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "design_id",
+          "number",
+          "kind",
+          "name",
+          "label",
+          "sha256",
+          "created_at",
+          "document"
+        ],
+        "title": "VersionRead",
+        "type": "object"
+      },
+      "VersionRestore": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "version_id"
+        ],
+        "title": "VersionRestore",
+        "type": "object"
+      },
+      "VersionSummary": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "design_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "auto",
+              "manual",
+              "submitted"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "design_id",
+          "number",
+          "kind",
+          "name",
+          "label",
+          "sha256",
+          "created_at"
+        ],
+        "title": "VersionSummary",
         "type": "object"
       },
       "VersionWrite": {
@@ -15749,6 +17111,127 @@
         ]
       }
     },
+    "/v1/organizations/{org_id}/brand-kit": {
+      "get": {
+        "operationId": "get_brand_kit_v1_organizations__org_id__brand_kit_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandKitRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Brand Kit",
+        "tags": [
+          "Designs"
+        ]
+      },
+      "put": {
+        "operationId": "replace_brand_kit_v1_organizations__org_id__brand_kit_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandKitWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandKitRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "409": {
+            "description": "version_mismatch / design_limit_reached"
+          },
+          "422": {
+            "description": "validation_error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Replace Brand Kit",
+        "tags": [
+          "Designs"
+        ]
+      }
+    },
     "/v1/organizations/{org_id}/buyer-dashboard": {
       "get": {
         "description": "Counts, the last six months and the newest events, for the buyer home.",
@@ -15851,6 +17334,20 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "design",
+              "enum": [
+                "design",
+                "template"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -15912,7 +17409,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DesignWrite"
+                "$ref": "#/components/schemas/DesignCreate"
               }
             }
           },
@@ -15954,6 +17451,131 @@
           }
         ],
         "summary": "Create Design",
+        "tags": [
+          "Designs"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/designs/stats": {
+      "get": {
+        "description": "Counted from the organization's own rows; nothing is tracked for it.",
+        "operationId": "design_stats_v1_organizations__org_id__designs_stats_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignStats"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Design Stats",
+        "tags": [
+          "Designs"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/designs/versions/{version_id}": {
+      "get": {
+        "operationId": "get_design_version_v1_organizations__org_id__designs_versions__version_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Design Version",
         "tags": [
           "Designs"
         ]
@@ -16153,6 +17775,225 @@
           }
         ],
         "summary": "Replace Design",
+        "tags": [
+          "Designs"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/designs/{design_id}/restore": {
+      "post": {
+        "description": "Go back to a version. What it replaces is kept first.",
+        "operationId": "restore_design_version_v1_organizations__org_id__designs__design_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRestore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "409": {
+            "description": "version_mismatch / design_limit_reached"
+          },
+          "422": {
+            "description": "validation_error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Restore Design Version",
+        "tags": [
+          "Designs"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/designs/{design_id}/versions": {
+      "get": {
+        "description": "Newest first, without the documents.",
+        "operationId": "list_design_versions_v1_organizations__org_id__designs__design_id__versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Design Versions",
+        "tags": [
+          "Designs"
+        ]
+      },
+      "post": {
+        "operationId": "create_design_version_v1_organizations__org_id__designs__design_id__versions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Design Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "409": {
+            "description": "version_mismatch / design_limit_reached"
+          },
+          "422": {
+            "description": "validation_error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Design Version",
         "tags": [
           "Designs"
         ]

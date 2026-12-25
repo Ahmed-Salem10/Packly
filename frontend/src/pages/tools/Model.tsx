@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import type { Images } from "../../features/designs/draw";
+import type { Faces, Images } from "../../features/designs/draw";
 import { drawModel, renderFaces } from "../../features/designs/draw";
 import { useFonts } from "../../features/designs/fonts";
 import type { Doc } from "../../features/designs/model";
@@ -16,10 +16,22 @@ export function startAngle(doc: Doc): Angle {
   return { yaw: -0.6, pitch: doc.product === "pizza_box" ? 0.85 : 0.4 };
 }
 
+/** Keeps the last pictures, so a change redraws only the side it touched. */
+class FaceCache {
+  private last: { doc: Doc; faces: Faces; key: unknown[] } | undefined;
+
+  faces(doc: Doc, images: Images, px: number, fonts: unknown): Faces {
+    const key = [images, px, fonts];
+    const faces = renderFaces(doc, images, px, this.last?.key.every((k, i) => k === key[i]) ? this.last : undefined);
+    this.last = { doc, faces, key };
+    return faces;
+  }
+}
+
 function useFaces(doc: Doc, images: Images, px: number) {
   const fonts = useFonts(doc);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `fonts` redraws once they arrive
-  return useMemo(() => renderFaces(doc, images, px), [doc, images, px, fonts]);
+  const [cache] = useState(() => new FaceCache());
+  return useMemo(() => cache.faces(doc, images, px, fonts), [cache, doc, images, px, fonts]);
 }
 
 /** A still picture of the finished packaging. */
@@ -35,8 +47,13 @@ export function ModelPicture({ doc, images, label, className }: { doc: Doc; imag
   return <Picture label={label} draw={draw} {...(className ? { className } : {})} />;
 }
 
-/** The packaging, turned by dragging or with the slider. */
-export function TurningModel({ doc, images, angle, onAngle, className }: { doc: Doc; images: Images; angle: Angle; onAngle: (a: Angle) => void; className?: string }) {
+const VIEWS: [string, Angle][] = [
+  ["زاوية", { yaw: -0.6, pitch: 0.4 }], ["أمام", { yaw: 0, pitch: 0 }], ["يمين", { yaw: -Math.PI / 2, pitch: 0 }],
+  ["خلف", { yaw: Math.PI, pitch: 0 }], ["يسار", { yaw: Math.PI / 2, pitch: 0 }], ["أعلى", { yaw: 0, pitch: 1.45 }],
+];
+
+/** The packaging, turned by dragging or with the sliders. */
+export function TurningModel({ doc, images, angle, onAngle, className, small = false }: { doc: Doc; images: Images; angle: Angle; onAngle: (a: Angle) => void; className?: string; small?: boolean }) {
   const late = useDeferredValue(doc);
   const faces = useFaces(late, images, 900);
   const [ref, area] = useArea<HTMLDivElement>();
@@ -84,7 +101,7 @@ export function TurningModel({ doc, images, angle, onAngle, className }: { doc: 
     [late, faces, angle],
   );
   return (
-    <div className="flex flex-col gap-2">
+    <div className={small ? "" : "flex h-full flex-col gap-2 p-4"}>
       <div
         ref={ref}
         role="img"
@@ -93,20 +110,31 @@ export function TurningModel({ doc, images, angle, onAngle, className }: { doc: 
       >
         <Canvas {...area} draw={draw} />
       </div>
-      <label className="flex items-center gap-3 text-body-sm text-on-surface-variant">
-        تدوير
-        <input
-          type="range"
-          dir="ltr"
-          min={-180}
-          max={180}
-          value={Math.round((angle.yaw * 180) / Math.PI)}
-          onChange={(e) => {
-            onAngle({ ...angle, yaw: (Number(e.target.value) * Math.PI) / 180 });
-          }}
-          className="h-6 min-w-0 flex-1 accent-primary"
-        />
-      </label>
+      {!small && (
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-2">
+          <div role="group" aria-label="زوايا جاهزة" className="flex flex-wrap justify-center gap-1.5">
+            {VIEWS.map(([name, to]) => (
+              <button key={name} type="button" onClick={() => { onAngle(to); }} className="h-9 rounded-control border border-outline-variant bg-surface-lowest px-3 text-body-sm font-semibold hover:border-primary">{name}</button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-x-6">
+            {([["تدوير", "yaw", -180, 180], ["إمالة", "pitch", -29, 83]] as const).map(([name, key, min, max]) => (
+              <label key={key} className="flex flex-1 basis-48 items-center gap-3 text-body-sm font-semibold">
+                {name}
+                <input
+                  type="range"
+                  dir="ltr"
+                  min={min}
+                  max={max}
+                  value={Math.round((angle[key] * 180) / Math.PI)}
+                  onChange={(e) => { onAngle({ ...angle, [key]: (Number(e.target.value) * Math.PI) / 180 }); }}
+                  className="h-6 min-w-0 flex-1 accent-primary"
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

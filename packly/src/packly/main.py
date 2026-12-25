@@ -25,6 +25,7 @@ from packly.modules.catalog.vocabulary.router import (
     admin_router as vocabulary_admin_router,
 )
 from packly.modules.catalog.vocabulary.router import router as vocabulary_router
+from packly.modules.designs.router import brand_router
 from packly.modules.designs.router import router as designs_router
 from packly.modules.files.logo import router as logo_router
 from packly.modules.files.router import UPLOAD_PATH_PATTERN
@@ -115,6 +116,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(rfq_router)  # Phase 5, Step 5.1
     app.include_router(buyer_dashboard_router)
     app.include_router(designs_router)  # packaging design tool
+    app.include_router(brand_router)  # packaging design tool
     app.include_router(rfq_directory_router)  # Step 5.2
     app.include_router(rfq_factory_router)  # Step 5.2
     app.include_router(orders_router)  # Step 5.3

@@ -1,26 +1,32 @@
 import type { ReactNode } from "react";
-import { useId, useState } from "react";
+import { createContext, useContext, useId, useState } from "react";
 import { cx } from "../../components/ui";
+import { ChevronDownIcon } from "../../components/icons";
+import type { Gradient, Stroke } from "../../features/designs/model";
 
 const SWATCHES = [
   "#ffffff", "#f6ead7", "#ffc928", "#ff8a1f", "#ef4b3e", "#e5677f", "#c4692d", "#4a2c17",
   "#a9cf7b", "#1f8a5b", "#1f5a43", "#2fb4c8", "#1577e0", "#0b2545", "#5b3aa8", "#161616",
 ];
+/** The brand's own colours, shown before the ready ones. */
+export const BrandColors = createContext<string[]>([]);
 const HEX = /^#[0-9a-f]{6}$/;
 
 /** Ready colours, any colour from the picker, or a typed code. */
 export function ColorField({ label, value, onChange, clear }: { label: string; value: string | null; onChange: (color: string | null, key: string) => void; clear?: string }) {
   const id = useId();
   const [typed, setTyped] = useState<string | null>(null);
+  const brand = useContext(BrandColors);
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
       <legend className="mb-2 text-label font-semibold">{label}</legend>
       <div className="grid grid-cols-8 gap-1.5">
-        {SWATCHES.map((color) => (
+        {[...brand.map((c) => [c, "لون علامتك"] as const), ...SWATCHES.map((c) => [c, "لون"] as const)].map(([color, kind]) => (
           <button
-            key={color}
+            key={kind + color}
             type="button"
-            aria-label={`لون ${color}`}
+            aria-label={`${kind} ${color}`}
+            title={kind === "لون" ? undefined : kind}
             aria-pressed={value === color}
             onClick={() => { onChange(color, `${id}-${color}`); }}
             style={{ backgroundColor: color }}
@@ -122,5 +128,143 @@ export function IconButton({ label, onClick, disabled = false, children }: { lab
     >
       {children}
     </button>
+  );
+}
+
+export function NumberField({ label, value, min, max, step = 1, onSet }: { label: string; value: number; min: number; max: number; step?: number; onSet: (value: number) => void }) {
+  const id = useId();
+  const [typed, setTyped] = useState<string | null>(null);
+  const commit = () => {
+    const v = Number(typed);
+    if (typed !== null && typed.trim() !== "" && Number.isFinite(v)) {
+      const next = Math.min(max, Math.max(min, v));
+      if (next !== value) onSet(next);
+    }
+    setTyped(null);
+  };
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <label htmlFor={id} className="text-label-sm font-semibold text-on-surface-variant">{label}</label>
+      <input
+        id={id}
+        dir="ltr"
+        inputMode="decimal"
+        value={typed ?? String(Math.round(value / step) * step === value ? value : Number(value.toFixed(1)))}
+        onChange={(e) => { setTyped(e.target.value); }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit();
+          const by = { ArrowUp: step, ArrowDown: -step }[e.key];
+          if (by) {
+            e.preventDefault();
+            setTyped(null);
+            onSet(Math.min(max, Math.max(min, Number((value + by).toFixed(2)))));
+          }
+        }}
+        className="h-9 w-full min-w-0 rounded-control border border-outline bg-surface-lowest px-2 text-body tabular-nums"
+      />
+    </div>
+  );
+}
+
+export function Toggle({ label, on, disabled = false, onChange }: { label: string; on: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      disabled={disabled}
+      onClick={() => { onChange(!on); }}
+      className={cx("h-9 rounded-control border px-3 text-body-sm font-semibold disabled:opacity-40", on ? "border-primary bg-primary text-on-primary" : "border-outline-variant bg-surface-lowest text-on-surface-variant hover:bg-surface-low")}
+    >
+      {label}
+    </button>
+  );
+}
+
+const GRADIENTS: [string, string][] = [["#0b2545", "#1577e0"], ["#a8791f", "#f7e199"], ["#ef4b3e", "#ffc928"], ["#5b3aa8", "#e5677f"], ["#1f5a43", "#a9cf7b"], ["#ffffff", "#c9d6e6"]];
+
+/** One colour, or a blend of two that runs at an angle. */
+export function GradientField({ value, from, onChange }: { value: Gradient | null; from: string; onChange: (g: Gradient | null, key: string) => void }) {
+  const id = useId();
+  const set = (g: Gradient, key: string) => { onChange(g, `${id}-${key}`); };
+  const ends = [value?.stops[0]?.color ?? from, value?.stops.at(-1)?.color ?? "#1577e0"] as const;
+  return (
+    <div className="flex flex-col gap-3">
+      <Choices
+        label="التدرّج"
+        value={value?.kind ?? "none"}
+        options={[["none", "لون واحد"], ["linear", "تدرّج خطي"], ["radial", "دائري"]]}
+        onChange={(kind) => {
+          if (kind === "none") onChange(null, `${id}-none`);
+          else set({ kind: kind, angle: value?.angle ?? 45, stops: value?.stops ?? [{ at: 0, color: from }, { at: 1, color: "#1577e0" }] }, "kind");
+        }}
+      />
+      {value && (
+        <>
+          <div className="grid grid-cols-6 gap-1.5">
+            {GRADIENTS.map(([a, b]) => (
+              <button
+                key={a + b}
+                type="button"
+                aria-label={`تدرّج ${a} إلى ${b}`}
+                onClick={() => { set({ ...value, stops: [{ at: 0, color: a }, { at: 1, color: b }] }, "ready"); }}
+                style={{ backgroundImage: `linear-gradient(135deg, ${a}, ${b})` }}
+                className="h-8 rounded-sm border border-outline"
+              />
+            ))}
+          </div>
+          <div className="flex items-center gap-3 text-body-sm font-semibold">
+            {([["من", 0], ["إلى", 1]] as const).map(([name, i]) => (
+              <label key={name} className="flex flex-1 items-center gap-2">
+                {name}
+                <input
+                  type="color"
+                  value={ends[i]}
+                  onChange={(e) => {
+                    const color = e.target.value.toLowerCase();
+                    set({ ...value, stops: value.stops.map((s, n) => (n === (i === 0 ? 0 : value.stops.length - 1) ? { ...s, color } : s)) }, `end${String(i)}`);
+                  }}
+                  className="h-9 min-w-0 flex-1 cursor-pointer rounded-control border border-outline bg-surface-lowest p-1"
+                />
+              </label>
+            ))}
+          </div>
+          {value.kind === "linear" && <Slider label="زاوية التدرّج" min={-180} max={180} unit="°" value={value.angle} onChange={(angle) => { set({ ...value, angle }, "angle"); }} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** An outline around the shape or the letters. */
+export function StrokeField({ value, onChange }: { value: Stroke | null; onChange: (s: Stroke | null, key: string) => void }) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-3">
+      <Choices
+        label="الحد الخارجي"
+        value={!value ? "none" : value.dashed ? "dashed" : "solid"}
+        options={[["none", "بدون حد"], ["solid", "متصل"], ["dashed", "متقطع"]]}
+        onChange={(kind) => { onChange(kind === "none" ? null : { color: value?.color ?? "#ffffff", width: value?.width ?? 0.01, dashed: kind === "dashed" }, `${id}-kind`); }}
+      />
+      {value && (
+        <>
+          <ColorField label="لون الحد" value={value.color} onChange={(color, key) => { if (color) onChange({ ...value, color }, key); }} />
+          <Slider label="سُمك الحد" min={1} max={100} value={value.width * 500} onChange={(v, key) => { onChange({ ...value, width: v / 500 }, key); }} />
+        </>
+      )}
+    </div>
+  );
+}
+
+export function Section({ title, children, open = true }: { title: string; children: ReactNode; open?: boolean }) {
+  return (
+    <details open={open} className="group border-t border-outline-variant pt-3 first:border-0 first:pt-0">
+      <summary className="mb-3 flex cursor-pointer list-none items-center justify-between rounded-sm text-label font-bold [&::-webkit-details-marker]:hidden">
+        {title}
+        <ChevronDownIcon size={18} className="shrink-0 text-on-surface-variant transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+      </summary>
+      <div className="flex flex-col gap-3 pb-1">{children}</div>
+    </details>
   );
 }

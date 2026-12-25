@@ -9,7 +9,10 @@ export const handoffSchema = z.object({
     width_mm: z.number(),
     height_mm: z.number().nullable(),
     colors: z.number().nullable(),
-    file: z.object({ id: z.string(), filename: z.string(), size: z.number() }),
+    notes: z.string().default(""),
+    // The first file is the design itself; the rest are PDFs placed in it.
+    files: z.array(z.object({ id: z.string(), filename: z.string(), size: z.number() })).min(1),
+    version: z.object({ id: z.string(), number: z.number() }),
   }),
 });
 export type Handoff = z.infer<typeof handoffSchema>["design"];
