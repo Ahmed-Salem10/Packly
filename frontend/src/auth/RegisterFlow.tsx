@@ -52,12 +52,15 @@ export function RegisterFlow({
   google,
   next,
   initialType,
+  initialName,
   invited,
   onDone,
 }: {
   google: boolean;
   next: string;
   initialType: OrgType | null;
+  /** The organization's name, when the person already typed it on `/start`. */
+  initialName: string;
   invited: boolean;
   onDone: () => void;
 }) {
@@ -71,6 +74,7 @@ export function RegisterFlow({
     <DetailsStep
       initial={submitted}
       initialType={initialType}
+      initialName={initialName}
       invited={invited}
       next={next}
       onSent={(values) => {
@@ -84,12 +88,14 @@ export function RegisterFlow({
 function DetailsStep({
   initial,
   initialType,
+  initialName,
   invited,
   next,
   onSent,
 }: {
   initial: Values | null;
   initialType: OrgType | null;
+  initialName: string;
   invited: boolean;
   next: string;
   onSent: (values: Values) => void;
@@ -105,7 +111,7 @@ function DetailsStep({
       confirm: "",
       invited,
       type: initialType,
-      organization: "",
+      organization: initialName,
     },
   });
   const submit = form.handleSubmit(async (values) => {

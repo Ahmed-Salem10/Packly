@@ -135,6 +135,8 @@ describe("Phase 4 navigation and labels", () => {
       // Step 5.3: orders, after the RFQs.
       `/o/${ORG}/orders`,
       `/o/${ORG}/tools`,
+      // The brand starter: a full-screen page of its own.
+      "/start",
       `/o/${ORG}/members`,
       `/o/${ORG}/settings`,
     ]);

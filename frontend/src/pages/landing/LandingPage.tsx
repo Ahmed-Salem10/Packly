@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
   BoxIcon,
@@ -14,8 +14,13 @@ import {
 import { BrandLogo } from "../../components/BrandLogo";
 import { cx } from "../../components/ui";
 import { useLightOnly } from "../../lib/theme";
+import { useInView } from "../../lib/useInView";
 import { CategoryCarousel } from "./CategoryCarousel";
 import { CategoryArt, FactoryArt } from "./illustrations";
+import { useReveal } from "./useReveal";
+
+// The drawing code loads only when the visitor comes near it.
+const BrandDemo = lazy(() => import("./BrandDemo"));
 
 /** The hero's packaging photograph, cut out of the Packly showcase image
  *  (transparent background; the WebP is the same image, smaller). */
@@ -32,6 +37,7 @@ const HERO_IMAGE = "/images/landing/hero/packly-hero-packaging";
 
 const REGISTER = "/register";
 const LOGIN = "/login";
+const START = "/start";
 // Registration with "factory" already chosen.
 const REGISTER_FACTORY = "/register?type=factory";
 
@@ -96,6 +102,11 @@ function Header() {
                 </a>
               </li>
             ))}
+            <li>
+              <Link to={START} className="rounded-control px-3 py-2 text-label font-bold text-primary transition-colors duration-150 hover:bg-primary-container">
+                شكّل براندك
+              </Link>
+            </li>
           </ul>
         </nav>
         <div className="ms-auto hidden items-center gap-2 sm:flex">
@@ -122,6 +133,11 @@ function Header() {
       <div id={menuId} hidden={!open} className="border-t border-outline-variant bg-surface-lowest lg:hidden">
         <nav aria-label="أقسام الصفحة (القائمة)" className="mx-auto max-w-[76rem] px-4 py-3 sm:px-6">
           <ul className="flex flex-col">
+            <li>
+              <Link to={START} className="block rounded-control px-3 py-3 text-body font-bold text-primary hover:bg-surface-low">
+                شكّل براندك
+              </Link>
+            </li>
             {NAV.map((item) => (
               <li key={item.href}>
                 <a
@@ -180,7 +196,7 @@ function Hero() {
             طلبك مجاني، ومش ملزم باختيار أي عرض.
           </p>
         </div>
-        <div className="relative mx-auto w-full max-w-[38rem]">
+        <div data-reveal="" className="relative mx-auto w-full max-w-[38rem]">
           <picture>
             <source srcSet={`${HERO_IMAGE}.webp`} type="image/webp" />
             <img
@@ -211,6 +227,35 @@ function Hero() {
   );
 }
 
+function BrandStarter() {
+  const [box, near] = useInView<HTMLDivElement>(true);
+  return (
+    <section aria-labelledby="starter-title" className="px-4 pb-12 sm:px-6 sm:pb-16">
+      <div className="mx-auto grid max-w-[76rem] items-center gap-8 lg:grid-cols-[1fr_1.35fr]">
+        <div className="flex flex-col items-start gap-4">
+          <h2 id="starter-title" className="text-[2rem] font-bold leading-[1.25] text-balance text-navy sm:text-[2.75rem]">
+            عندك فكرة؟ شوفها براند.
+          </h2>
+          <p className="max-w-[32rem] text-[1.0625rem] leading-8 text-on-surface-variant">
+            اكتب اسم مشروعك واختار ستايلك، وشوف اللوجو والألوان على التغليف قدامك. من غير حساب، وتقدر تشاركه مع أصحابك أو تطلبه من المصانع.
+          </p>
+          <Link to={START} className={primaryCta}>
+            جرّب باسم مشروعك
+            <ArrowStart />
+          </Link>
+        </div>
+        <div ref={box} className="h-[30rem] rounded-[1.5rem] bg-[#d9502e] sm:h-[32rem]">
+          {near && (
+            <Suspense fallback={null}>
+              <BrandDemo />
+            </Suspense>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function SectionHeading({ id, title, sub, center = true }: { id: string; title: string; sub: string; center?: boolean }) {
   return (
     <div className={cx("flex flex-col gap-2", center && "items-center text-center")}>
@@ -227,7 +272,7 @@ function HowItWorks() {
     <section id="how" aria-labelledby="how-title" className="scroll-mt-20 px-4 sm:px-6">
       <div className="mx-auto grid max-w-[76rem] gap-10 rounded-[1.5rem] border border-[#d4e7f8] bg-primary-container/70 px-6 py-10 sm:px-10 lg:grid-cols-[17rem_1fr] lg:items-center">
         <SectionHeading id="how-title" title="إزاي Packly بتشتغل؟" sub="من طلب واحد لحد ما تختار العرض المناسب." center={false} />
-        <ol className="grid gap-8 md:grid-cols-3 md:gap-4">
+        <ol data-reveal="" className="grid gap-8 md:grid-cols-3 md:gap-4">
           {STEPS.map((step, i) => (
             <li key={step.title} className="relative flex flex-col items-center gap-3 text-center">
               <span className="grid size-8 place-items-center rounded-full bg-primary text-label font-bold text-on-primary nums">
@@ -259,7 +304,7 @@ function CompareOffers() {
             مثال توضيحي لطريقة مقارنة العروض
           </p>
         </div>
-        <ul className="grid gap-4 md:grid-cols-3" aria-describedby="compare-note">
+        <ul data-reveal="" className="grid gap-4 md:grid-cols-3" aria-describedby="compare-note">
           {EXAMPLE_OFFERS.map((offer) => (
             <li
               key={offer.name}
@@ -455,6 +500,8 @@ const TITLE = "Packly | كل احتياجات التغليف في مكان وا�
 
 export function LandingPage() {
   useLightOnly();
+  const main = useRef<HTMLElement>(null);
+  useReveal(main);
   useEffect(() => {
     const previous = document.title;
     document.title = TITLE;
@@ -468,8 +515,9 @@ export function LandingPage() {
         تخطي إلى المحتوى
       </a>
       <Header />
-      <main id="main">
+      <main id="main" ref={main}>
         <Hero />
+        <BrandStarter />
         <CategoryCarousel />
         <HowItWorks />
         <CompareOffers />

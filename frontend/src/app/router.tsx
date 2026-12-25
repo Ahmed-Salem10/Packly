@@ -20,6 +20,10 @@ export const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import("../pages/PrivacyPage")).PrivacyPage }),
       },
       {
+        path: "/start",
+        lazy: async () => ({ Component: (await import("../pages/start/StartPage")).StartPage }),
+      },
+      {
         element: <Protected />,
         children: [
           { index: true, element: <HomeRedirect /> },
@@ -28,6 +32,10 @@ export const router = createBrowserRouter([
             lazy: async () => ({
               Component: (await import("../pages/organizations/WelcomePage")).WelcomePage,
             }),
+          },
+          {
+            path: "start/save",
+            lazy: async () => ({ Component: (await import("../pages/start/SaveBrandPage")).SaveBrandPage }),
           },
           {
             path: "organizations/new",

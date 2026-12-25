@@ -254,6 +254,13 @@ export const BrushIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const PaletteIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 3.500a8.500 8.500 0 1 0 0 17c1.300 0 2-.9 2-1.900 0-1.200-.9-1.500-.9-2.500s.8-1.600 1.900-1.600h1.700a3.800 3.800 0 0 0 3.800-3.900C20.500 6.500 16.700 3.500 12 3.500z" />
+    <path d="M7.800 12h.01M9.800 8h.01M14.200 7.600h.01" strokeWidth={2.500} />
+  </Icon>
+);
+
 export const UndoIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M8.500 5 4 9.500 8.500 14" /><path d="M4 9.500h9.500a5.500 5.500 0 0 1 0 11H9" />

@@ -11,7 +11,7 @@ export interface Draft {
   name: string;
   document: Doc;
 }
-const PREFIX = "packly:design-draft:";
+export const PREFIX = "packly:design-draft:";
 const KEEP_MS = 14 * 86_400_000;
 
 export function keepDraft(designId: string, draft: Draft): void {

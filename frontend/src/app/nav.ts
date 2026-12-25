@@ -10,6 +10,7 @@ import {
   LayersIcon,
   ListIcon,
   MailIcon,
+  PaletteIcon,
   PlusIcon,
   SettingsIcon,
   ShieldIcon,
@@ -71,6 +72,8 @@ export function navFor(orgId: string | null, role?: Role, type?: OrgType): NavIt
           ...(role !== "viewer" ? [{ to: `${base}/factories`, label: "المصانع", Icon: FactoryIcon, group: WORK }] : []),
           { to: `${base}/orders`, label: "الطلبات", Icon: ListIcon, group: WORK },
           { to: `${base}/tools`, label: "الأدوات", Icon: BrushIcon, group: WORK },
+          // Makes a brand and saves it to the organization, so not for viewers.
+          ...(role !== "viewer" ? [{ to: "/start", label: "شكّل براندك", Icon: PaletteIcon, group: WORK }] : []),
         ]
       : []),
     { to: `${base}/members`, label: "الأعضاء", Icon: UsersIcon, group: ORGANIZATION },

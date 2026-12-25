@@ -170,6 +170,7 @@ export function fromDesign(design: Handoff, packagingTypeId: string): Form {
         length_mm: String(design.length_mm),
         width_mm: String(design.width_mm),
         height_mm: design.height_mm?.toString() ?? "",
+        quantity: design.quantity?.toString() ?? "",
         colors_count: design.colors?.toString() ?? "",
         notes: design.notes,
       },

@@ -4,6 +4,7 @@ import { AuthLayout } from "../auth/AuthLayout";
 import { RegisterFlow } from "../auth/RegisterFlow";
 import { safeNext } from "../auth/safeNext";
 import { SignInFlow } from "../auth/SignInFlow";
+import { SAVE_PATH, readBrand } from "../features/brand/draft";
 import { googleFailure } from "../lib/messages";
 
 export function AuthPage({ mode }: { mode: "login" | "register" }) {
@@ -47,6 +48,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
           google={params.get("google") === "1"}
           next={next}
           initialType={type === "factory" || type === "buyer" ? type : null}
+          initialName={next === SAVE_PATH ? (readBrand()?.name.trim() ?? "") : ""}
           invited={next.startsWith("/invitations")}
           onDone={done}
         />

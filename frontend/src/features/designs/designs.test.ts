@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Autosaver } from "./autosave";
 import { flatLayout, project } from "./draw";
-import { readHandoff } from "./handoff";
+import { readAsk, readHandoff } from "./handoff";
 import {
   PALETTES, PRODUCTS, PRODUCT_CODES, SHAPE_NAMES, TEMPLATES, applyTemplate, artOf, colorsOf, copyToAll, imageIds, imageLayer,
   moveLayer, newDoc, shapeLayer, sideSize, sidesOf, starter, textLayer, withLayer, withSide,
@@ -159,7 +159,10 @@ describe("autosave", () => {
 describe("the hand-off to a request", () => {
   it("reads only what the design tool sent", () => {
     const design = { name: "علبة", packaging: PRODUCTS.product_box.packaging, length_mm: 1, width_mm: 2, height_mm: null, colors: 3, notes: "", files: [{ id: "f", filename: "a.pdf", size: 9 }], version: { id: "v", number: 2 } };
-    expect(readHandoff({ design })).toEqual(design);
+    expect(readHandoff({ design })).toEqual({ ...design, quantity: null });
+    expect(readHandoff({ design: { ...design, quantity: 300 } })?.quantity).toBe(300);
+    expect(readAsk({ ask: { quantity: 300 } })).toEqual({ quantity: 300 });
+    expect(readAsk({ created: true })).toBeNull();
     expect(readHandoff(null)).toBeNull();
     expect(readHandoff({ design: { name: "x" } })).toBeNull();
   });

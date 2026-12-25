@@ -190,6 +190,16 @@ def test_static_security_headers(caddyfile):
     assert "preload" not in caddyfile
 
 
+def test_only_built_assets_are_compressed_and_only_ahead_of_time(caddyfile):
+    """Files are compressed by the build. Nothing is compressed per request, so
+    no response that carries a session or a nonce ever is."""
+    assert not re.search(r"^\s*encode\b", caddyfile, re.MULTILINE)
+    assert caddyfile.count("precompressed") == 1
+    assets = re.search(r"handle @assets \{(.*?)\n\t\t\}", caddyfile, re.DOTALL)
+    assert assets is not None
+    assert "precompressed br gzip" in assets.group(1)
+
+
 INDEX_HTML = ROOT / "frontend" / "index.html"
 NONCE = "{http.request.uuid}"
 
