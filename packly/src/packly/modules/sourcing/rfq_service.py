@@ -26,6 +26,7 @@ from packly.core.errors import AppError, NotFound
 from packly.core.pagination import decode_cursor, encode_cursor
 from packly.modules.catalog.vocabulary import service as vocabulary
 from packly.modules.catalog.vocabulary.models import VocabularyValue
+from packly.modules.designs.models import DesignVersion, RfqDesign
 from packly.modules.files import scanning
 from packly.modules.files.models import Files
 from packly.modules.sourcing import clock, locks
@@ -43,6 +44,7 @@ from packly.modules.sourcing.models import (
 from packly.modules.sourcing.schemas import (
     AttachmentRead,
     AttributeRead,
+    DesignRefRead,
     RfqItemRead,
     RfqRead,
     RfqSummary,
@@ -291,6 +293,46 @@ async def _validate_files(
             )
 
 
+async def _validate_designs(
+    db: AsyncSession, org_id: uuid.UUID, data: RfqWrite
+) -> None:
+    ids = {d.version_id for d in data.designs or []}
+    if not ids:
+        return
+    found = await db.scalar(
+        select(func.count())
+        .select_from(DesignVersion)
+        .where(DesignVersion.id.in_(ids), DesignVersion.organization_id == org_id)
+    )
+    if found != len(ids):
+        raise AppError("design_version_not_found", "Design version not found.", 404)
+
+
+async def _write_designs(db: AsyncSession, rfq: Rfq, data: RfqWrite) -> None:
+    """The links to frozen design versions. A client that does not send them
+    keeps those whose file is still attached."""
+    if data.designs is None:
+        kept = {a.file_id for a in data.attachments}
+        await db.execute(
+            delete(RfqDesign).where(
+                RfqDesign.rfq_id == rfq.id, RfqDesign.file_id.not_in(kept)
+            )
+        )
+        return
+    await db.execute(delete(RfqDesign).where(RfqDesign.rfq_id == rfq.id))
+    for position, ref in enumerate(data.designs, start=1):
+        db.add(
+            RfqDesign(
+                rfq_id=rfq.id,
+                version_id=ref.version_id,
+                buyer_org_id=rfq.buyer_org_id,
+                file_id=ref.file_id,
+                position=position,
+            )
+        )
+    await db.flush()
+
+
 async def _write_children(db: AsyncSession, rfq: Rfq, data: RfqWrite) -> None:
     await db.execute(delete(RfqAttachment).where(RfqAttachment.rfq_id == rfq.id))
     await db.execute(delete(RfqItem).where(RfqItem.rfq_id == rfq.id))
@@ -338,6 +380,7 @@ async def _write_children(db: AsyncSession, rfq: Rfq, data: RfqWrite) -> None:
             )
         )
     await db.flush()
+    await _write_designs(db, rfq, data)
 
 
 def _apply_header(rfq: Rfq, data: RfqWrite) -> None:
@@ -356,6 +399,7 @@ def _apply_header(rfq: Rfq, data: RfqWrite) -> None:
 async def create_draft(db: AsyncSession, ctx: SideContext, data: RfqWrite) -> Rfq:
     await _validate_values(db, data, set())
     await _validate_files(db, ctx.org_id, data, set())
+    await _validate_designs(db, ctx.org_id, data)
     rfq = Rfq(buyer_org_id=ctx.org_id, created_by=ctx.user_id, status="draft")
     _apply_header(rfq, data)
     db.add(rfq)
@@ -386,6 +430,7 @@ async def replace_draft(
         )
     )
     await _validate_files(db, ctx.org_id, data, current_files)
+    await _validate_designs(db, ctx.org_id, data)
     _apply_header(rfq, data)
     rfq.version += 1
     await _write_children(db, rfq, data)
@@ -487,6 +532,20 @@ async def duplicate(db: AsyncSession, ctx: SideContext, rfq_id: uuid.UUID) -> Rf
                 buyer_org_id=ctx.org_id,
                 item_id=mapping.get(att.item_id) if att.item_id else None,
                 position=att.position,
+            )
+        )
+    for ref in await db.scalars(
+        select(RfqDesign)
+        .join(Files, Files.id == RfqDesign.file_id)
+        .where(RfqDesign.rfq_id == source.id, Files.status == "active")
+    ):
+        db.add(
+            RfqDesign(
+                rfq_id=copy.id,
+                version_id=ref.version_id,
+                buyer_org_id=ctx.org_id,
+                file_id=ref.file_id,
+                position=ref.position,
             )
         )
     await db.flush()
@@ -744,6 +803,23 @@ async def attachments_of(db: AsyncSession, rfq_id: uuid.UUID) -> list[Attachment
     ]
 
 
+async def designs_of(db: AsyncSession, rfq_id: uuid.UUID) -> list[DesignRefRead]:
+    rows = await db.execute(
+        select(
+            DesignVersion.id.label("version_id"),
+            RfqDesign.file_id,
+            DesignVersion.name,
+            DesignVersion.number,
+            DesignVersion.sha256,
+            DesignVersion.created_at,
+        )
+        .join(RfqDesign, RfqDesign.version_id == DesignVersion.id)
+        .where(RfqDesign.rfq_id == rfq_id)
+        .order_by(RfqDesign.position)
+    )
+    return [DesignRefRead.model_validate(r, from_attributes=True) for r in rows]
+
+
 async def read(db: AsyncSession, rfq: Rfq, now: datetime | None = None) -> RfqRead:
     # Server-set columns (updated_at, number) are expired after a write.
     await db.refresh(rfq)
@@ -775,6 +851,7 @@ async def read(db: AsyncSession, rfq: Rfq, now: datetime | None = None) -> RfqRe
         currency=rfq.currency,
         items=await items_of(db, rfq.id),
         attachments=await attachments_of(db, rfq.id),
+        designs=await designs_of(db, rfq.id),
         published_at=rfq.published_at,
         closed_at=rfq.closed_at,
         close_reason=rfq.close_reason,

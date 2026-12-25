@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { session } from "./session";
+import { dropAllDrafts } from "../features/designs/recovery";
 
 export type AuthStatus = "checking" | "signed_in" | "signed_out" | "unavailable";
 
@@ -56,7 +57,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setExpired(true);
         } else {
           queryClient.clear();
-          if (leaving.current) setLoggedOut(true);
+          if (leaving.current) {
+            dropAllDrafts();
+            setLoggedOut(true);
+          }
         }
         setStatus("signed_out");
       }),

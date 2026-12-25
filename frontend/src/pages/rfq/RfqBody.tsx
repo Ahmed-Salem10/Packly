@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Rfq } from "../../api/http";
 import { FileDownload } from "../../components/FileCard";
-import { Card } from "../../components/ui";
+import { Button, Card } from "../../components/ui";
 import { formatCairo } from "../../features/cairoTime";
 import { unitLabel } from "../../features/rfq/labels";
 
@@ -13,10 +13,13 @@ import { unitLabel } from "../../features/rfq/labels";
 export function RfqBody({
   rfq,
   onDownload,
+  onOpenDesign,
   children,
 }: {
   rfq: Rfq;
   onDownload: (fileId: string, filename: string) => void;
+  /** The buyer can open the frozen design; a factory has its PDF. */
+  onOpenDesign?: (versionId: string) => void;
   children?: ReactNode;
 }) {
   return (
@@ -103,6 +106,25 @@ export function RfqBody({
           </div>
         )}
       </section>
+
+      {rfq.designs.length > 0 && (
+        <section aria-label="التصميم المرفق" className="flex flex-col gap-2">
+          <h2 className="text-title font-semibold">التصميم المرفق</h2>
+          <ul className="flex flex-col gap-2">
+            {rfq.designs.map((d) => (
+              <li key={d.version_id} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-outline-variant bg-surface-lowest p-4">
+                <div className="min-w-0 flex-1 basis-60">
+                  <p className="text-label font-semibold">{d.name} · النسخة {d.number}</p>
+                  <p className="text-body-sm text-on-surface-variant">
+                    نسخة ثابتة من {formatCairo(d.created_at)}، لا تتغير بأي تعديل لاحق. رقم التحقق <bdi dir="ltr">{d.sha256.slice(0, 12)}</bdi> مكتوب في ملف التصميم المرفق.
+                  </p>
+                </div>
+                {onOpenDesign && <Button variant="secondary" className="h-10" onClick={() => { onOpenDesign(d.version_id); }}>افتح النسخة</Button>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {rfq.attachments.length > 0 && (
         <section aria-label="المرفقات" className="flex flex-col gap-2">

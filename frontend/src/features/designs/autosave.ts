@@ -10,6 +10,7 @@ export class Autosaver<T> {
   private saved: string;
   private latest: T;
   private stopped = false;
+  private failures = 0;
 
   constructor(
     initial: T,
@@ -21,6 +22,11 @@ export class Autosaver<T> {
   ) {
     this.latest = initial;
     this.saved = JSON.stringify(initial);
+  }
+
+  /** The stored version the next save starts from. */
+  get base(): number {
+    return this.version;
   }
 
   get dirty(): boolean {
@@ -49,16 +55,29 @@ export class Autosaver<T> {
     }
   }
 
+  /** The page is gone: no more tries. */
+  stop(): void {
+    clearTimeout(this.timer);
+    this.stopped = true;
+  }
+
   private async run(): Promise<boolean> {
     const sent = JSON.stringify(this.latest);
     this.onStatus("saving");
     try {
       this.version = await this.save(this.latest, this.version);
       this.saved = sent;
+      this.failures = 0;
       this.onStatus(this.dirty ? "pending" : "saved");
       return true;
     } catch (error) {
       this.stopped = this.isConflict(error);
+      if (!this.stopped) {
+        // Try again by itself, less often each time; any change tries at once.
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => void this.flush(), Math.min(60_000, 4_000 * 2 ** this.failures));
+        this.failures += 1;
+      }
       this.onStatus(this.stopped ? "conflict" : "failed", error);
       return false;
     } finally {

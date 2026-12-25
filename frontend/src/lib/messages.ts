@@ -28,6 +28,8 @@ const BY_CODE: Record<string, string | undefined> = {
   one_organization_only: "لكل صاحب علامة تجارية منشأة واحدة فقط، ولديك منشأة بالفعل.",
   member_owns_organization: "لا يمكن جعل هذا العضو مالكاً، لأنه يملك منشأة أخرى.",
   design_limit_reached: "وصلت إلى الحد الأقصى لعدد التصميمات المحفوظة. احذف تصميماً لا تحتاجه أولاً.",
+  design_version_limit_reached: "وصل هذا التصميم إلى الحد الأقصى من النسخ المحفوظة. اعمل نسخة جديدة من التصميم وكمّل عليها.",
+  design_version_not_found: "هذه النسخة لم تعد موجودة.",
   member_not_found: "لم يعد هذا الشخص عضواً في المنشأة.",
   self_transfer: "لا يمكنك نقل الملكية إلى نفسك.",
   // Invitations (Step 2.6, design 3)
@@ -76,7 +78,7 @@ const BY_CODE: Record<string, string | undefined> = {
   file_not_found: "هذا الملف غير موجود أو حُذف.",
   file_not_scanned: "لم يكتمل فحص هذا الملف بعد.",
   file_purpose_mismatch: "هذا الملف لا يصلح لهذا الاستخدام. ارفعه من القسم المخصص له.",
-  file_in_use: "لا يمكن حذف هذا الملف لأنه مرفق بطلب توثيق أو طلب تسعير أو عرض سعر أو أمر.",
+  file_in_use: "لا يمكن حذف هذا الملف لأنه مرفق بطلب توثيق أو طلب تسعير أو عرض سعر أو أمر، أو مستخدم في تصميم.",
   gallery_limit_reached: "وصل معرض الصور إلى الحد الأقصى لعدد الصور.",
   file_name_invalid: "اسم الملف غير صالح. أعد تسميته ثم ارفعه مرة أخرى.",
   file_type_not_allowed: "نوع الملف غير مسموح. المسموح: PDF أو صور PNG وJPEG.",

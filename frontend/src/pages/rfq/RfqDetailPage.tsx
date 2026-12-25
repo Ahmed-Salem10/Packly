@@ -1,12 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { Suspense, lazy, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { Rfq, RfqCancelReason } from "../../api/http";
 import { api, ApiError } from "../../api/http";
 import { DateField, TimeField, cairoToday } from "../../components/DateField";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { SelectField, TextAreaField } from "../../components/forms";
-import { Button, buttonClass, Notice } from "../../components/ui";
+import { Button, buttonClass, Notice, Spinner } from "../../components/ui";
 import {
   cairoInputs,
   cairoWallToInstant,
@@ -20,10 +20,14 @@ import { rfqKey, rfqsKey, useRfq } from "../../features/rfq/queries";
 import { messageFor } from "../../lib/messages";
 import { LoadError, LoadingCard, PageTitle } from "../factory/common";
 import { useOrgDetail } from "../organizations/OrgLayout";
+import { Modal } from "../tools/Modal";
 import { BuyerOnly, newKey, RfqStatusBadge } from "./common";
 import { InvitationsSection } from "./InvitationsSection";
 import { QuotationsSection } from "./QuotationsSection";
 import { RfqBody } from "./RfqBody";
+
+// The drawing code loads only when the buyer opens the design.
+const VersionView = lazy(async () => ({ default: (await import("../tools/VersionView")).VersionView }));
 
 /** `/o/:orgId/rfqs/:rfqId`: the RFQ and its lifecycle actions (R2–R11). */
 export function RfqDetailPage() {
@@ -55,6 +59,7 @@ function RfqView({ orgId, rfq }: { orgId: string; rfq: Rfq }) {
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState<RfqCancelReason>("requirements_changed");
   const [note, setNote] = useState("");
+  const [version, setVersion] = useState<string | null>(null);
   const current = cairoInputs(rfq.quote_deadline);
   const [deadline, setDeadline] = useState(current);
   const duplicateKey = useRef(newKey());
@@ -232,8 +237,16 @@ function RfqView({ orgId, rfq }: { orgId: string; rfq: Rfq }) {
       )}
       {error && action === null && <Notice tone="error">{error}</Notice>}
 
+      {version && (
+        <Modal open onClose={() => { setVersion(null); }} title="التصميم المرسل" text="النسخة الثابتة كما وصلت مع هذا الطلب.">
+          <Suspense fallback={<Spinner label="جارٍ تحميل النسخة" />}>
+            <VersionView orgId={orgId} versionId={version} />
+          </Suspense>
+        </Modal>
+      )}
       <RfqBody
         rfq={rfq}
+        onOpenDesign={setVersion}
         onDownload={(fileId, filename) =>
           void api.rfqs
             .attachment(orgId, rfq.id, fileId)

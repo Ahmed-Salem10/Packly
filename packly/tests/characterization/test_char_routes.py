@@ -255,6 +255,23 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/v1/organizations/{org_id}/designs/{design_id}"): "buyer_org_viewer",
     ("PUT", "/v1/organizations/{org_id}/designs/{design_id}"): "buyer_org_member",
     ("DELETE", "/v1/organizations/{org_id}/designs/{design_id}"): "buyer_org_member",
+    # Packly Studio: frozen versions, counts and the brand kit.
+    ("GET", "/v1/organizations/{org_id}/designs/stats"): "buyer_org_viewer",
+    (
+        "GET",
+        "/v1/organizations/{org_id}/designs/versions/{version_id}",
+    ): "buyer_org_viewer",
+    ("GET", "/v1/organizations/{org_id}/designs/{design_id}/versions"): (
+        "buyer_org_viewer"
+    ),
+    ("POST", "/v1/organizations/{org_id}/designs/{design_id}/versions"): (
+        "buyer_org_member"
+    ),
+    ("POST", "/v1/organizations/{org_id}/designs/{design_id}/restore"): (
+        "buyer_org_member"
+    ),
+    ("GET", "/v1/organizations/{org_id}/brand-kit"): "buyer_org_viewer",
+    ("PUT", "/v1/organizations/{org_id}/brand-kit"): "buyer_org_member",
     # Phase 6A.5: factory suggestions (E1 flag, then BuyerMember).
     (
         "GET",

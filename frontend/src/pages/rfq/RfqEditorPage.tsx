@@ -71,6 +71,14 @@ interface Attachment {
   size_bytes?: number;
 }
 
+/** The frozen design behind one of the attachments. */
+interface DesignLink {
+  version_id: string;
+  file_id: string;
+  name: string;
+  number: number;
+}
+
 interface Form {
   title: string;
   description: string;
@@ -82,6 +90,7 @@ interface Form {
   deadline_time: string;
   items: ItemForm[];
   attachments: Attachment[];
+  designs: DesignLink[];
 }
 
 let counter = 0;
@@ -143,6 +152,7 @@ function fromRfq(rfq: Rfq | undefined): Form {
       size_bytes: a.size_bytes,
       item_position: a.item_position,
     })),
+    designs: (rfq?.designs ?? []).map(({ version_id, file_id, name, number }) => ({ version_id, file_id, name, number })),
   };
 }
 
@@ -161,9 +171,11 @@ export function fromDesign(design: Handoff, packagingTypeId: string): Form {
         width_mm: String(design.width_mm),
         height_mm: design.height_mm?.toString() ?? "",
         colors_count: design.colors?.toString() ?? "",
+        notes: design.notes,
       },
     ],
-    attachments: [{ file_id: design.file.id, filename: design.file.filename, size_bytes: design.file.size, item_position: null }],
+    attachments: design.files.map((f) => ({ file_id: f.id, filename: f.filename, size_bytes: f.size, item_position: null })),
+    designs: design.files.slice(0, 1).map((f) => ({ version_id: design.version.id, file_id: f.id, name: design.name, number: design.version.number })),
   };
 }
 
@@ -258,6 +270,10 @@ export function toWrite(form: Form): RfqWrite {
       file_id: a.file_id,
       ...(a.item_position ? { item_position: a.item_position } : {}),
     })),
+    // A design goes with its file: removing the file removes the link.
+    designs: form.designs
+      .filter((d) => form.attachments.some((a) => a.file_id === d.file_id))
+      .map(({ version_id, file_id }) => ({ version_id, file_id })),
   };
 }
 
@@ -449,7 +465,7 @@ function EditorForm({
       </div>
       {design && (
         <Notice tone="success">
-          أضفنا تصميمك «{design.name}» كملف PDF مع مقاسه إلى الطلب. أكمل الكمية والخامة وبيانات التسليم، ثم احفظ وانشر.
+          أضفنا النسخة {design.version.number} من تصميمك «{design.name}» كملف PDF مع مقاسه إلى الطلب. هذه النسخة ثابتة: أي تعديل لاحق على التصميم لن يغيّرها. أكمل الكمية والخامة وبيانات التسليم، ثم احفظ وانشر.
         </Notice>
       )}
       {failure && <Notice tone="error">{failure}</Notice>}

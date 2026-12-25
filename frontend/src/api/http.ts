@@ -77,6 +77,13 @@ export type DirectoryEntry = Schemas["DirectoryEntry"];
 export type Design = Schemas["DesignRead"];
 export type DesignDocument = Schemas["DesignDocument"];
 export type DesignPage = Schemas["DesignPage"];
+export type DesignKind = Schemas["DesignCreate"]["kind"];
+export type DesignVersion = Schemas["VersionRead"];
+export type DesignVersionSummary = Schemas["VersionSummary"];
+export type DesignStats = Schemas["DesignStats"];
+export type BrandKit = Schemas["BrandKitRead"];
+export type BrandKitContent = Schemas["BrandKitContent"];
+export type StoredFilePage = Schemas["FilePage"];
 export type BuyerDashboard = Schemas["BuyerDashboard"];
 export type DirectoryPage = Schemas["DirectoryPage"];
 // Phase 6A.6: factory suggestions (read-only; inviting stays separate).
@@ -556,14 +563,30 @@ export const api = {
   },
 
   designs: {
-    list: (orgId: string, after = "") =>
-      authRequest<DesignPage>("GET", `${org(orgId)}/designs?limit=12${after ? `&after=${enc(after)}` : ""}`),
+    list: (orgId: string, after = "", kind: DesignKind = "design") =>
+      authRequest<DesignPage>("GET", `${org(orgId)}/designs?limit=12&kind=${kind}${after ? `&after=${enc(after)}` : ""}`),
     get: (orgId: string, id: string) => authRequest<Design>("GET", `${org(orgId)}/designs/${enc(id)}`),
-    create: (orgId: string, name: string, document: DesignDocument) =>
-      authRequest<Design>("POST", `${org(orgId)}/designs`, { name, document }),
+    create: (orgId: string, name: string, document: DesignDocument, kind: DesignKind = "design") =>
+      authRequest<Design>("POST", `${org(orgId)}/designs`, { name, document, kind }),
     replace: (orgId: string, id: string, version: number, name: string, document: DesignDocument) =>
       authRequest<Design>("PUT", `${org(orgId)}/designs/${enc(id)}`, { version, name, document }),
     remove: (orgId: string, id: string) => authRequest<undefined>("DELETE", `${org(orgId)}/designs/${enc(id)}`),
+    stats: (orgId: string) => authRequest<DesignStats>("GET", `${org(orgId)}/designs/stats`),
+    versions: (orgId: string, id: string) =>
+      authRequest<Schemas["VersionList"]>("GET", `${org(orgId)}/designs/${enc(id)}/versions`),
+    version: (orgId: string, versionId: string) =>
+      authRequest<DesignVersion>("GET", `${org(orgId)}/designs/versions/${enc(versionId)}`),
+    /** Freeze the saved design named by `version`. */
+    freeze: (orgId: string, id: string, version: number, kind: "manual" | "submitted", label: string | null = null) =>
+      authRequest<DesignVersionSummary>("POST", `${org(orgId)}/designs/${enc(id)}/versions`, { version, kind, label }),
+    restore: (orgId: string, id: string, version: number, versionId: string) =>
+      authRequest<Design>("POST", `${org(orgId)}/designs/${enc(id)}/restore`, { version, version_id: versionId }),
+  },
+
+  brandKit: {
+    get: (orgId: string) => authRequest<BrandKit>("GET", `${org(orgId)}/brand-kit`),
+    save: (orgId: string, version: number, kit: BrandKitContent) =>
+      authRequest<BrandKit>("PUT", `${org(orgId)}/brand-kit`, { version, kit }),
   },
 
   buyerDashboard: (orgId: string) => authRequest<BuyerDashboard>("GET", `${org(orgId)}/buyer-dashboard`),
@@ -645,6 +668,8 @@ export const api = {
   },
 
   files: {
+    list: (orgId: string, after = "") =>
+      authRequest<StoredFilePage>("GET", `${org(orgId)}/files?limit=50${after ? `&after=${enc(after)}` : ""}`),
     upload: (orgId: string, file: File, purpose: FilePurpose) =>
       authUpload<StoredFile>(`${org(orgId)}/files`, file, purpose),
     content: (orgId: string, fileId: string) =>

@@ -103,6 +103,13 @@ class AttachmentWrite(StrictIn):
     item_position: int | None = Field(None, ge=1, le=50)
 
 
+class DesignRefWrite(StrictIn):
+    """The design version to price, and the attached file made from it."""
+
+    version_id: uuid.UUID
+    file_id: uuid.UUID
+
+
 class RfqWrite(StrictIn):
     """The whole draft (E02 create, E04 replace). Publish fields may be
     missing in a draft; publishing requires them (FR-RFQ-07)."""
@@ -116,6 +123,9 @@ class RfqWrite(StrictIn):
     quote_deadline: AwareDatetime | None = None
     items: list[RfqItemWrite] = Field(default_factory=list, max_length=50)
     attachments: list[AttachmentWrite] = Field(default_factory=list, max_length=10)
+    # Missing or null keeps the links the draft has, for clients that do not
+    # know them; an empty list removes them.
+    designs: list[DesignRefWrite] | None = Field(None, max_length=10)
 
     @model_validator(mode="after")
     def _attachments(self) -> "RfqWrite":
@@ -125,6 +135,11 @@ class RfqWrite(StrictIn):
         for a in self.attachments:
             if a.item_position is not None and a.item_position > len(self.items):
                 raise ValueError("item_position names no item")
+        refs = self.designs or []
+        if len({d.version_id for d in refs}) != len(refs):
+            raise ValueError("a design is listed twice")
+        if not {d.file_id for d in refs} <= set(files):
+            raise ValueError("a design's file is not attached")
         return self
 
 
@@ -196,6 +211,17 @@ class AttachmentRead(BaseModel):
     position: int
 
 
+class DesignRefRead(BaseModel):
+    """Which design version the request is about (buyer and factories)."""
+
+    version_id: uuid.UUID
+    file_id: uuid.UUID
+    name: str
+    number: int
+    sha256: str
+    created_at: datetime
+
+
 class RfqAwardRef(BaseModel):
     order_id: uuid.UUID
     order_number: int
@@ -220,6 +246,7 @@ class RfqRead(BaseModel):
     currency: str
     items: list[RfqItemRead]
     attachments: list[AttachmentRead]
+    designs: list[DesignRefRead] = []
     published_at: datetime | None
     closed_at: datetime | None
     close_reason: str | None

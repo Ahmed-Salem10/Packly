@@ -51,6 +51,17 @@ function useActiveMembership(me: Me): Membership | null {
 export function AppShell({ me }: { me: Me }) {
   const [drawer, setDrawer] = useState(false);
   const active = useActiveMembership(me);
+  // The design studio needs the whole screen and has its own way back.
+  if (useMatch("/o/:orgId/tools/designs/:designId")) {
+    return (
+      <>
+        <main id="main" data-app="" className="mx-auto min-h-dvh w-full max-w-[90rem] p-4 sm:p-6">
+          <Outlet />
+        </main>
+        <SessionExpiredDialog previousUserId={me.user.id} />
+      </>
+    );
+  }
   return (
     <div className="flex min-h-dvh">
       <aside className="sticky top-0 z-[31] hidden h-dvh w-sidebar shrink-0 py-3 ps-3 lg:block">

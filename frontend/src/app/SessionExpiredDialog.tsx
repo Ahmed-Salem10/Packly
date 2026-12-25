@@ -6,6 +6,7 @@ import { SignInFlow } from "../auth/SignInFlow";
 import { api } from "../api/http";
 import { Notice } from "../components/ui";
 import { SIGNED_OUT_MESSAGE } from "../lib/messages";
+import { dropAllDrafts } from "../features/designs/recovery";
 
 /**
  * Shown over the current page when the session ended without this tab
@@ -45,6 +46,7 @@ export function SessionExpiredDialog({ previousUserId }: { previousUserId: strin
                 }
                 if (switched) {
                   queryClient.clear();
+                  dropAllDrafts();
                   void navigate("/", { replace: true });
                 }
                 signedIn();

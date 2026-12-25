@@ -101,7 +101,7 @@ def _broken(change):
         _broken(lambda d: d["sides"]["front"]["layers"][2].update(file_id="x")),
         _broken(
             lambda d: d["sides"]["front"].update(
-                layers=[d["sides"]["front"]["layers"][1]] * 41
+                layers=[d["sides"]["front"]["layers"][1]] * 201
             )
         ),
     ],

@@ -87,7 +87,7 @@ const rfq = (patch: Partial<Rfq> = {}): Rfq =>
     server_time: "2026-12-10T10:00:00Z",
     version: 5,
     items: [item(ITEM_1, 1, "علبة كبيرة"), item(ITEM_2, 2, "علبة صغيرة")],
-    attachments: [],
+    attachments: [], designs: [],
     ...patch,
   });
 

@@ -117,7 +117,7 @@ const rfq = (patch: Partial<Rfq> = {}): Rfq => ({
       attributes: [],
     },
   ],
-  attachments: [],
+  attachments: [], designs: [],
   ...patch,
 });
 

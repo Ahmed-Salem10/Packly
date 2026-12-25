@@ -103,7 +103,7 @@ const rfq: Rfq = {
       attributes: [],
     },
   ],
-  attachments: [],
+  attachments: [], designs: [],
 };
 
 const revision = (patch: Partial<QuotationRevision> = {}): QuotationRevision => ({
