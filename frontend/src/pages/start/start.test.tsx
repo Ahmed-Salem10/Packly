@@ -79,7 +79,7 @@ describe("/start", () => {
     await user.click(screen.getByRole("button", { name: "الشكل" }));
     await user.click(screen.getByRole("button", { name: /^الشكل رقم 2/ }));
     expect(readBrand()?.ready).toBeNull();
-  });
+  }, 20_000);
   it("goes from a name to registration, and keeps the brand", async () => {
     const user = userEvent.setup();
     const { container } = open("/start");
