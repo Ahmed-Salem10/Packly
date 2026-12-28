@@ -59,7 +59,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # (GO-2026-7051 and others). The source archive must match its pinned hash
 # (checked here and against sum.golang.org); every dependency hash is pinned
 # by go.sum. Return to the official binary once a release ships these fixes.
-FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS restic-build
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS restic-build
 ARG RESTIC_VERSION=0.20.0
 ARG RESTIC_SOURCE_SUM=h1:/we4oKsRB6mK5+0dfyjTFEWIYBIXvV1bvuR4dVPXN5w=
 ENV GOTOOLCHAIN=local \
