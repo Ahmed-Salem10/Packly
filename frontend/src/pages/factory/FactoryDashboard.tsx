@@ -1,3 +1,4 @@
+import { HowItWorks } from "../../components/HowItWorks";
 import { Link } from "react-router";
 import type { FactoryOverview, Verification } from "../../api/http";
 import { Checklist } from "../../components/Checklist";
@@ -29,11 +30,14 @@ export function FactoryDashboard({ created }: { created: boolean }) {
           <h1 className="text-headline font-bold break-words">{org.name}</h1>
           <p className="text-body text-on-surface-variant">لوحة المصنع: ما ينقص ملفك وحالة التوثيق.</p>
         </div>
-        {overview.data && !overview.data.ready_to_submit && canAct && (
-          <Link to={`${base}/setup`} className={buttonClass("primary")}>
-            متابعة الإعداد
-          </Link>
-        )}
+        <div className="flex flex-wrap gap-3">
+          {overview.data && !overview.data.ready_to_submit && canAct && (
+            <Link to={`${base}/setup`} className={buttonClass("primary")}>
+              متابعة الإعداد
+            </Link>
+          )}
+          <HowItWorks side="factory" />
+        </div>
       </div>
       <SubscriptionNotice orgId={org.id} />
       <div className="grid gap-4 lg:grid-cols-2">

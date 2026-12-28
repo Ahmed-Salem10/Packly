@@ -325,7 +325,13 @@ async def get_quotation(
 
 
 # Fields of the party's own order view that staff support does not get.
-_PARTY_ONLY = {"role", "actions", "factory_org_id", "factory_logo_file_id"}
+_PARTY_ONLY = {
+    "role",
+    "actions",
+    "factory_org_id",
+    "factory_logo_file_id",
+    "buyer_contact",
+}
 
 
 @router.get("/orders/{order_id}", response_model=StaffOrderRead, responses=_COMMON)

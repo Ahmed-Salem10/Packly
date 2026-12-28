@@ -10,6 +10,7 @@ import { BrushIcon } from "../../components/icons";
 import { Button, Card, EmptyState, Notice, TextField, buttonClass } from "../../components/ui";
 import type { Brand } from "../../features/brand/draft";
 import { dropBrand, readBrand } from "../../features/brand/draft";
+import { PACKS } from "../../features/brand/packs";
 import type { Progress } from "../../features/brand/save";
 import { saveBrand } from "../../features/brand/save";
 import { drawPack, lookOf } from "../../features/brand/starter";
@@ -66,7 +67,7 @@ function Save({ me, brand }: { me: Me; brand: Brand }) {
       void queryClient.invalidateQueries({ queryKey: designsKey(orgId) });
       void queryClient.invalidateQueries({ queryKey: brandKey(orgId) });
       dropBrand();
-      await navigate(`/o/${orgId}/tools/designs/${designId}`, { replace: true, ...(brand.quantity === null ? {} : { state: { ask: { quantity: brand.quantity } } }) });
+      await navigate(`/o/${orgId}/tools/designs/${designId}`, { replace: true, ...(brand.quantity === null ? {} : { state: { ask: { quantity: brand.quantity, shape: PACKS[brand.pack].name } } }) });
     } catch (err) {
       setFailure(organizationLimitMessage(err) ?? messageFor(err));
       setSaving(false);

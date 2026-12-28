@@ -54,6 +54,9 @@ beforeEach(() => {
   URL.revokeObjectURL = () => undefined;
 });
 
+// jsdom has no layout to scroll.
+Element.prototype.scrollIntoView = () => undefined;
+
 describe("/start", () => {
   it("goes from a name to registration, and keeps the brand", async () => {
     const user = userEvent.setup();
@@ -92,11 +95,11 @@ describe("/start", () => {
     await expectNoSeriousAxeViolations(container);
     await user.click(screen.getByRole("button", { name: "في مكان" }));
     expect(screen.getByRole("button", { name: "محل ورد" })).toHaveAttribute("aria-pressed", "true");
-    await user.click(screen.getByRole("button", { name: "اطلب عرض سعر" }));
+    await user.click(screen.getByRole("button", { name: "اطلب سعر للتغليف ده" }));
     expect(screen.getByRole("alert")).toHaveTextContent("اختار الكمية الأول");
     await user.click(screen.getByRole("button", { name: "300" }));
     await expectNoSeriousAxeViolations(container);
-    await user.click(screen.getByRole("button", { name: "اطلب عرض سعر" }));
+    await user.click(screen.getByRole("button", { name: "اطلب سعر للتغليف ده" }));
     expect(screen.getByTestId("where")).toHaveTextContent("/register?type=buyer&next=%2Fstart%2Fsave");
     expect(readBrand()).toMatchObject({ name: "وهج", sells: "coffee", mark: "tag", pick: 2, scene: "flowers", quantity: 300 });
     // The whole way with five accessibility checks: two seconds alone, more beside other tests.
@@ -125,7 +128,7 @@ describe("/start/save", () => {
     open("/start/save");
     await user.click(screen.getByRole("button", { name: "احفظ وكمّل طلب السعر" }));
     await user.click(await screen.findByRole("button", { name: "احفظ وكمّل طلب السعر" }));
-    await waitFor(() => { expect(screen.getByTestId("where")).toHaveTextContent('/o/o1/tools/designs/d1 {"ask":{"quantity":500}}'); });
+    await waitFor(() => { expect(screen.getByTestId("where")).toHaveTextContent('/o/o1/tools/designs/d1 {"ask":{"quantity":500,"shape":"علبة منتج"}}'); });
     expect([create.mock.calls.length, upload.mock.calls.length, save.mock.calls.length]).toEqual([1, 1, 2]);
     expect(readBrand()).toBeNull();
   });

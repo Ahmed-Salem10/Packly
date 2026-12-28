@@ -89,8 +89,11 @@ async def _quota(user_id: uuid.UUID) -> None:
 
 
 async def _buyer_read(db: Db, rfq) -> RfqRead:
-    """The buyer's view of an RFQ: with its active award (Step 5.3)."""
+    """The buyer's view of an RFQ: with its active award (Step 5.3) and its
+    contact, which the shared view leaves out."""
     body = await rfq_service.read(db, rfq)
+    body.contact_name = rfq.contact_name
+    body.contact_phone = rfq.contact_phone
     body.award = await award_service.award_ref(db, rfq)
     return body
 

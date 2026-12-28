@@ -922,6 +922,38 @@
         "title": "BrandLogo",
         "type": "object"
       },
+      "BuyerContact": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "required": [
+          "name",
+          "phone"
+        ],
+        "title": "BuyerContact",
+        "type": "object"
+      },
       "BuyerDashboard": {
         "properties": {
           "active_orders": {
@@ -6998,6 +7030,16 @@
             "title": "Actions",
             "type": "array"
           },
+          "buyer_contact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BuyerContact"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "buyer_name": {
             "title": "Buyer Name",
             "type": "string"
@@ -9946,6 +9988,28 @@
             ],
             "title": "Closed At"
           },
+          "contact_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Name"
+          },
+          "contact_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Phone"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -10142,6 +10206,31 @@
             "maxItems": 10,
             "title": "Attachments",
             "type": "array"
+          },
+          "contact_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Name"
+          },
+          "contact_phone": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Phone"
           },
           "delivery_address": {
             "anyOf": [
@@ -10371,6 +10460,31 @@
             "maxItems": 10,
             "title": "Attachments",
             "type": "array"
+          },
+          "contact_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Name"
+          },
+          "contact_phone": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Phone"
           },
           "delivery_address": {
             "anyOf": [
@@ -11829,6 +11943,28 @@
               }
             ],
             "title": "Closed At"
+          },
+          "contact_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Name"
+          },
+          "contact_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Phone"
           },
           "created_at": {
             "format": "date-time",

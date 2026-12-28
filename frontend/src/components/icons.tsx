@@ -303,6 +303,12 @@ export const RulerIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const PlayIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="8.500" /><path d="M10.250 8.750v6.500l5-3.250z" />
+  </Icon>
+);
+
 export const CalendarIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4" />

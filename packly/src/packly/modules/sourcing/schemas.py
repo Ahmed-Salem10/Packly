@@ -17,10 +17,12 @@ from pydantic import (
     BaseModel,
     Field,
     StringConstraints,
+    field_validator,
     model_validator,
 )
 
 from packly.modules.catalog.schemas import StrictIn
+from packly.modules.identity.utils.phone import normalize_phone
 
 _CONTROL = {chr(c) for c in range(32)} - {"\n"}
 
@@ -119,6 +121,8 @@ class RfqWrite(StrictIn):
     packaging_type_id: uuid.UUID | None = None
     delivery_governorate_id: uuid.UUID | None = None
     delivery_address: Line(1, 200) | None = None  # type: ignore[valid-type]
+    contact_name: Line(1, 100) | None = None  # type: ignore[valid-type]
+    contact_phone: str | None = Field(None, max_length=30)
     target_delivery_date: date | None = None
     quote_deadline: AwareDatetime | None = None
     items: list[RfqItemWrite] = Field(default_factory=list, max_length=50)
@@ -126,6 +130,11 @@ class RfqWrite(StrictIn):
     # Missing or null keeps the links the draft has, for clients that do not
     # know them; an empty list removes them.
     designs: list[DesignRefWrite] | None = Field(None, max_length=10)
+
+    @field_validator("contact_phone")
+    @classmethod
+    def _phone(cls, v: str | None) -> str | None:
+        return None if v is None else normalize_phone(v)
 
     @model_validator(mode="after")
     def _attachments(self) -> "RfqWrite":
@@ -257,6 +266,9 @@ class RfqRead(BaseModel):
     updated_at: datetime
     # Step 5.3: the active award, buyer side only (never sent to factories).
     award: RfqAwardRef | None = None
+    # Buyer side only: a factory reads the contact from a confirmed order.
+    contact_name: str | None = None
+    contact_phone: str | None = None
 
 
 class RfqSummary(BaseModel):

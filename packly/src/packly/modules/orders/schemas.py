@@ -185,6 +185,11 @@ class OrderView(BaseModel):
     server_time: datetime
 
 
+class BuyerContact(BaseModel):
+    name: str | None
+    phone: str | None
+
+
 class OrderRead(OrderView):
     """E35: the order for one of its parties, with the caller's side and the
     transitions the caller may perform now (Step 5.4)."""
@@ -194,6 +199,8 @@ class OrderRead(OrderView):
     # For the buyer only: whose logo to show, as it is now (not a term).
     factory_org_id: uuid.UUID | None
     factory_logo_file_id: uuid.UUID | None
+    # Who the factory talks to: from its confirmation on, not before.
+    buyer_contact: BuyerContact | None = None
 
 
 class StaffOrderRead(OrderView):

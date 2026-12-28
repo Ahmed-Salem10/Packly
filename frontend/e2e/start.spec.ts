@@ -48,7 +48,7 @@ test("a visitor's brand follows them into their account and a request", async ({
   await expectAccessible(page, "start (share)");
   // The page is not lost to a reload.
   await page.reload();
-  await page.getByRole("button", { name: "اطلب عرض سعر" }).click();
+  await page.getByRole("button", { name: "اطلب سعر للتغليف ده" }).click();
 
   // Registration already knows what this account is for.
   await expect(page.getByLabel("اسم المنشأة")).toHaveValue("وهج");
@@ -72,6 +72,7 @@ test("a visitor's brand follows them into their account and a request", async ({
   await expectAccessible(page, "studio (from the starter)");
   await send.click();
   await expect(page).toHaveURL(/\/rfqs\/new$/, { timeout: 30_000 });
+  await page.getByRole("button", { name: "التالي" }).click();
   await expect(page.getByLabel(/^الكمية/)).toHaveValue("300");
   const org = /\/o\/([0-9a-f-]{36})\//.exec(page.url())?.[1] ?? "";
   await page.goto(`/o/${org}/tools`);

@@ -49,30 +49,53 @@ export function cairoWall(at: Date): { date: string; time: string } {
   return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
 }
 
+/** The new request's form, filled up to its last step. */
+export async function fillRequest(
+  p: Page,
+  title: string,
+  deadline: { date: string; time: string } = { date: cairoDate(3), time: "12:00" },
+): Promise<void> {
+  const next = p.getByRole("button", { name: "التالي" });
+  await p.getByRole("group", { name: "نوع التغليف" }).getByRole("radio").first().check();
+  await p.getByLabel("اسم المنتج").fill("علبة 30 سم");
+  await next.click();
+  await p.getByLabel("الكمية").fill("1000");
+  await p.getByLabel("الخامة").selectOption({ index: 1 });
+  await next.click();
+  await fillDelivery(p, deadline);
+  await next.click();
+  await p.getByLabel("عنوان الطلب").fill(title);
+}
+
+/** Step 3 of the request's form. */
+export async function fillDelivery(p: Page, deadline: { date: string; time: string } = { date: cairoDate(3), time: "12:00" }): Promise<void> {
+  await p.getByLabel("محافظة التسليم").selectOption({ index: 1 });
+  await p.getByLabel("تاريخ التسليم المطلوب").fill(cairoDate(20));
+  await p.getByLabel("آخر موعد لاستلام العروض", { exact: true }).fill(deadline.date);
+  await p.getByLabel("الساعة", { exact: true }).fill(deadline.time);
+}
+
+/** Sends the filled request; the directory opens by itself and is left. */
+export async function sendRequest(p: Page): Promise<void> {
+  await p.getByRole("button", { name: "إرسال الطلب" }).click();
+  await p.getByRole("dialog", { name: "إرسال طلب التسعير" }).getByRole("button", { name: "إرسال", exact: true }).click();
+  const directory = p.getByRole("dialog", { name: "دعوة مصانع" });
+  await expect(directory).toBeVisible();
+  await p.keyboard.press("Escape");
+  await expect(directory).toBeHidden();
+  await expect(p.getByText("منشور ويستقبل العروض")).toBeVisible();
+}
+
 export async function publishedRfq(
   p: Page,
   orgId: string,
   title: string,
-  deadline: { date: string; time: string } = { date: cairoDate(3), time: "12:00" },
+  deadline?: { date: string; time: string },
 ): Promise<string> {
   await p.goto(`/o/${orgId}/rfqs/new`);
-  await p.getByLabel("عنوان الطلب").fill(title);
-  await p.getByRole("group", { name: "نوع التغليف" }).getByRole("radio").first().check();
-  await p.getByLabel("محافظة التسليم").selectOption({ index: 1 });
-  await p.getByLabel("تاريخ التسليم المطلوب").fill(cairoDate(20));
-  await p.getByLabel("التاريخ", { exact: true }).fill(deadline.date);
-  await p.getByLabel("الوقت", { exact: true }).fill(deadline.time);
-  await p.getByRole("button", { name: "إضافة بند" }).click();
-  const item = p.getByRole("group", { name: /^البند 1/ });
-  await item.getByLabel("اسم البند").fill("علبة 30 سم");
-  await item.getByLabel("نوع التغليف").selectOption({ index: 1 });
-  await item.getByLabel("الكمية").fill("1000");
-  await item.getByLabel("الخامة").selectOption({ index: 1 });
-  await p.getByRole("button", { name: "حفظ المسودة" }).click();
+  await fillRequest(p, title, deadline);
+  await sendRequest(p);
   await expect(p.getByRole("heading", { level: 1, name: title })).toBeVisible();
-  await p.getByRole("button", { name: "نشر الطلب" }).click();
-  await p.getByRole("dialog", { name: "نشر طلب التسعير" }).getByRole("button", { name: "نشر", exact: true }).click();
-  await expect(p.getByText("منشور ويستقبل العروض")).toBeVisible();
   return new URL(p.url()).pathname;
 }
 

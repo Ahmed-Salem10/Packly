@@ -389,6 +389,8 @@ def _apply_header(rfq: Rfq, data: RfqWrite) -> None:
     rfq.packaging_type_id = data.packaging_type_id
     rfq.delivery_governorate_id = data.delivery_governorate_id
     rfq.delivery_address = data.delivery_address
+    rfq.contact_name = data.contact_name
+    rfq.contact_phone = data.contact_phone
     rfq.target_delivery_date = data.target_delivery_date
     rfq.quote_deadline = data.quote_deadline
 
@@ -465,6 +467,8 @@ async def duplicate(db: AsyncSession, ctx: SideContext, rfq_id: uuid.UUID) -> Rf
         packaging_type_id=source.packaging_type_id,
         delivery_governorate_id=source.delivery_governorate_id,
         delivery_address=source.delivery_address,
+        contact_name=source.contact_name,
+        contact_phone=source.contact_phone,
         target_delivery_date=source.target_delivery_date,
         quote_deadline=source.quote_deadline,
     )

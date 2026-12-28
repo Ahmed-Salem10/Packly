@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import type { Rfq, RfqCancelReason } from "../../api/http";
 import { api, ApiError } from "../../api/http";
 import { DateField, TimeField, cairoToday } from "../../components/DateField";
@@ -53,6 +53,9 @@ function Detail() {
 function RfqView({ orgId, rfq }: { orgId: string; rfq: Rfq }) {
   const { role } = useOrgDetail();
   const navigate = useNavigate();
+  // Just sent: choosing the factories is what comes next.
+  const { state } = useLocation() as { state: unknown };
+  const justSent = typeof state === "object" && state !== null && "invite" in state;
   const queryClient = useQueryClient();
   const [action, setAction] = useState<Action>(null);
   const [pending, setPending] = useState(false);
@@ -210,21 +213,25 @@ function RfqView({ orgId, rfq }: { orgId: string; rfq: Rfq }) {
           )}
           {(status === "published" || status === "closed") &&
             ownerButton("إلغاء الطلب", "cancel", "danger")}
-          <Button
-            variant="secondary"
-            loading={pending && action === null}
-            onClick={() =>
-              void run(
-                () => api.rfqs.duplicate(orgId, rfq.id, duplicateKey.current),
-                (copy) => {
-                  duplicateKey.current = newKey();
-                  if (copy) void navigate(`/o/${orgId}/rfqs/${copy.id}`);
-                },
-              )
-            }
-          >
-            نسخ كمسودة جديدة
-          </Button>
+          {/* Not on a draft: a copy opens as a draft on this same page, so the
+              button would stay under the pointer and each press would add one. */}
+          {status !== "draft" && (
+            <Button
+              variant="secondary"
+              loading={pending && action === null}
+              onClick={() =>
+                void run(
+                  () => api.rfqs.duplicate(orgId, rfq.id, duplicateKey.current),
+                  (copy) => {
+                    duplicateKey.current = newKey();
+                    if (copy) void navigate(`/o/${orgId}/rfqs/${copy.id}`);
+                  },
+                )
+              }
+            >
+              نسخ كمسودة جديدة
+            </Button>
+          )}
           {!isOwner && (
             <p
               id="owner-only-hint"
@@ -259,7 +266,16 @@ function RfqView({ orgId, rfq }: { orgId: string; rfq: Rfq }) {
         }
       />
       {status !== "draft" && (
-        <InvitationsSection orgId={orgId} rfq={rfq} canWrite={canWrite} />
+        <InvitationsSection
+          orgId={orgId}
+          rfq={rfq}
+          canWrite={canWrite}
+          invite={justSent}
+          onInviteSeen={() => {
+            // Not again after a reload.
+            if (justSent) void navigate(".", { replace: true, state: null });
+          }}
+        />
       )}
       {status !== "draft" && <QuotationsSection orgId={orgId} rfq={rfq} />}
 

@@ -2861,6 +2861,13 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** BuyerContact */
+        BuyerContact: {
+            /** Name */
+            name: string | null;
+            /** Phone */
+            phone: string | null;
+        };
         /** BuyerDashboard */
         BuyerDashboard: {
             /** Active Orders */
@@ -4856,6 +4863,7 @@ export interface components {
         OrderRead: {
             /** Actions */
             actions: ("confirm" | "decline" | "start" | "complete" | "cancel" | "request_completion")[];
+            buyer_contact?: components["schemas"]["BuyerContact"] | null;
             /** Buyer Name */
             buyer_name: string;
             /** Charges */
@@ -5819,6 +5827,10 @@ export interface components {
             close_reason: string | null;
             /** Closed At */
             closed_at: string | null;
+            /** Contact Name */
+            contact_name?: string | null;
+            /** Contact Phone */
+            contact_phone?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -5883,6 +5895,10 @@ export interface components {
         RfqReplace: {
             /** Attachments */
             attachments?: components["schemas"]["AttachmentWrite"][];
+            /** Contact Name */
+            contact_name?: string | null;
+            /** Contact Phone */
+            contact_phone?: string | null;
             /** Delivery Address */
             delivery_address?: string | null;
             /** Delivery Governorate Id */
@@ -5957,6 +5973,10 @@ export interface components {
         RfqWrite: {
             /** Attachments */
             attachments?: components["schemas"]["AttachmentWrite"][];
+            /** Contact Name */
+            contact_name?: string | null;
+            /** Contact Phone */
+            contact_phone?: string | null;
             /** Delivery Address */
             delivery_address?: string | null;
             /** Delivery Governorate Id */
@@ -6400,6 +6420,10 @@ export interface components {
             close_reason: string | null;
             /** Closed At */
             closed_at: string | null;
+            /** Contact Name */
+            contact_name?: string | null;
+            /** Contact Phone */
+            contact_phone?: string | null;
             /**
              * Created At
              * Format: date-time
