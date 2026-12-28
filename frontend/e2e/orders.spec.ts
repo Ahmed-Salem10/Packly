@@ -7,6 +7,8 @@
  * before. axe on the order page and its dialogs. The conversation of a
  * confirmed order from both sides, and what the Packly owner sees of it.
  */
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { createOrganization, expectAccessible, seedMembership, seedStaffOwner } from "./helpers";
@@ -159,7 +161,8 @@ test("orders: the two sides write to each other, and the Packly owner can review
     await beside.getByLabel("ملف للرسالة").setInputFiles({
       name: "sample.png",
       mimeType: "image/png",
-      buffer: await f.screenshot({ clip: { x: 0, y: 0, width: 320, height: 200 } }),
+      // Not a screenshot: WebKit takes one with a style of its own, which the page's CSP reports.
+      buffer: await readFile(path.join(import.meta.dirname, "../public/images/brand/packly-logo-120.png")),
     });
     await beside.getByLabel("رسالتك").fill("بكرة إن شاء الله، ودي صورتها.");
     await beside.getByRole("button", { name: "إرسال" }).click();
