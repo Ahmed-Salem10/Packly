@@ -8,12 +8,15 @@
 # cooldown: a release is considered only after it has been public for a few
 # days, so a compromised version that is yanked quickly never reaches a pull
 # request. It applies to version updates only, never to security updates.
+#
+# Monthly, to spend fewer CI minutes. Known vulnerabilities are still looked for
+# every Monday by .github/workflows/dependency-audit.yml.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
@@ -27,7 +30,7 @@ updates:
   - package-ecosystem: uv
     directory: /packly
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
@@ -42,7 +45,7 @@ updates:
   - package-ecosystem: npm
     directory: /frontend
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
@@ -57,7 +60,7 @@ updates:
   - package-ecosystem: docker
     directory: /packly
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 3
     cooldown:
       default-days: 7
@@ -69,7 +72,7 @@ updates:
   - package-ecosystem: docker
     directory: /frontend
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 3
     cooldown:
       default-days: 7
