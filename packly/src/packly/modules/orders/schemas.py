@@ -12,7 +12,14 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 OrderStatus = Literal[
     "pending_confirmation",
@@ -230,3 +237,69 @@ class OrderSummary(BaseModel):
 class OrderPage(BaseModel):
     items: list[OrderSummary]
     next_cursor: str | None
+
+
+# ───────────────────────── messages ─────────────────────────
+
+
+class OrderMessageCreate(BaseModel):
+    """A text, a file of the sender's organization (uploaded first, purpose
+    ``general``), or both."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    body: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, max_length=2000),
+        AfterValidator(_multi_line),
+    ] = ""
+    file_id: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def _something(self) -> "OrderMessageCreate":
+        if not self.body and self.file_id is None:
+            raise ValueError("a message needs a text or a file")
+        return self
+
+
+class OrderMessageFile(BaseModel):
+    file_id: uuid.UUID
+    filename: str
+    content_type: str
+    size_bytes: int
+
+
+class OrderMessageRead(BaseModel):
+    seq: int
+    side: Literal["buyer", "factory"]
+    sender_name: str | None
+    body: str | None
+    file: OrderMessageFile | None
+    sent_at: datetime
+
+
+class OrderMessagePage(BaseModel):
+    """Oldest first. ``read_by_other``: the last ``seq`` anyone on the other
+    side has read."""
+
+    state: Literal["not_started", "open", "closed"]
+    can_send: bool
+    read_by_other: int
+    has_older: bool
+    items: list[OrderMessageRead]
+
+
+class OrderMessagesSeen(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    seq: int = Field(ge=0, le=2**31 - 1)
+
+
+class OrderUnread(BaseModel):
+    order_id: uuid.UUID
+    count: int
+
+
+class OrderUnreadRead(BaseModel):
+    total: int
+    orders: list[OrderUnread]

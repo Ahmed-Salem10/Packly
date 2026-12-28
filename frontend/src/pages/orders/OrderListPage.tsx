@@ -4,8 +4,9 @@ import type { OrderStatus } from "../../api/http";
 import { SelectField } from "../../components/forms";
 import { BoxIcon } from "../../components/icons";
 import { OrgLogo } from "../../components/OrgLogo";
-import { Button, buttonClass, Card, EmptyState } from "../../components/ui";
+import { Badge, Button, buttonClass, Card, EmptyState } from "../../components/ui";
 import { formatCairo } from "../../features/cairoTime";
+import { useUnreadMessages } from "../../features/chat/messages";
 import { ORDER_FILTERS } from "../../features/orders/labels";
 import { useOrders } from "../../features/orders/queries";
 import { formatMoney } from "../../features/quotations/money";
@@ -27,6 +28,7 @@ function List() {
   const [status, setStatus] = useState<OrderStatus | "">("");
   const orders = useOrders(organization.id, status);
   const buyer = organization.type === "buyer";
+  const unread = new Map(useUnreadMessages(organization.id).data?.orders.map((o) => [o.order_id, o.count]));
   const items = orders.data?.pages.flatMap((p) => p.items) ?? [];
   return (
     <div className="flex flex-col gap-6">
@@ -104,7 +106,8 @@ function List() {
                       </span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {unread.has(o.id) && <Badge tone="primary">رسائل جديدة: {unread.get(o.id)}</Badge>}
                     <span className="font-semibold">{formatMoney(o.total)}</span>
                     <OrderStatusBadge status={o.status} />
                   </div>

@@ -48,6 +48,7 @@ EXPECTED: dict[str, tuple[str, set[str], bool]] = {
     "order.started": ("orders", {"order_id"}, True),
     "order.completed": ("orders", {"order_id"}, True),
     "order.cancelled": ("orders", {"order_id"}, True),
+    "order.message": ("orders", {"order_id"}, True),
 }
 NOTE = "سُلّمت الشحنة كاملة يوم الخميس"
 
@@ -62,7 +63,9 @@ def test_kinds_match_the_architecture_table():
         assert set(KINDS[kind].data_keys) == keys, kind
         assert all(k.endswith("_id") for k in keys)
     emailed = (
-        set(sourcing_notices.EMAIL_EVENT) | set(order_notices.EVENTS) | {"rfq.awarded"}
+        set(sourcing_notices.EMAIL_EVENT)
+        | set(order_notices.EVENTS)
+        | {"rfq.awarded", "order.message"}
     )
     assert emailed == {k for k, v in EXPECTED.items() if v[2]}
     for kind in emailed:

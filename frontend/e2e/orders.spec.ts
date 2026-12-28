@@ -4,11 +4,12 @@
  * member sees cancelling as owner-only, starts the work and requests
  * completion; the buyer owner completes), and a decline that returns the RFQ
  * to closed for re-sourcing, with the declined quotation marked as awarded
- * before. axe on the order page and its dialogs.
+ * before. axe on the order page and its dialogs. The conversation of a
+ * confirmed order from both sides, and what the Packly owner sees of it.
  */
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-import { createOrganization, expectAccessible, seedMembership } from "./helpers";
+import { createOrganization, expectAccessible, seedMembership, seedStaffOwner } from "./helpers";
 import type { Actor } from "./sourcing";
 import { acceptAndDraft, actor, inviteFactories, publishedRfq, submitDraft, verifiedFactory } from "./sourcing";
 
@@ -118,6 +119,88 @@ test("orders: a decline returns the RFQ to closed for another award", async ({ b
     await b.getByRole("link", { name: "مقارنة العروض" }).click();
     await expect(b.getByText("سبقت ترسية هذا العرض").first()).toBeVisible();
     await expectAccessible(b, "comparison after a decline");
+  } finally {
+    await Promise.all(opened.map((a) => a.close()));
+  }
+});
+
+/** For looking at the pages: `SHOTS=<folder>` keeps a picture of each. */
+async function shot(p: Page, name: string) {
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+}
+
+test("orders: the two sides write to each other, and the Packly owner can review it", async ({ browser }) => {
+  const opened: Actor[] = [];
+  try {
+    const { f, b, factoryOrg, orderId, factoryName } = await awarded(browser, opened, "c");
+    // No conversation before the factory confirms.
+    await expect(b.getByText(/المحادثة مع المصنع/)).toHaveCount(0);
+    await f.goto(`/o/${factoryOrg}/orders/${orderId}`);
+    await f.getByRole("group", { name: "إجراءات أمر الشراء" }).getByRole("button", { name: "تأكيد أمر الشراء" }).click();
+    await f.getByRole("dialog", { name: "تأكيد أمر الشراء" }).getByRole("button", { name: "تأكيد الأمر" }).click();
+    await expect(f.getByText("تم: تأكيد أمر الشراء.")).toBeVisible();
+
+    // The buyer writes on a phone, full screen.
+    await b.setViewportSize({ width: 375, height: 812 });
+    await b.reload();
+    await b.getByRole("button", { name: /المحادثة مع المصنع/ }).click();
+    const phone = b.getByRole("dialog", { name: "المحادثة" });
+    await phone.getByLabel("رسالتك").fill("السلام عليكم، العينة هتوصل إمتى؟");
+    await phone.getByRole("button", { name: "إرسال" }).click();
+    await expect(phone.getByRole("region", { name: "سجل المحادثة" }).getByText("العينة هتوصل إمتى؟")).toBeVisible();
+
+    // The factory reads beside its order, and answers with a picture.
+    await f.setViewportSize({ width: 1440, height: 900 });
+    await f.goto(`/o/${factoryOrg}/orders`);
+    await expect(f.getByText(/رسائل جديدة: 1/)).toBeVisible();
+    await f.goto(`/o/${factoryOrg}/orders/${orderId}`);
+    const beside = f.getByRole("region", { name: "المحادثة", exact: true });
+    await expect(beside.getByText("العينة هتوصل إمتى؟")).toBeVisible();
+    await beside.getByLabel("ملف للرسالة").setInputFiles({
+      name: "sample.png",
+      mimeType: "image/png",
+      buffer: await f.screenshot({ clip: { x: 0, y: 0, width: 320, height: 200 } }),
+    });
+    await beside.getByLabel("رسالتك").fill("بكرة إن شاء الله، ودي صورتها.");
+    await beside.getByRole("button", { name: "إرسال" }).click();
+    await expect(beside.getByText("بكرة إن شاء الله، ودي صورتها.", { exact: true }).last()).toBeVisible();
+    await expect(beside.getByLabel("رسالتك")).toHaveValue("");
+    await expectAccessible(f, "order with its conversation");
+    await shot(f, "chat-desktop");
+
+    // It reaches the open phone by itself, and the first one is marked as read.
+    await expect(phone.getByText("بكرة إن شاء الله، ودي صورتها.")).toBeVisible({ timeout: 15_000 });
+    await expect(phone.getByRole("img", { name: /sample\.png/ })).toBeVisible();
+    await expectAccessible(b, "conversation (phone)");
+    await shot(b, "chat-phone");
+
+    // The Packly owner: the figures, the order, and the conversation on demand.
+    const packly = await actor(browser, "مالك Packly", opened);
+    seedStaffOwner(packly.email);
+    const o = packly.page;
+    await o.setViewportSize({ width: 1440, height: 900 });
+    await o.goto("/admin/activity");
+    await expect(o.getByRole("heading", { name: "الشغل ماشي لحد فين" })).toBeVisible();
+    const line = o.getByRole("list", { name: "كل أوامر الشراء" }).getByRole("listitem").filter({ hasText: factoryName });
+    await line.getByRole("button", { name: /رحلة أمر الشراء/ }).click();
+    await expect(o.getByText(`المشتري اختار ${factoryName}`)).toBeVisible();
+    await expectAccessible(o, "owner activity");
+    await shot(o, "owner-desktop");
+    await o.setViewportSize({ width: 375, height: 812 });
+    await shot(o, "owner-phone");
+    expect(await o.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await o.setViewportSize({ width: 1440, height: 900 });
+    await o.getByRole("link", { name: "التفاصيل والمحادثة" }).click();
+    await o.getByRole("button", { name: "افتح المحادثة" }).click();
+    await expect(o.getByText("السلام عليكم، العينة هتوصل إمتى؟")).toBeVisible();
+    await expect(o.getByRole("img", { name: /sample\.png/ })).toBeVisible();
+    await expectAccessible(o, "owner order");
+    await shot(o, "owner-order");
+    await o.getByRole("link", { name: factoryName }).click();
+    await expect(o.getByRole("list", { name: "دعوات المصنع" })).toBeVisible();
+    await expect(o.getByRole("list", { name: "أوامر شراء المنشأة" })).toBeVisible();
+    await expectAccessible(o, "organization with its activity");
+    await shot(o, "owner-organization");
   } finally {
     await Promise.all(opened.map((a) => a.close()));
   }

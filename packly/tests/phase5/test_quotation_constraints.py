@@ -24,6 +24,7 @@ from tests.phase5.test_rfq_constraints import (
     m54,
     m55,
     m56,
+    messages,
     refused,
     sql,
 )
@@ -328,6 +329,7 @@ async def test_downgrade_then_upgrade_restores_m52(db_session):
             )
         )
 
+    await _run(db_session, messages.downgrade)  # they reference the orders
     await _run(db_session, m56.downgrade)  # the ledger references invitations
     await _run(db_session, m55.downgrade)  # Step 5.5: M5.5 replaces the CHECK
     await _run(db_session, m54.downgrade)  # Step 5.4: M5.4 replaces the CHECK
@@ -339,6 +341,7 @@ async def test_downgrade_then_upgrade_restores_m52(db_session):
     await _run(db_session, m54.upgrade)
     await _run(db_session, m55.upgrade)
     await _run(db_session, m56.upgrade)
+    await _run(db_session, messages.upgrade)
     assert await present() == set(tables) and await listing_column()
     triggers = await db_session.scalar(
         sa.text(

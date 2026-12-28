@@ -425,6 +425,8 @@ async def test_staff_route_refusals(client, staff, method, path, access):
         "{capability_id}",
         "{archive_id}",
         "{value_id}",
+        "{order_id}",
+        "{file_id}",
     ):
         concrete = concrete.replace(name, _ZERO)
     concrete = concrete.replace("{list_name}", "packaging_type")

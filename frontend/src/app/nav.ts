@@ -3,6 +3,7 @@ import type { OrgType, Role } from "../api/http";
 import {
   BrushIcon,
   BuildingIcon,
+  ChartIcon,
   FactoryIcon,
   FileIcon,
   HomeIcon,
@@ -25,8 +26,9 @@ export interface NavItem {
   end?: boolean;
   /** The sidebar heading this item sits under; none for the home page. */
   group?: string;
-  /** A count shown after the label (the staff verification queue). */
+  /** A count shown after the label, and what it counts (for screen readers). */
   count?: number | undefined;
+  countLabel?: string | undefined;
 }
 
 const WORK = "العمل";
@@ -124,11 +126,18 @@ export function bottomNavFor(orgId: string | null, role?: Role, type?: OrgType):
   return [];
 }
 
+/** The same items with the unread messages beside the orders. */
+export function withUnread(items: NavItem[], unread: number | undefined): NavItem[] {
+  return items.map((i) => (i.to.endsWith("/orders") ? { ...i, count: unread, countLabel: "رسالة جديدة" } : i));
+}
+
 /** The staff section, for platform staff only (`/v1/me.staff`; the server checks). */
-export function staffNav(staffOrgId: string, queueCount?: number): NavItem[] {
+export function staffNav(staffOrgId: string, queueCount?: number, role?: Role): NavItem[] {
   return [
+    // Every order and its value: the owner's, not the whole team's.
+    ...(role === "owner" ? [{ to: "/admin/activity", label: "متابعة العمل", Icon: ChartIcon }] : []),
     { to: "/admin/organizations", label: "المنشآت", Icon: BuildingIcon },
-    { to: "/admin/verification", label: "قائمة التوثيق", Icon: ShieldIcon, count: queueCount },
+    { to: "/admin/verification", label: "قائمة التوثيق", Icon: ShieldIcon, count: queueCount, countLabel: "طلب بانتظار المراجعة" },
     { to: "/admin/sourcing", label: "دعم الطلبات والأوامر", Icon: FileIcon },
     { to: "/admin/vocabulary", label: "القوائم المرجعية", Icon: ListIcon, end: true },
     { to: "/admin/vocabulary/unmapped", label: "قيم قديمة غير مربوطة", Icon: FileIcon },

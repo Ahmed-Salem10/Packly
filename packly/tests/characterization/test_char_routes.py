@@ -366,6 +366,31 @@ ROUTES: dict[tuple[str, str], str] = {
         "POST",
         "/v1/organizations/{org_id}/orders/{order_id}/request-completion",
     ): "party_org_side",
+    # Messages between the two parties; a viewer reads, a member writes.
+    ("GET", "/v1/organizations/{org_id}/order-messages/unread"): "party_org_viewer",
+    ("GET", "/v1/organizations/{org_id}/orders/{order_id}/messages"): (
+        "party_org_viewer"
+    ),
+    ("POST", "/v1/organizations/{org_id}/orders/{order_id}/messages"): (
+        "party_org_viewer"
+    ),
+    ("POST", "/v1/organizations/{org_id}/orders/{order_id}/messages/seen"): (
+        "party_org_viewer"
+    ),
+    (
+        "GET",
+        "/v1/organizations/{org_id}/orders/{order_id}/messages/files/{file_id}/content",
+    ): "party_org_viewer",
+    # The Packly owner follows the work: audited, read-only.
+    ("GET", "/v1/admin/activity"): "staff_owner",
+    ("GET", "/v1/admin/activity/orders"): "staff_owner",
+    ("GET", "/v1/admin/activity/orders/{order_id}"): "staff_owner",
+    ("GET", "/v1/admin/activity/orders/{order_id}/messages"): "staff_owner",
+    (
+        "GET",
+        "/v1/admin/activity/orders/{order_id}/messages/files/{file_id}/content",
+    ): "staff_owner",
+    ("GET", "/v1/admin/activity/organizations/{org_id}"): "staff_owner",
     # Phase 5, Step 5.5: audited, read-only staff support (PD5-14, PD5-56):
     # every staff role reads; no write route exists.
     ("GET", "/v1/staff/sourcing/search"): "staff_viewer",

@@ -116,6 +116,14 @@ export type StaffSearchResult = Schemas["StaffSearchResult"];
 export type StaffRfq = Schemas["StaffRfqRead"];
 export type StaffQuotation = Schemas["StaffQuotationRead"];
 export type StaffOrder = Schemas["StaffOrderRead"];
+export type OrderMessage = Schemas["OrderMessageRead"];
+export type OrderMessagePage = Schemas["OrderMessagePage"];
+// The Packly owner follows the work on the platform (staff owners only).
+export type OwnerOverview = Schemas["OwnerOverview"];
+export type OwnerPeriod = OwnerOverview["period"];
+export type OwnerOrderRow = Schemas["OwnerOrderRow"];
+export type OwnerOrder = Schemas["OwnerOrderRead"];
+export type OwnerActivity = Schemas["OwnerActivity"];
 export type SupportReason = "customer_request" | "incident" | "abuse_review" | "other";
 export type OrderSummary = Schemas["OrderSummary"];
 export type OrderPage = Schemas["OrderPage"];
@@ -801,6 +809,40 @@ export const api = {
         `${org(orgId)}/orders/${enc(id)}/${action === "request_completion" ? "request-completion" : action}`,
         body,
       ),
+    messages: (orgId: string, id: string, before?: number) =>
+      authRequest<OrderMessagePage>(
+        "GET",
+        `${org(orgId)}/orders/${enc(id)}/messages${before ? `?before=${String(before)}` : ""}`,
+      ),
+    sendMessage: (orgId: string, id: string, body: Schemas["OrderMessageCreate"]) =>
+      authRequest<OrderMessagePage>("POST", `${org(orgId)}/orders/${enc(id)}/messages`, body),
+    seenMessages: (orgId: string, id: string, seq: number) =>
+      authRequest<undefined>("POST", `${org(orgId)}/orders/${enc(id)}/messages/seen`, { seq }),
+    messageFile: (orgId: string, id: string, fileId: string) =>
+      authDownload(`${org(orgId)}/orders/${enc(id)}/messages/files/${enc(fileId)}/content`),
+    unreadMessages: (orgId: string) =>
+      authRequest<Schemas["OrderUnreadRead"]>("GET", `${org(orgId)}/order-messages/unread`),
+  },
+
+  /** The Packly owner's view of the work; every read is recorded by the server. */
+  activity: {
+    overview: (period: OwnerPeriod) => authRequest<OwnerOverview>("GET", `/v1/admin/activity?period=${period}`),
+    orders: (period: OwnerPeriod, status: OrderStatus | "", after: string | null) => {
+      const query = new URLSearchParams({ period });
+      if (status) query.set("status", status);
+      if (after) query.set("after", after);
+      return authRequest<Schemas["OwnerOrderPage"]>("GET", `/v1/admin/activity/orders?${query.toString()}`);
+    },
+    order: (id: string) => authRequest<OwnerOrder>("GET", `/v1/admin/activity/orders/${enc(id)}`),
+    messages: (id: string, before: number | null) =>
+      authRequest<OrderMessagePage>(
+        "GET",
+        `/v1/admin/activity/orders/${enc(id)}/messages${before ? `?before=${String(before)}` : ""}`,
+      ),
+    messageFile: (id: string, fileId: string) =>
+      authDownload(`/v1/admin/activity/orders/${enc(id)}/messages/files/${enc(fileId)}/content`),
+    organization: (orgId: string) =>
+      authRequest<OwnerActivity>("GET", `/v1/admin/activity/organizations/${enc(orgId)}`),
   },
 
   myInvitations: {

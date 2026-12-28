@@ -35,7 +35,15 @@ from tests.phase5.conftest import (
     two_quotes,
     upload,
 )
-from tests.phase5.test_rfq_constraints import _run, m53, m54, m55, refused, sql
+from tests.phase5.test_rfq_constraints import (
+    _run,
+    m53,
+    m54,
+    m55,
+    messages,
+    refused,
+    sql,
+)
 
 
 async def _awarded(client, actors, vocab, db):
@@ -625,6 +633,7 @@ async def test_downgrade_then_upgrade_restores_m53(db_session):
             )
         )
 
+    await _run(db_session, messages.downgrade)  # they reference the orders
     await _run(db_session, m55.downgrade)  # Step 5.5: M5.5 replaces the CHECK
     await _run(db_session, m54.downgrade)  # Step 5.4: M5.4 depends on M5.3
     await _run(db_session, m53.downgrade)
@@ -632,6 +641,7 @@ async def test_downgrade_then_upgrade_restores_m53(db_session):
     await _run(db_session, m53.upgrade)
     await _run(db_session, m54.upgrade)
     await _run(db_session, m55.upgrade)
+    await _run(db_session, messages.upgrade)
     assert await present() == set(tables) and await pointer_columns() == 2
     triggers = await db_session.scalar(
         sa.text(

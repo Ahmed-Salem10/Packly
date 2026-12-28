@@ -22,6 +22,7 @@ import {
 import { HelpLink } from "../components/HelpButton";
 import { OrgLogo } from "../components/OrgLogo";
 import { Notice, buttonClass, cx } from "../components/ui";
+import { useUnreadMessages } from "../features/chat/messages";
 import { useMyInvitations } from "../features/invitations/queries";
 import { unreadLabel } from "../features/notifications/labels";
 import { useUnreadCount } from "../features/notifications/queries";
@@ -29,7 +30,7 @@ import { ROLE_LABEL, TYPE_LABEL, creatableTypes } from "../features/organization
 import { setTheme, useTheme } from "../lib/theme";
 import type { NavItem } from "./nav";
 import { useStaffQueue } from "../features/verification/queries";
-import { bottomNavFor, groupNav, navFor, newRequestPath, staffNav } from "./nav";
+import { bottomNavFor, groupNav, navFor, newRequestPath, staffNav, withUnread } from "./nav";
 import { SessionExpiredDialog } from "./SessionExpiredDialog";
 
 type Membership = Me["memberships"][number];
@@ -46,6 +47,12 @@ function useActiveMembership(me: Me): Membership | null {
     };
   }
   return me.memberships.find((m) => m.organization.id === orgId) ?? null;
+}
+
+/** Unread order messages of the open organization, for the menus. */
+function useUnread(active: Membership | null): number | undefined {
+  const type = active?.organization.type;
+  return useUnreadMessages(active?.organization.id ?? "", type === "buyer" || type === "factory").data?.total;
 }
 
 export function AppShell({ me }: { me: Me }) {
@@ -112,7 +119,10 @@ export function AppShell({ me }: { me: Me }) {
 
 /** Phones and tablets: the main places in reach of the thumb. The drawer keeps the full menu. */
 function BottomBar({ active }: { active: Membership | null }) {
-  const items = bottomNavFor(active?.organization.id ?? null, active?.role, active?.organization.type);
+  const items = withUnread(
+    bottomNavFor(active?.organization.id ?? null, active?.role, active?.organization.type),
+    useUnread(active),
+  );
   const create = newRequestPath(active?.organization.id ?? null, active?.role, active?.organization.type);
   const { pathname } = useLocation();
   if (items.length === 0) return null;
@@ -122,7 +132,7 @@ function BottomBar({ active }: { active: Membership | null }) {
       data-bottom-bar=""
       className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-20 mx-auto flex h-16 max-w-md items-stretch gap-1 rounded-card border border-outline-variant bg-surface-lowest p-1.5 shadow-[var(--shadow-raised)] lg:hidden print:hidden"
     >
-      {items.map(({ to, label, Icon, end }) => (
+      {items.map(({ to, label, Icon, end, count = 0, countLabel }) => (
         <NavLink
           key={to}
           to={to}
@@ -131,7 +141,7 @@ function BottomBar({ active }: { active: Membership | null }) {
             // "New request" is a page under the requests list: only one is current.
             const current = isActive && (to === create || pathname !== create);
             return cx(
-              "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-control text-label-sm font-semibold transition-colors duration-[var(--duration-state)]",
+              "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-control text-label-sm font-semibold transition-colors duration-[var(--duration-state)]",
               to === create
                 ? "bg-primary text-on-primary hover:bg-primary-hover"
                 : current
@@ -142,6 +152,12 @@ function BottomBar({ active }: { active: Membership | null }) {
         >
           <Icon size={20} />
           <span className="max-w-full truncate">{label}</span>
+          {count > 0 && (
+            <span className="absolute start-1/2 top-0.5 ms-1.5 min-w-5 rounded-full bg-primary px-1 text-center text-label-sm text-on-primary tabular-nums">
+              {count >= 100 ? "99+" : count}
+              <span className="sr-only"> {countLabel}</span>
+            </span>
+          )}
         </NavLink>
       ))}
     </nav>
@@ -161,7 +177,11 @@ function SidebarContent({
   const queue = useStaffQueue(Boolean(staff));
   const create = newRequestPath(active?.organization.id ?? null, active?.role, active?.organization.type);
   // Packly's team has no start page: its own section below is the menu.
-  const groups = !active && staff ? [] : groupNav(navFor(active?.organization.id ?? null, active?.role, active?.organization.type));
+  const unread = useUnread(active);
+  const groups =
+    !active && staff
+      ? []
+      : groupNav(withUnread(navFor(active?.organization.id ?? null, active?.role, active?.organization.type), unread));
   return (
     <div className="flex min-h-full flex-col gap-5 p-4">
       <div className="flex justify-center px-2 pt-1">
@@ -204,7 +224,7 @@ function SidebarContent({
       {staff && (
         <nav aria-label="فريق Packly" className="flex flex-col gap-1">
           <span className="px-3 text-body-sm font-semibold text-on-surface-variant">فريق Packly</span>
-          {staffNav(staff.organization_id, queue.data?.items.length).map((item) => (
+          {staffNav(staff.organization_id, queue.data?.items.length, staff.role).map((item) => (
             <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
           ))}
         </nav>
@@ -412,7 +432,7 @@ function InvitationsLink() {
   );
 }
 
-function SidebarLink({ item: { to, label, Icon, end, count }, onNavigate }: { item: NavItem; onNavigate?: (() => void) | undefined }) {
+function SidebarLink({ item: { to, label, Icon, end, count, countLabel }, onNavigate }: { item: NavItem; onNavigate?: (() => void) | undefined }) {
   return (
     <NavLink
       to={to}
@@ -432,7 +452,7 @@ function SidebarLink({ item: { to, label, Icon, end, count }, onNavigate }: { it
       {count !== undefined && count > 0 && (
         <span className="ms-auto rounded-full bg-primary px-2 text-label-sm text-on-primary tabular-nums">
           {count >= 100 ? "99+" : count}
-          <span className="sr-only"> طلب بانتظار المراجعة</span>
+          <span className="sr-only"> {countLabel}</span>
         </span>
       )}
     </NavLink>

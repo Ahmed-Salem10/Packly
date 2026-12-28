@@ -70,6 +70,18 @@ export const router = createBrowserRouter([
                 .AdminOrganizationPage,
             }),
           },
+          {
+            path: "admin/activity",
+            lazy: async () => ({
+              Component: (await import("../pages/admin/activity/AdminActivityPage")).AdminActivityPage,
+            }),
+          },
+          {
+            path: "admin/activity/orders/:orderId",
+            lazy: async () => ({
+              Component: (await import("../pages/admin/activity/AdminOrderPage")).AdminOrderPage,
+            }),
+          },
           // Phase 4, Step 4.7: staff verification and vocabulary.
           {
             path: "admin/verification",

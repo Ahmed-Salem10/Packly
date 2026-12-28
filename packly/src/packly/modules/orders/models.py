@@ -456,3 +456,77 @@ class OrderEvent(Base, IdMixin):
         nullable=False,
         server_default=text("clock_timestamp()"),
     )
+
+
+class OrderMessage(Base, IdMixin):
+    """One message between the two parties of a confirmed order. Append-only,
+    like ``order_events``: neither side can change what was said."""
+
+    __tablename__ = "order_messages"
+    __table_args__ = (
+        CheckConstraint("body IS NOT NULL OR file_id IS NOT NULL", name="body_or_file"),
+        CheckConstraint("body IS NULL OR body <> ''", name="body_not_empty"),
+        ForeignKeyConstraint(
+            ["order_id"],
+            ["orders.id"],
+            name="fk_order_messages_order",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["file_id", "sender_org_id"],
+            ["files.id", "files.organization_id"],
+            name="fk_order_messages_file",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("order_id", "seq", name="uq_order_messages_order_seq"),
+        Index("ix_order_messages_file_id", "file_id"),
+    )
+
+    order_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    sender_org_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    # No foreign key (as order_events): the message outlives its writer.
+    sender_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    body: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    file_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    sent_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("clock_timestamp()"),
+    )
+
+
+class OrderMessageReader(Base):
+    """How far one person has read an order's messages, and what they were
+    last told about: one notification for each stretch they have not read."""
+
+    __tablename__ = "order_message_readers"
+    __table_args__ = (
+        CheckConstraint("read_seq >= 0 AND notified_seq >= 0", name="seqs_positive"),
+        ForeignKeyConstraint(
+            ["order_id"],
+            ["orders.id"],
+            name="fk_order_message_readers_order",
+            ondelete="RESTRICT",
+        ),
+        Index("ix_order_message_readers_user_id", "user_id"),
+    )
+
+    order_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    read_seq: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    # When they last had the conversation open.
+    seen_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    notified_seq: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    emailed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

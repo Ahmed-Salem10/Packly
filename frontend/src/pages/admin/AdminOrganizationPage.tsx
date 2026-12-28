@@ -18,6 +18,7 @@ import { ROLE_LABEL, TYPE_LABEL } from "../../features/organizations/labels";
 import { messageFor } from "../../lib/messages";
 import { NotFoundPage } from "../NotFoundPage";
 import { AccountControlsPanel } from "./AccountControlsPanel";
+import { OrganizationActivity } from "./activity/OrganizationActivity";
 import { StaffOnly } from "./StaffOnly";
 import { FactoryVerificationPanel } from "./verification/FactoryVerificationPanel";
 
@@ -96,6 +97,7 @@ function Organization({ orgId, detail }: { orgId: string; detail: AdminOrganizat
         {/* Phase 4: the legacy switch is for buyers; factories use the workflow. */}
         {org.type === "buyer" && <VerificationControl orgId={orgId} verified={org.verified} />}
       </Card>
+      <OrganizationActivity orgId={orgId} type={org.type} />
       <AccountControlsPanel orgId={orgId} name={org.name} type={org.type} />
       {org.type === "factory" && <FactoryVerificationPanel orgId={orgId} />}
       <Members orgId={orgId} />

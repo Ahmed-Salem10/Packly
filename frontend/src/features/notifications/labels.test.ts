@@ -70,6 +70,7 @@ describe("sourcing and order notifications (Phase 5)", () => {
       "order.completion_requested",
       "order.completed",
       "order.cancelled",
+      "order.message",
     ]) {
       const n = { ...base, kind, organization: org, invitation_id: null, order_id: "x2" };
       const result = notificationText(n);
