@@ -549,6 +549,21 @@ async def test_duplicate(client, db_session, actors, vocab, storage):
     assert r.status_code == 404
 
 
+async def test_contact_is_kept_and_checked(client, actors, vocab):
+    contact = {"contact_name": "نور", "contact_phone": "010 1234 5678"}
+    rfq = await create_rfq(client, actors, vocab, **contact)
+    r = await client.get(url(actors, rfq), headers=actors.h("b_viewer"))
+    assert r.json()["contact_name"] == "نور"
+    assert r.json()["contact_phone"] == "+201012345678"
+    r = await client.post(
+        url(actors, rfq, "/duplicate"), json={}, headers=actors.key("b_member")
+    )
+    assert r.json()["contact_phone"] == "+201012345678"
+    bad = rfq_body(vocab) | {"contact_phone": "12345"}
+    r = await client.post(base(actors), json=bad, headers=actors.key("b_member"))
+    assert r.status_code == 422
+
+
 # ───────────────────────── I-RFQ-11 attachments ─────────────────────────
 
 

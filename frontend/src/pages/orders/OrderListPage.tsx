@@ -4,7 +4,7 @@ import type { OrderStatus } from "../../api/http";
 import { SelectField } from "../../components/forms";
 import { BoxIcon } from "../../components/icons";
 import { OrgLogo } from "../../components/OrgLogo";
-import { Button, Card, EmptyState } from "../../components/ui";
+import { Button, buttonClass, Card, EmptyState } from "../../components/ui";
 import { formatCairo } from "../../features/cairoTime";
 import { ORDER_FILTERS } from "../../features/orders/labels";
 import { useOrders } from "../../features/orders/queries";
@@ -31,10 +31,10 @@ function List() {
   return (
     <div className="flex flex-col gap-6">
       <PageTitle
-        title="الطلبات"
+        title="أوامر الشراء"
         description={
           buyer
-            ? "أوامر الشراء الصادرة عن ترسية طلبات التسعير."
+            ? "العروض اللي اخترتها واتفقت عليها مع المصانع."
             : "أوامر الشراء التي صدرت لمصنعك بعد اختيار عروضه."
         }
       />
@@ -54,7 +54,7 @@ function List() {
         </SelectField>
       </div>
       {orders.isPending ? (
-        <LoadingCard label="جارٍ تحميل الطلبات" />
+        <LoadingCard label="جارٍ تحميل أوامر الشراء" />
       ) : orders.isError ? (
         <LoadError error={orders.error} onRetry={() => void orders.refetch()} />
       ) : items.length === 0 ? (
@@ -64,18 +64,19 @@ function List() {
           ) : (
             <EmptyState
               icon={<BoxIcon size={22} />}
-              title="لا توجد طلبات بعد."
+              title="لا توجد أوامر شراء بعد."
               text={
                 buyer
-                  ? "عند ترسية طلب تسعير على عرض مصنع، يصدر أمر الشراء ويظهر هنا."
+                  ? "لما تختار عرض مصنع على طلب تسعير، أمر الشراء بيظهر هنا. طلباتك اللي لسه بتستقبل عروض والمسودات في «طلبات التسعير»."
                   : "عندما يختار مشترٍ عرضك، يصدر أمر الشراء ويظهر هنا."
               }
+              action={buyer && <Link to={`/o/${organization.id}/rfqs`} className={buttonClass()}>افتح طلبات التسعير</Link>}
             />
           )}
         </Card>
       ) : (
         <>
-          <ul aria-label="الطلبات" className="flex flex-col gap-3">
+          <ul aria-label="أوامر الشراء" className="flex flex-col gap-3">
             {items.map((o) => (
               <li key={o.id}>
                 <Card className="flex flex-wrap items-center justify-between gap-3 p-5">

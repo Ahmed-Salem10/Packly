@@ -89,6 +89,7 @@ export function RfqBody({
                           ? ` · ${item.product_type.label_ar}`
                           : ""}
                       </span>
+                      <Details item={item} />
                     </td>
                     <td className="p-2">
                       {item.quantity} {unitLabel(item.unit)}
@@ -149,6 +150,29 @@ export function RfqBody({
       )}
       {children}
     </>
+  );
+}
+
+/** What the table has no column for, when the buyer gave it. */
+function Details({ item }: { item: Rfq["items"][number] }) {
+  const lines: [string, string | null | undefined][] = [
+    ["الطباعة", item.printing_method?.label_ar],
+    ["عدد الألوان", item.colors_count?.toString()],
+    ["التشطيبات", item.finishes.map((f) => f.label_ar).join("، ")],
+    ...item.attributes.map((a): [string, string] => [a.name, a.value]),
+    ["الجودة", item.quality_requirements],
+    ["ملاحظات", item.notes],
+  ];
+  const known = lines.filter(([, value]) => value);
+  if (known.length === 0) return null;
+  return (
+    <ul className="mt-1.5 flex min-w-48 flex-col gap-0.5 text-body-sm">
+      {known.map(([label, value]) => (
+        <li key={label} className="whitespace-pre-line break-words">
+          <span className="text-on-surface-variant">{label}:</span> {value}
+        </li>
+      ))}
+    </ul>
   );
 }
 

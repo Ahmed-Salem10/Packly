@@ -8,7 +8,7 @@ import type { Download, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { createOrganization, expectAccessible, seedMembership } from "./helpers";
 import type { Actor } from "./sourcing";
-import { actor, cairoDate, inviteFactories, verifiedFactory } from "./sourcing";
+import { actor, fillDelivery, inviteFactories, verifiedFactory } from "./sourcing";
 
 const stage = (p: Page) => p.getByRole("group", { name: /^مساحة التصميم/ });
 const saved = (p: Page) => expect(p.getByRole("status").filter({ hasText: /^·محفوظ$/ })).toBeVisible({ timeout: 15_000 });
@@ -102,18 +102,18 @@ test("from an empty design to a request, and the sent version never changes", as
     // Send it.
     await p.getByRole("button", { name: "اطلب عروض أسعار بالتصميم" }).click();
     await p.getByRole("button", { name: "ثبّت النسخة وأكمل طلب السعر" }).click();
-    await expect(p.getByLabel("عنوان الطلب")).toBeVisible({ timeout: 30_000 });
+    await expect(p.getByLabel("اسم المنتج")).toBeVisible({ timeout: 30_000 });
+    await expect(p.getByRole("group", { name: "نوع التغليف" }).getByRole("radio", { checked: true })).toHaveCount(1);
+    const next = p.getByRole("button", { name: "التالي" });
+    await next.click();
+    await p.getByLabel("الكمية").fill("1000");
+    await p.getByLabel("الخامة").selectOption({ index: 1 });
+    await next.click();
     await expect(p.getByText("artwork.pdf").first()).toBeVisible();
+    await fillDelivery(p);
+    await next.click();
     const name = `علب القهوة ${tag}`;
     await p.getByLabel("عنوان الطلب").fill(name);
-    await p.getByLabel("محافظة التسليم").selectOption({ index: 1 });
-    await p.getByLabel("تاريخ التسليم المطلوب").fill(cairoDate(20));
-    await p.getByLabel("التاريخ", { exact: true }).fill(cairoDate(3));
-    await p.getByLabel("الوقت", { exact: true }).fill("12:00");
-    const item = p.getByRole("group", { name: /^البند 1/ });
-    await expect(item.getByLabel("نوع التغليف")).not.toHaveValue("");
-    await item.getByLabel("الكمية").fill("1000");
-    await item.getByLabel("الخامة").selectOption({ index: 1 });
     await p.getByRole("button", { name: "حفظ المسودة" }).click();
     await expect(p.getByRole("heading", { level: 1, name })).toBeVisible();
     const sent = p.getByRole("region", { name: "التصميم المرفق" });

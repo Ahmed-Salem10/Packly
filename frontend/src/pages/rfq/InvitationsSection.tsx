@@ -29,14 +29,19 @@ export function InvitationsSection({
   orgId,
   rfq,
   canWrite,
+  invite = false,
+  onInviteSeen,
 }: {
   orgId: string;
   rfq: Rfq;
   canWrite: boolean;
+  /** Starts with the directory open. */
+  invite?: boolean;
+  onInviteSeen?: () => void;
 }) {
   const queryClient = useQueryClient();
   const invitations = useBuyerInvitations(orgId, rfq.id);
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState(invite && canWrite && rfq.effective_status === "published");
   // The directory picker starts unfiltered, or (from the suggestions' empty
   // state) filtered by the RFQ's packaging type and delivery governorate.
   const [pickerFiltered, setPickerFiltered] = useState(false);
@@ -172,12 +177,16 @@ export function InvitationsSection({
         initialPackagingTypeId={pickerFiltered ? (rfq.packaging_type?.id ?? "") : ""}
         initialGovernorateId={pickerFiltered ? (rfq.delivery_governorate?.id ?? "") : ""}
         open={picking}
-        onOpenChange={setPicking}
+        onOpenChange={(next) => {
+          setPicking(next);
+          if (!next) onInviteSeen?.();
+        }}
         orgId={orgId}
         rfqId={rfq.id}
         invitedIds={invitedIds}
         onInvited={(created) => {
           setPicking(false);
+          onInviteSeen?.();
           setDone(`أُرسلت ${String(created.length)} دعوة.`);
           void queryClient.invalidateQueries({ queryKey: key });
         }}

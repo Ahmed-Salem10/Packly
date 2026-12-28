@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrganizationDetail, Rfq, Vocabulary } from "../../api/http";
 import { api, ApiError } from "../../api/http";
 import { rfqKey } from "../../features/rfq/queries";
@@ -16,6 +16,7 @@ import { expectLabelledRegion } from "../../test/regions";
 import { RfqDetailPage } from "./RfqDetailPage";
 import { RfqEditorPage } from "./RfqEditorPage";
 import { RfqListPage } from "./RfqListPage";
+import { fromRfq, toWrite } from "./requestForm";
 
 const ORG = "0190f2b4-0000-7000-8000-000000000001";
 const RFQ = "0190f2b4-0000-7000-8000-0000000000f1";
@@ -53,12 +54,13 @@ const v = (
 });
 const BOX = v("packaging_type", "box", "علب");
 const KRAFT = v("material", "kraft", "كرافت");
+const NOT_SURE = v("material", "not_sure", "مش متأكد، محتاج مساعدة من المصنع");
 const CAIRO = v("governorate", "cairo", "القاهرة");
 const vocabulary: Vocabulary = {
   lists: {
     packaging_type: [BOX],
     product_type: [v("product_type", "pizza", "علبة بيتزا", "box")],
-    material: [KRAFT],
+    material: [KRAFT, NOT_SURE],
     printing_method: [],
     finish: [],
     governorate: [CAIRO],
@@ -165,35 +167,104 @@ const deferred = <T,>() => {
   return { promise, resolve };
 };
 
+beforeEach(() => {
+  vi.spyOn(api.designs, "list").mockResolvedValue({ items: [], next_cursor: null });
+});
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const press = (user: ReturnType<typeof userEvent.setup>, name: string) => user.click(screen.getByRole("button", { name }));
+const now = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+/** Steps 1 to 3 of a new request; ends on the review. */
+async function fill(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("radio", { name: "علب" }));
+  await user.type(screen.getByLabelText("اسم المنتج"), "علبة برجر");
+  await user.type(screen.getByLabelText("مجال النشاط (اختياري)"), "مطعم");
+  await press(user, "التالي");
+  await user.type(screen.getByLabelText("الكمية"), "٢٥٠");
+  await user.click(screen.getByLabelText("مش متأكد، محتاج مساعدة من المصنع"));
+  await press(user, "التالي");
+  await user.selectOptions(screen.getByLabelText("محافظة التسليم"), CAIRO.id);
+  await user.type(screen.getByLabelText("تاريخ التسليم المطلوب"), now(20));
+  await press(user, "التالي");
+}
+
 describe("F-01 RFQ editor", () => {
-  it("shows the client validation and sends nothing", async () => {
+  it("an empty form says what is missing and sends nothing", async () => {
     const create = vi.spyOn(api.rfqs, "create");
     mount("member", `/o/${ORG}/rfqs/new`);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "إضافة بند" }));
-    await user.click(screen.getByRole("button", { name: "حفظ المسودة" }));
-    expect(screen.getByText("العنوان من 3 إلى 150 حرفاً.")).toBeInTheDocument();
-    expect(screen.getByText("اكتب اسم البند.")).toBeInTheDocument();
-    expect(
-      screen.getByText("الكمية رقم أكبر من صفر، بثلاث خانات عشرية على الأكثر."),
-    ).toBeInTheDocument();
+    await press(user, "حفظ المسودة");
+    expect(screen.getByText("اكتب اسم المنتج.")).toBeInTheDocument();
+    expect(screen.getByText("اختر نوع التغليف.")).toBeInTheDocument();
+    await press(user, "التالي");
+    expect(screen.getByRole("heading", { level: 2, name: "المنتج" })).toBeInTheDocument();
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("refuses a Cairo time skipped by the spring change", async () => {
-    mount("member", `/o/${ORG}/rfqs/new`);
+  it("goes through the four steps and sends once, with what was typed", async () => {
+    const create = vi.spyOn(api.rfqs, "create").mockResolvedValue(rfq({ version: 1 }));
+    const replace = vi.spyOn(api.rfqs, "replace").mockResolvedValue(rfq({ version: 2 }));
+    const publish = vi
+      .spyOn(api.rfqs, "publish")
+      .mockRejectedValueOnce(new ApiError(503, "unavailable", null, null))
+      .mockResolvedValueOnce(rfq({ status: "published", effective_status: "published", version: 3 }));
+    vi.spyOn(api.rfqs, "invitations").mockResolvedValue([]);
+    vi.spyOn(api.rfqs, "quotations").mockResolvedValue([]);
+    vi.spyOn(api, "directory").mockResolvedValue({ items: [], next_cursor: null });
+    mount("owner", `/o/${ORG}/rfqs/new`);
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("عنوان الطلب"), "طلب علب");
-    await user.type(screen.getByLabelText("التاريخ"), "2026-04-24");
-    await user.type(screen.getByLabelText("الوقت"), "00:30");
-    await user.click(screen.getByRole("button", { name: "حفظ المسودة" }));
-    expect(
-      screen.getByText(/هذا الوقت غير موجود في توقيت القاهرة/),
-    ).toBeInTheDocument();
+    await fill(user);
+    expect(screen.getByLabelText("اسم الشركة")).toHaveValue("شركة المشتري");
+    await user.type(screen.getByLabelText("رقم الموبايل (اختياري)"), "0123");
+    await press(user, "إرسال الطلب");
+    expect(screen.getByText(/اكتب رقم موبايل مصري صحيح/)).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("رقم الموبايل (اختياري)"));
+    await user.type(screen.getByLabelText("رقم الموبايل (اختياري)"), "01012345678");
+    await press(user, "إرسال الطلب");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "إرسال" }));
+    // Publishing failed after the draft was made: the next try is the same draft.
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await press(user, "إرسال الطلب");
+    await user.dblClick(within(screen.getByRole("dialog")).getByRole("button", { name: "إرسال" }));
+    expect(await screen.findByRole("dialog", { name: "دعوة مصانع" })).toBeInTheDocument();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(replace.mock.calls[0]?.[3]).toBe(1);
+    expect(publish.mock.calls).toEqual([[ORG, RFQ, 1], [ORG, RFQ, 2]]);
+    expect(create.mock.calls[0]?.[1]).toMatchObject({
+      title: "علب - علبة برجر",
+      packaging_type_id: BOX.id,
+      contact_phone: "01012345678",
+      items: [
+        {
+          name: "علبة برجر",
+          quantity: "250",
+          material_id: NOT_SURE.id,
+          attributes: [{ name: "مجال النشاط", value: "مطعم" }],
+        },
+      ],
+    });
+  }, 20_000);
+
+  it("a member saves a draft; sending is the owner's", async () => {
+    mount("member", `/o/${ORG}/rfqs/new`);
+    await fill(userEvent.setup());
+    expect(screen.queryByRole("button", { name: "إرسال الطلب" })).not.toBeInTheDocument();
+    expect(screen.getByText(/متاح لمالك المنشأة فقط/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "حفظ المسودة" })).toBeEnabled();
+  }, 20_000);
+
+  it("refuses a Cairo time skipped by the spring change", async () => {
+    mount("member", `/o/${ORG}/rfqs/${RFQ}/edit`, withRfq(rfq()));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /الملفات والتسليم/ }));
+    await user.type(screen.getByLabelText("آخر موعد لاستلام العروض"), "2026-04-24");
+    await user.type(screen.getByLabelText("الساعة"), "00:30");
+    await press(user, "حفظ المسودة");
+    expect(screen.getByText(/هذا الوقت غير موجود في توقيت القاهرة/)).toBeInTheDocument();
   });
 
   it("creates with an Idempotency-Key and a Cairo offset, and reuses the key on retry", async () => {
@@ -203,51 +274,40 @@ describe("F-01 RFQ editor", () => {
       .mockResolvedValueOnce(rfq());
     mount("member", `/o/${ORG}/rfqs/new`);
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("عنوان الطلب"), "طلب علب");
-    await user.type(screen.getByLabelText("التاريخ"), "2026-07-10");
-    await user.type(screen.getByLabelText("الوقت"), "23:59");
-    await user.click(screen.getByRole("button", { name: "حفظ المسودة" }));
+    await fill(user);
+    await press(user, "السابق");
+    await user.type(screen.getByLabelText("آخر موعد لاستلام العروض"), "2026-07-10");
+    await user.type(screen.getByLabelText("الساعة"), "23:59");
+    await press(user, "حفظ المسودة");
     await screen.findByRole("alert");
-    await user.click(screen.getByRole("button", { name: "حفظ المسودة" }));
+    await press(user, "حفظ المسودة");
     expect(create).toHaveBeenCalledTimes(2);
     const [first, second] = create.mock.calls;
-    expect(first?.[1]).toMatchObject({
-      title: "طلب علب",
-      quote_deadline: "2026-07-10T23:59:00+03:00",
-      items: [],
-    });
+    expect(first?.[1]).toMatchObject({ quote_deadline: "2026-07-10T23:59:00+03:00" });
     expect(first?.[2]).toBe(second?.[2]);
-  });
+  }, 20_000);
 
-  it("adds, reorders and removes items, then saves with the version", async () => {
+  it("adds, reorders and removes products, then saves with the version", async () => {
     const replace = vi
       .spyOn(api.rfqs, "replace")
       .mockResolvedValue(rfq({ version: 5 }));
     mount("member", `/o/${ORG}/rfqs/${RFQ}/edit`, withRfq(rfq()));
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "إضافة بند" }));
-    const names = screen.getAllByLabelText("اسم البند");
-    await user.type(names[1] as HTMLElement, "علبة صغيرة");
-    await user.click(
-      screen.getByRole("button", { name: "تحريك البند 2 لأعلى" }),
-    );
-    expect(
-      (screen.getAllByLabelText("اسم البند")[0] as HTMLInputElement).value,
-    ).toBe("علبة صغيرة");
-    await user.click(screen.getByRole("button", { name: "حذف البند 2" }));
-    expect(screen.getAllByLabelText("اسم البند")).toHaveLength(1);
-    // The remaining item is the new one, still incomplete.
-    await user.click(screen.getByRole("button", { name: "حفظ المسودة" }));
+    await user.click(await screen.findByRole("button", { name: "إضافة منتج آخر" }));
+    await user.type(screen.getAllByLabelText("اسم المنتج")[1] as HTMLElement, "علبة صغيرة");
+    await press(user, "تحريك المنتج 2 لأعلى");
+    expect(screen.getAllByLabelText("اسم المنتج")[0]).toHaveValue("علبة صغيرة");
+    await press(user, "حذف المنتج 2");
+    expect(screen.getAllByLabelText("اسم المنتج")).toHaveLength(1);
+    // The remaining product is the new one, still incomplete.
+    await press(user, "حفظ المسودة");
     expect(replace).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("radio", { name: "علب" }));
+    await press(user, "حفظ المسودة");
+    // The rest of what is missing is on the next step, which opens.
     await user.selectOptions(screen.getByLabelText("الخامة"), KRAFT.id);
-    await user.selectOptions(
-      within(screen.getByRole("group", { name: /البند 1/ })).getByLabelText(
-        "نوع التغليف",
-      ),
-      BOX.id,
-    );
     await user.type(screen.getByLabelText("الكمية"), "250.5");
-    await user.click(screen.getByRole("button", { name: "حفظ المسودة" }));
+    await press(user, "حفظ المسودة");
     expect(replace).toHaveBeenCalledTimes(1);
     expect(replace.mock.calls[0]?.[3]).toBe(4);
     expect(replace.mock.calls[0]?.[2].items).toEqual([
@@ -264,22 +324,69 @@ describe("F-01 RFQ editor", () => {
     vi.spyOn(api.rfqs, "replace").mockRejectedValue(
       new ApiError(409, "version_mismatch", null, null),
     );
-    const c = withRfq(rfq());
-    mount("member", `/o/${ORG}/rfqs/${RFQ}/edit`, c);
+    mount("member", `/o/${ORG}/rfqs/${RFQ}/edit`, withRfq(rfq()));
     const get = vi.mocked(api.rfqs.get);
-    const user = userEvent.setup();
-    await user.click(
-      await screen.findByRole("button", { name: "حفظ المسودة" }),
-    );
+    await userEvent.setup().click(await screen.findByRole("button", { name: "حفظ المسودة" }));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(get).toHaveBeenCalled();
   });
 
-  it("has no serious axe violations", async () => {
-    mount("member", `/o/${ORG}/rfqs/${RFQ}/edit`, withRfq(rfq()));
-    await screen.findByRole("button", { name: "حفظ المسودة" });
-    await expectNoSeriousAxeViolations(document.body);
+  it("the details with their own field are read back from a saved draft", () => {
+    const item = rfq().items[0];
+    if (!item) throw new Error("no item");
+    const attributes = [{ name: "السمك", value: "350 جرام" }, { name: "نافذة", value: "شفافة" }];
+    const form = fromRfq(rfq({ items: [{ ...item, attributes }] }));
+    expect(form.items[0]).toMatchObject({ thickness: "350 جرام", attributes: [{ name: "نافذة", value: "شفافة" }] });
+    expect(toWrite(form, form.title).items?.[0]?.attributes).toEqual(attributes);
   });
+
+  it("starts from a saved design", async () => {
+    vi.spyOn(api.designs, "list").mockResolvedValue({ items: [{ id: "d1", name: "علبة وهج" } as never], next_cursor: null });
+    mount("owner", `/o/${ORG}/rfqs/new`);
+    expect(await screen.findByRole("link", { name: "علبة وهج" })).toHaveAttribute("href", `/o/${ORG}/tools/designs/d1`);
+    expect(screen.getByRole("link", { name: "شكّل براندك" })).toHaveAttribute("href", "/start");
+  });
+
+  it("a shape picked from the pictures fills what is still empty", async () => {
+    const create = vi.spyOn(api.rfqs, "create").mockResolvedValue(rfq());
+    mount("member", `/o/${ORG}/rfqs/new`);
+    const user = userEvent.setup();
+    // Picking a shape chooses its type too.
+    await user.click(await screen.findByRole("button", { name: "علبة بيتزا" }));
+    expect(screen.getByRole("radio", { name: "علب" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "علبة برجر" }));
+    expect(screen.getByLabelText("اسم المنتج")).toHaveValue("علبة برجر");
+    // Another one replaces what the first filled, not what the buyer wrote.
+    await user.click(screen.getByRole("button", { name: "علبة تورتة" }));
+    expect(screen.getByLabelText("اسم المنتج")).toHaveValue("علبة تورتة");
+    await user.type(screen.getByLabelText("اسم المنتج"), " صغيرة");
+    await user.click(screen.getByRole("button", { name: "علبة بيتزا" }));
+    expect(screen.getByLabelText("اسم المنتج")).toHaveValue("علبة تورتة صغيرة");
+    // Every shape is one press away.
+    await user.click(screen.getByRole("button", { name: /^كل الأشكال/ }));
+    await user.click(screen.getByRole("button", { name: "علبة مغناطيس" }));
+    await press(user, "التالي");
+    expect(screen.getByLabelText("الطول (مم)")).toHaveValue("230");
+    expect(screen.getByText(/ده مقاس معتاد/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("الكمية"), "100");
+    await user.selectOptions(screen.getByLabelText("الخامة"), KRAFT.id);
+    await press(user, "حفظ المسودة");
+    expect(create.mock.calls[0]?.[1].items?.[0]).toMatchObject({
+      packaging_type_id: BOX.id, length_mm: 230, width_mm: 170, height_mm: 85, attributes: [{ name: "الشكل", value: "علبة مغناطيس" }],
+    });
+  }, 20_000);
+
+  it("no step has serious axe violations", async () => {
+    mount("owner", `/o/${ORG}/rfqs/new`);
+    const user = userEvent.setup();
+    await expectNoSeriousAxeViolations(document.body);
+    await fill(user);
+    await expectNoSeriousAxeViolations(document.body);
+    await press(user, "السابق");
+    await expectNoSeriousAxeViolations(document.body);
+    await press(user, "السابق");
+    await expectNoSeriousAxeViolations(document.body);
+  }, 20_000);
 });
 
 describe("F-02 lifecycle dialogs by role", () => {
@@ -427,22 +534,10 @@ const ATTACHMENT = {
 // Firefox crash fix: each section is named by aria-label equal to its visible
 // heading, dynamic counts included.
 describe("named regions (Firefox crash fix)", () => {
-  it("editor: items and attachments carry their current counts", async () => {
-    mount("owner", `/o/${ORG}/rfqs/new`);
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "إضافة بند" }));
-    expectLabelledRegion("البنود (1)");
-    expectLabelledRegion("المرفقات (0/10)");
-    await user.click(screen.getByRole("button", { name: "إضافة بند" }));
-    expectLabelledRegion("البنود (2)");
-    expect(screen.queryByRole("region", { name: "البنود (1)" })).not.toBeInTheDocument();
-  });
-
-  it("editor of a saved draft: counts from the RFQ", async () => {
-    mount("owner", `/o/${ORG}/rfqs/${RFQ}/edit`, withRfq(rfq({ attachments: [ATTACHMENT] })));
-    await screen.findByRole("button", { name: "إضافة بند" });
-    expectLabelledRegion("البنود (1)");
-    expectLabelledRegion("المرفقات (1/10)");
+  it("editor of a saved draft: the files' count from the RFQ", async () => {
+    mount("owner", `/o/${ORG}/rfqs/${RFQ}/edit`, withRfq(rfq({ attachments: [ATTACHMENT], delivery_governorate: value(CAIRO) })));
+    await userEvent.setup().click(await screen.findByRole("button", { name: /الملفات والتسليم/ }));
+    expectLabelledRegion("المرفقات (1/10)", 3);
   });
 
   it("detail: items, attachments, invitations and quotations", async () => {

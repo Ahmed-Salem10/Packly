@@ -55,6 +55,7 @@ export function StartPage() {
   const section = useRef<HTMLElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
+  const quantities = useRef<HTMLDivElement>(null);
   const shownStep = useRef(brand.step);
   const look = lookOf(brand);
   const last = brand.step === "share";
@@ -107,7 +108,10 @@ export function StartPage() {
       return;
     }
     if (ask && brand.quantity === null) {
+      set({ step: "share" });
       setError("quantity");
+      // Below the pictures, and maybe on a step that is only now opening.
+      requestAnimationFrame(() => { quantities.current?.scrollIntoView({ block: "center" }); });
       return;
     }
     keepBrand(ask ? brand : { ...brand, quantity: null });
@@ -212,27 +216,32 @@ export function StartPage() {
               <Swatches legend="غيّر الألوان" style={brand.style} value={brand.color} onPick={(color) => { set({ color }); }} />
               <Chips legend="غيّر الخط" items={facesOf(brand).map((f, i) => [i, <span key={f} style={{ font: fontOf(f, true, 20) }}>{fontName(f)}</span>])} value={brand.font} onPick={(font) => { set({ font }); }} />
               <Chips legend="غيّر شكل اللوجو" items={MARKS} value={brand.mark} onPick={(mark) => { set({ mark }); }} />
-              <Actions><button type="button" className={go} onClick={() => { set({ step: "share" }); }}>وريني النتيجة</button></Actions>
+              <Actions>
+                <button type="button" className={go} onClick={() => { set({ step: "share" }); }}>وريني النتيجة</button>
+                <button type="button" className={quiet} onClick={() => { save(true); }}>اطلب سعر للتغليف ده</button>
+              </Actions>
             </Step>
           )}
           {brand.step === "share" && (
             <Step ref={section} title="براندك بقى حقيقي.">
               <Backdrop key={brand.sells} sells={brand.sells} look={look} packs={brand.set ? castOf(brand.sells, "home") : [brand.pack]} value={scene} fonts={fonts} onPick={(s) => { set({ scene: s }); }} />
               <Share look={look} packs={brand.set ? group : [brand.pack]} scene={scene} />
-              <Chips
-                legend="عايز سعر لكام قطعة تقريبًا؟"
-                items={QUANTITIES.map((q) => [q, <span key={q} className="nums">{number.format(q)}</span>])}
-                value={brand.quantity}
-                onPick={(quantity) => { set({ quantity }); }}
-                error={error === "quantity" ? "اختار الكمية الأول، وتقدر تغيّرها بعدين في الطلب." : undefined}
-              />
+              <div ref={quantities}>
+                <Chips
+                  legend="عايز سعر لكام قطعة تقريبًا؟"
+                  items={QUANTITIES.map((q) => [q, <span key={q} className="nums">{number.format(q)}</span>])}
+                  value={brand.quantity}
+                  onPick={(quantity) => { set({ quantity }); }}
+                  error={error === "quantity" ? "اختار الكمية الأول، وتقدر تغيّرها بعدين في الطلب." : undefined}
+                />
+              </div>
               <p className="max-w-[56ch] text-body text-on-surface-variant">
                 {status !== "signed_in" && "في الاختيارين هتعمل حساب مجاني الأول، وبراندك هيستناك. "}
                 {brand.set && <>طلب السعر والتعديل بيبدأوا بـ{PACKS[brand.pack].name}، وتقدر تضيف الباقي بعدها. </>}
                 اللوجو ده بداية. قبل ما تسجّله علامة تجارية، اتأكد إنه مش شبه لوجو حد تاني.
               </p>
               <Actions>
-                <button type="button" className={go} onClick={() => { save(true); }}>اطلب عرض سعر</button>
+                <button type="button" className={go} onClick={() => { save(true); }}>اطلب سعر للتغليف ده</button>
                 <button type="button" className={quiet} onClick={() => { save(false); }}>عدّل فيه بنفسك</button>
               </Actions>
             </Step>

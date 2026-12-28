@@ -360,11 +360,12 @@ function CapabilityForm({
       setSaving(false);
     }
   };
+  // "Not sure" is an answer of buyers, not something a factory offers.
   const chips = (list: string, field: "materials" | "printing_methods" | "finishes", legend: string) => (
     <ChipSelect
       legend={legend}
       max={30}
-      options={options(list, current?.[field] ?? [])}
+      options={options(list, current?.[field] ?? []).filter((o) => o.code !== "not_sure")}
       value={form[field]}
       onChange={(v) => {
         set(field, v);

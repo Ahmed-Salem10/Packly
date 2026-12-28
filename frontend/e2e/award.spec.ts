@@ -123,7 +123,7 @@ test("B-B: revision history, early close, comparison and award of the current re
 
     // ... and as the factory sees it, from its order list.
     await f.goto(`/o/${factoryOrg}/orders`);
-    await expect(f.getByRole("list", { name: "الطلبات" })).toBeVisible(); // loaded, then axe
+    await expect(f.getByRole("list", { name: "أوامر الشراء" })).toBeVisible(); // loaded, then axe
     await expectAccessible(f, "orders (factory)");
     await f.getByRole("link", { name: new RegExp(title) }).click();
     await expect(f.getByRole("heading", { level: 1, name: orderTitle ?? "" })).toBeVisible();

@@ -185,6 +185,9 @@ class Rfq(Base, IdMixin, TimestampMixin):
         server_default=text("'governorate'"),
     )
     delivery_address: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # Who the factory talks to; it sees them on an order it confirmed.
+    contact_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    contact_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     target_delivery_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     quote_deadline: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True

@@ -50,7 +50,7 @@ export function navFor(orgId: string | null, role?: Role, type?: OrgType): NavIt
       // Phase 5, Step 5.2: invitations to quote.
       { to: `${base}/rfq-invitations`, label: "طلبات التسعير الواردة", Icon: FileIcon, group: WORK },
       // Step 5.3: orders.
-      { to: `${base}/orders`, label: "الطلبات", Icon: ListIcon, group: WORK },
+      { to: `${base}/orders`, label: "أوامر الشراء", Icon: ListIcon, group: WORK },
       { to: `${base}/factory/profile`, label: "ملف المصنع", Icon: FactoryIcon, group: FACTORY },
       { to: `${base}/factory/products`, label: "المنتجات والخدمات", Icon: LayersIcon, group: FACTORY },
       { to: `${base}/factory/gallery`, label: "معرض الصور", Icon: ImageIcon, group: FACTORY },
@@ -70,7 +70,7 @@ export function navFor(orgId: string | null, role?: Role, type?: OrgType): NavIt
           { to: `${base}/quotes`, label: "عروض الأسعار", Icon: TagIcon, group: WORK },
           // The factory directory is for members and owners.
           ...(role !== "viewer" ? [{ to: `${base}/factories`, label: "المصانع", Icon: FactoryIcon, group: WORK }] : []),
-          { to: `${base}/orders`, label: "الطلبات", Icon: ListIcon, group: WORK },
+          { to: `${base}/orders`, label: "أوامر الشراء", Icon: ListIcon, group: WORK },
           { to: `${base}/tools`, label: "الأدوات", Icon: BrushIcon, group: WORK },
           // Makes a brand and saves it to the organization, so not for viewers.
           ...(role !== "viewer" ? [{ to: "/start", label: "شكّل براندك", Icon: PaletteIcon, group: WORK }] : []),

@@ -297,6 +297,7 @@ function Editor({ design, onReload }: { design: Design; onReload: () => void }) 
           `الشكل: ${structureOf(fixed).name}${fixed.dieline ? ` (قالب ${fixed.dieline.name})` : ""}.`,
           ...(finishing ? [`التشطيب المطلوب: ${finishing}.`] : []),
         ].join("\n"),
+        shape: ask?.shape ?? (fixed.product === "custom_dieline" ? "" : PRODUCTS[fixed.product].name),
         quantity: ask?.quantity ?? null,
         files: [stored, ...sources].map((f) => ({ id: f.id, filename: f.filename, size: f.size_bytes })),
         version: { id: frozen.id, number: frozen.number },

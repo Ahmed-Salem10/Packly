@@ -9,6 +9,7 @@
 import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { createOrganization, expectAccessible, seedMembership, signUp } from "./helpers";
+import { fillDelivery } from "./sourcing";
 
 async function actor(browser: Browser, name: string): Promise<{ page: Page; email: string; close: () => Promise<void> }> {
   const context = await browser.newContext();
@@ -39,25 +40,36 @@ test("B-A (RFQ): draft, publish, extend, close, duplicate, cancel; owner-only ac
   await expectAccessible(p, "RFQ list (empty)");
 
   await p.getByRole("link", { name: "طلب تسعير جديد" }).click();
-  await p.getByLabel("عنوان الطلب").fill("علب بيتزا مطبوعة");
+  // Each step is checked before the next one, and has its own look.
+  const next = p.getByRole("button", { name: "التالي" });
+  await next.click();
+  await expect(p.getByText("اكتب اسم المنتج.")).toBeVisible();
+  await expectAccessible(p, "RFQ editor (product)");
   await p.getByRole("group", { name: "نوع التغليف" }).getByRole("radio").first().check();
-  await p.getByLabel("محافظة التسليم").selectOption({ index: 1 });
-  await p.getByLabel("تاريخ التسليم المطلوب").fill(cairo(20).date);
-  const deadline = cairo(3);
-  await p.getByLabel("التاريخ", { exact: true }).fill(deadline.date);
-  await p.getByLabel("الوقت", { exact: true }).fill(deadline.time);
-  await p.getByRole("button", { name: "إضافة بند" }).click();
-  const item = p.getByRole("group", { name: /^البند 1/ });
-  await item.getByLabel("اسم البند").fill("علبة 30 سم");
-  await item.getByLabel("نوع التغليف").selectOption({ index: 1 });
-  await item.getByLabel("الكمية").fill("1000");
-  await item.getByLabel("الخامة").selectOption({ index: 1 });
-  await expectAccessible(p, "RFQ editor");
+  await p.getByLabel("اسم المنتج").fill("علبة 30 سم");
+  await p.getByLabel("مجال النشاط (اختياري)").fill("مطعم بيتزا");
+  await next.click();
+  await expect(p.getByRole("heading", { level: 2, name: "المواصفات" })).toBeFocused();
+  await p.getByLabel("الكمية").fill("١٠٠٠");
+  await p.getByLabel("مش متأكد، محتاج مساعدة من المصنع").check();
+  await p.getByLabel("السمك (اختياري)").fill("350 جرام");
+  await expectAccessible(p, "RFQ editor (specs)");
+  await next.click();
+  await fillDelivery(p);
+  await expectAccessible(p, "RFQ editor (delivery)");
+  await next.click();
+  await p.getByLabel("رقم الموبايل (اختياري)").fill("01012345678");
+  await p.getByLabel("عنوان الطلب").fill("علب بيتزا مطبوعة");
+  await expectAccessible(p, "RFQ editor (review)");
   await p.getByRole("button", { name: "حفظ المسودة" }).click();
 
   await expect(p.getByRole("heading", { level: 1, name: "علب بيتزا مطبوعة" })).toBeVisible();
   await expect(p.getByText("مسودة", { exact: true })).toBeVisible();
   const rfqUrl = new URL(p.url()).pathname;
+  // What the factory will read, without a question.
+  const line = p.getByRole("cell", { name: /علبة 30 سم/ });
+  await expect(line).toContainText("مطعم بيتزا");
+  await expect(line).toContainText("350 جرام");
   await expectAccessible(p, "RFQ detail (draft)");
 
   // A member: owner-only actions disabled with the hint. A viewer: none.

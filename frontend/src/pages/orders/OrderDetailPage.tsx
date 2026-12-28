@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import type { Order } from "../../api/http";
@@ -49,7 +50,7 @@ function Page() {
   return <View orgId={organization.id} order={order.data} />;
 }
 
-function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+function Row({ label, value, strong = false }: { label: string; value: ReactNode; strong?: boolean }) {
   return (
     <div className="flex justify-between gap-3 border-b border-outline-variant py-1">
       <dt className="text-on-surface-variant">{label}</dt>
@@ -100,7 +101,7 @@ function View({ orgId, order }: { orgId: string; order: Order }) {
       />
       <div className="flex flex-wrap gap-3">
         <Link to={`/o/${orgId}/orders`} className={buttonClass("secondary")}>
-          كل الطلبات
+          كل أوامر الشراء
         </Link>
         {buyer && order.rfq_id && (
           <Link to={`/o/${orgId}/rfqs/${order.rfq_id}`} className={buttonClass("secondary")}>
@@ -141,7 +142,22 @@ function View({ orgId, order }: { orgId: string; order: Order }) {
           <Row label="المشتري" value={order.buyer_name} />
           <Row label="المصنع" value={order.factory_name} />
           <Row label="تاريخ الإصدار" value={formatCairo(order.created_at)} />
+          {order.buyer_contact?.name && <Row label="مسؤول المشتري" value={order.buyer_contact.name} />}
+          {order.buyer_contact?.phone && (
+            <Row label="موبايل المسؤول" value={<a href={`tel:${order.buyer_contact.phone}`} dir="ltr" className="font-semibold text-primary hover:underline">{order.buyer_contact.phone}</a>} />
+          )}
         </dl>
+        {order.buyer_contact && (
+          <p className="text-body-sm text-on-surface-variant">
+            {!buyer
+              ? "كلّم المسؤول في اللي يخص أمر الشراء ده بس."
+              : order.status === "pending_confirmation"
+                ? "بيانات المسؤول بتظهر للمصنع بعد ما يأكّد الأمر."
+                : order.status === "declined" || order.status === "cancelled"
+                  ? "بيانات المسؤول مش ظاهرة للمصنع."
+                  : "بيانات المسؤول ظاهرة للمصنع."}
+          </p>
+        )}
       </Card>
 
       <Card className="flex flex-col gap-3 p-5">

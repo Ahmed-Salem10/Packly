@@ -18,6 +18,7 @@ import {
   SettingsIcon,
   TagIcon,
 } from "../../components/icons";
+import { HowItWorks } from "../../components/HowItWorks";
 import { PackagingArt } from "../../components/PackagingArt";
 import { Badge, EmptyState, Notice, Skeleton, buttonClass, cx } from "../../components/ui";
 import { TYPE_LABEL } from "../../features/organizations/labels";
@@ -41,7 +42,7 @@ export function BuyerOverview({ detail, created }: { detail: OrganizationDetail;
         <LoadError error={dashboard.error} onRetry={() => void dashboard.refetch()} />
       ) : (
         <>
-          <Stats data={dashboard.data} />
+          <Stats orgId={org.id} data={dashboard.data} />
           <div className="grid gap-4 xl:grid-cols-[2fr_3fr]">
             <Activity orgId={org.id} data={dashboard.data} />
             <Performance data={dashboard.data} />
@@ -68,7 +69,7 @@ function Welcome({ detail: { organization: org, role } }: { detail: Organization
           <VerifiedBadge verified={org.verified} />
         </div>
         <p className="text-headline font-bold break-words sm:text-display">مرحباً بك{me ? `، ${me.user.name}` : ""}</p>
-        <p className="max-w-xl text-body sm:text-title">اطلب عروض أسعار من مصانع التغليف الموثقة، وقارن بينها في مكان واحد.</p>
+        <p className="max-w-xl text-body sm:text-title">كل مصانع التغليف في مكان واحد. ابعت طلبك واستقبل عروض أسعار من مصانع متخصصة واختار العرض الأنسب لنشاطك.</p>
         <div className="mt-1 flex flex-wrap gap-3">
           {create && (
             <Link to={create} className="inline-flex h-11 items-center gap-2 rounded-control bg-white px-5 text-label font-bold text-[#084a82] hover:bg-[#eaf5ff]">
@@ -76,6 +77,7 @@ function Welcome({ detail: { organization: org, role } }: { detail: Organization
               إنشاء طلب جديد
             </Link>
           )}
+          <HowItWorks side="buyer" className="inline-flex h-11 items-center gap-2 rounded-control border border-white/50 px-4 text-label font-semibold hover:bg-white/10" />
           <Link to={`/o/${org.id}/settings`} className="inline-flex h-11 items-center gap-2 rounded-control border border-white/50 px-4 text-label font-semibold hover:bg-white/10">
             <SettingsIcon size={18} />
             ملف المنشأة
@@ -98,14 +100,14 @@ export function waitLabel(hours: number | null): string {
   return hours < 48 ? `${String(Math.max(1, Math.round(hours)))} ساعة` : `${(hours / 24).toFixed(1)} يوم`;
 }
 
-function Stats({ data }: { data: BuyerDashboard | undefined }) {
+function Stats({ orgId, data }: { orgId: string; data: BuyerDashboard | undefined }) {
   const rfqs = data?.months.map((m) => m.rfqs) ?? [];
   const quotations = data?.months.map((m) => m.quotations) ?? [];
   return (
     <ul aria-label="أرقام المنشأة" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-      <Stat Icon={BoxIcon} tone="primary" label="كل طلباتك" value={data?.rfqs} trend={rfqs} />
-      <Stat Icon={TagIcon} tone="success" label="عروض أسعار مستلمة" value={data?.quotations} trend={quotations} />
-      <Stat Icon={ListIcon} tone="primary" label="أوامر شراء نشطة" value={data?.active_orders} />
+      <Stat Icon={BoxIcon} tone="primary" to={`/o/${orgId}/rfqs`} label="كل طلباتك" value={data?.rfqs} trend={rfqs} />
+      <Stat Icon={TagIcon} tone="success" to={`/o/${orgId}/quotes`} label="عروض أسعار مستلمة" value={data?.quotations} trend={quotations} />
+      <Stat Icon={ListIcon} tone="primary" to={`/o/${orgId}/orders`} label="أوامر شراء نشطة" value={data?.active_orders} />
       <Stat Icon={ClockIcon} tone="warning" label="متوسط انتظار أول عرض" value={data && waitLabel(data.first_quotation_hours)} />
     </ul>
   );
@@ -123,16 +125,19 @@ function Stat({
   label,
   value,
   trend,
+  to,
 }: {
   Icon: Icon;
   tone: keyof typeof TONE;
   label: string;
   value: number | string | undefined;
   trend?: number[];
+  /** The page with what is counted; the whole card opens it. */
+  to?: string;
 }) {
   const change = trend ? monthChange(trend) : null;
   return (
-    <li className="flex flex-col gap-2 rounded-card border border-outline-variant bg-surface-lowest p-4 shadow-[var(--shadow-card)]">
+    <li className={cx("relative flex flex-col gap-2 rounded-card border border-outline-variant bg-surface-lowest p-4 shadow-[var(--shadow-card)]", to && "transition-colors hover:border-primary has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-primary")}>
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col">
           {value === undefined ? (
@@ -140,7 +145,11 @@ function Stat({
           ) : (
             <span className="text-headline font-bold tabular-nums">{value}</span>
           )}
-          <span className="text-body-sm text-on-surface-variant">{label}</span>
+          {to ? (
+            <Link to={to} className="text-body-sm text-on-surface-variant outline-none after:absolute after:inset-0">{label}</Link>
+          ) : (
+            <span className="text-body-sm text-on-surface-variant">{label}</span>
+          )}
         </div>
         <span className={cx("grid size-10 shrink-0 place-items-center rounded-full sm:size-11", TONE[tone])}>
           <Icon size={22} />

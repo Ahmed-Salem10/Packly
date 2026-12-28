@@ -29,6 +29,7 @@ from packly.modules.orders.models import (
     OrderItem,
 )
 from packly.modules.orders.schemas import (
+    BuyerContact,
     OrderAction,
     OrderChargeRead,
     OrderDocumentRead,
@@ -491,7 +492,29 @@ async def read(
         )
         if role == "buyer"
         else None,
+        buyer_contact=await _contact(db, order, role),
     )
+
+
+async def _contact(db: AsyncSession, order: Order, role: str) -> BuyerContact | None:
+    """The contact on the RFQ. The factory gets it while it works on an order
+    it confirmed: not before, and not after the order ended without it."""
+    from packly.modules.sourcing.models import Rfq
+
+    if role != "buyer" and order.status not in {
+        "confirmed",
+        "in_progress",
+        "completed",
+    }:
+        return None
+    row = (
+        await db.execute(
+            select(Rfq.contact_name, Rfq.contact_phone).where(Rfq.id == order.rfq_id)
+        )
+    ).one_or_none()
+    if row is None or not any(row):
+        return None
+    return BuyerContact(name=row.contact_name, phone=row.contact_phone)
 
 
 async def list_page(

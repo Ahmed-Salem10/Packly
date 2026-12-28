@@ -722,3 +722,26 @@ async def test_no_transition_reaches_another_partys_order(
         headers=actors.h("f_owner"),
     )
     assert r.status_code == 404
+
+
+# ───────────────────────── the buyer's contact ─────────────────────────
+
+
+async def test_factory_reads_the_contact_after_confirming(
+    client, db_session, actors, vocab
+):
+    rfq, invitations, _, order_id = await ordered(client, actors, vocab, db_session)
+    await db_session.execute(
+        text("UPDATE rfqs SET contact_name = 'Nour', contact_phone = :p WHERE id = :i"),
+        {"p": "+201012345678", "i": rfq["id"]},
+    )
+    contact = {"name": "Nour", "phone": "+201012345678"}
+    r = await client.get(
+        f"/v1/organizations/{actors.orgs['f']}/rfq-invitations/{invitations['f']}",
+        headers=actors.h("f_owner"),
+    )
+    assert r.status_code == 200 and "+201012345678" not in r.text
+    assert (await read(client, actors, order_id))["buyer_contact"] == contact
+    assert (await read(client, actors, order_id, "f_owner"))["buyer_contact"] is None
+    ok(await act(client, actors, "f_owner", order_id, "confirm"))
+    assert (await read(client, actors, order_id, "f_owner"))["buyer_contact"] == contact
