@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cx } from "../../components/ui";
 import { fontOf, loadFonts } from "../../features/designs/fonts";
+import type { SceneCode } from "../../features/brand/scenes";
+import { photograph } from "../../features/brand/photo";
 import type { PackCode } from "../../features/brand/packs";
 import { PACKS } from "../../features/brand/packs";
 import { STUDIO_LIGHT } from "../../features/brand/render";
@@ -9,7 +11,7 @@ import type { Place } from "../../features/brand/set";
 import { drawPlace, placesOf, wallName } from "../../features/brand/set";
 import { SPRING, Stage, calm, fitCanvas, flood, play } from "../../features/brand/stage";
 import type { Look } from "../../features/brand/starter";
-import { isArabic, packaging } from "../../features/brand/starter";
+import { drawPack, isArabic, packaging } from "../../features/brand/starter";
 import { worldOf } from "../../features/brand/world";
 import { useArea } from "../tools/Picture";
 
@@ -17,10 +19,12 @@ import { useArea } from "../tools/Picture";
  * The brand's own wall: its name as large as it goes, and the packaging in
  * front. Either a group (`set`), or one pack that turns and can be dragged.
  */
-export function BrandStage({ look, pack, set, onPick, className, children, paused, onPause, head = 0 }: {
+export function BrandStage({ look, pack, set, scene = "wall", onPick, className, children, paused, onPause, head = 0 }: {
   look: Look;
   pack: PackCode;
   set: PackCode[] | null;
+  /** Any other place than its own wall shows the packaging as a photograph. */
+  scene?: SceneCode;
   onPick?: (pack: PackCode) => void;
   className?: string;
   children?: ReactNode;
@@ -105,7 +109,8 @@ export function BrandStage({ look, pack, set, onPick, className, children, pause
         >
           {lines.map(({ text, y }, i) => <text key={i} x={w / 2} y={y}>{text}</text>)}
         </svg>
-        <div role="img" aria-label={`معاينة مجسمة: ${alone ? PACKS[pack].name : "طقم تغليف"} باسم ${look.name}`} className="absolute inset-0">
+        {scene !== "wall" && <Photo look={look} packs={set ?? [pack]} scene={scene} fonts={fonts} width={w} height={h} />}
+        <div hidden={scene !== "wall"} role="img" aria-label={`معاينة مجسمة: ${alone ? PACKS[pack].name : "طقم تغليف"} باسم ${look.name}`} className="absolute inset-0">
           <canvas ref={canvas} aria-hidden="true" className={cx("absolute inset-x-0 bottom-0 block h-[78%] w-full cursor-grab touch-pan-y active:cursor-grabbing", !alone && "invisible")} />
           {places.map((place, i) => (
             <Standing key={place.code} place={place} look={look} fonts={fonts} index={i} onPick={onPick} />
@@ -126,6 +131,38 @@ export function BrandStage({ look, pack, set, onPick, className, children, pause
         )}
       </div>
       {children}
+    </div>
+  );
+}
+
+/** The packaging in its place, drawn once for every change. */
+function Photo({ look, packs, scene, fonts, width, height }: { look: Look; packs: PackCode[]; scene: Exclude<SceneCode, "wall">; fonts: number; width: number; height: number }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const key = JSON.stringify([look, packs]);
+  useEffect(() => {
+    // The step itself comes first; the picture follows it.
+    const stop = new AbortController();
+    const timer = setTimeout(() => {
+      const el = canvas.current;
+      const fit = el && fitCanvas(el);
+      if (!fit) return;
+      const [ctx, w, h] = fit;
+      const [seen, codes] = JSON.parse(key) as [Look, PackCode[]];
+      const show = () => { el.style.opacity = "1"; };
+      void photograph(ctx, w, h, seen, codes, scene, { signal: stop.signal, onFirst: show }).then((made) => {
+        if (made || stop.signal.aborted) return;
+        drawPack(ctx, w, h, seen, codes[0] ?? "box");
+        show();
+      });
+    }, 60);
+    return () => {
+      clearTimeout(timer);
+      stop.abort();
+    };
+  }, [key, scene, fonts, width, height]);
+  return (
+    <div role="img" aria-label={`براند ${look.name} ${scene === "studio" ? "في الاستوديو" : "في مكانه"}: ${packs.map((p) => PACKS[p].name).join("، ")}`} className="absolute inset-x-0 -bottom-6 top-0 wide:bottom-0">
+      <canvas ref={canvas} aria-hidden="true" className="block size-full opacity-0 transition-opacity duration-500" />
     </div>
   );
 }

@@ -83,7 +83,7 @@ function Save({ me, brand }: { me: Me; brand: Brand }) {
       <div className="flex flex-col gap-1">
         <h1 className="text-headline font-bold">براندك جاهز يا {me.user.name.trim().split(/\s+/)[0]}</h1>
         <p className="text-body text-on-surface-variant">
-          هنحفظ التصميم في Studio، والألوان والخط واللوجو في هوية منشأتك.{brand.quantity !== null && " وبعدها تكمّل طلب عرض السعر."}
+          هنحفظ التصميم في Studio، والألوان والخط واللوجو في هوية منشأتك.{brand.quantity === null ? " وبعدها يفتحلك عشان تعدّل فيه بنفسك." : " وبعدها تكمّل طلب عرض السعر."}
         </p>
       </div>
       <Card className="p-6">
@@ -97,7 +97,7 @@ function Save({ me, brand }: { me: Me; brand: Brand }) {
             </SelectField>
           )}
           <Button type="submit" block loading={saving} disabled={none && !name.trim()} className="h-12">
-            {brand.quantity === null ? "احفظ براندي" : "احفظ وكمّل طلب السعر"}
+            {brand.quantity === null ? "احفظ وعدّل فيه" : "احفظ وكمّل طلب السعر"}
           </Button>
           <Link to="/start" className={buttonClass("ghost", true)}>ارجع عدّل فيه</Link>
         </form>

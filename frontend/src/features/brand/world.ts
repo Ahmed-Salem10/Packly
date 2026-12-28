@@ -13,6 +13,9 @@ export interface World {
   act: string;
   onAct: string;
 }
+/** Paper left as it was made, its fibres in plain sight. */
+const RAW = new Set(["#bd9c77", "#a58260", "#ebe2d2", "#c6bfb2", "#d2be9a", "#c5c7b5", "#7a7b64", "#ae806b", "#c8aca0", "#5b493e"]);
+export const isRaw = (base: string) => RAW.has(base);
 export type Mood = "light" | "deep" | "night";
 
 /** Between two colours. */

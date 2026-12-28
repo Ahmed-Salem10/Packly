@@ -2,6 +2,7 @@ import type { BrandKitContent } from "../../api/http";
 import { api } from "../../api/http";
 import type { Brand } from "./draft";
 import type { Look } from "./starter";
+import { PACKS } from "./packs";
 import { logoFile, lookOf, nameOf, packaging } from "./starter";
 
 /** What a failed attempt already stored, so trying again never doubles it. */
@@ -26,10 +27,13 @@ export function mergeKit(kit: BrandKitContent, look: Look, logoId: string): Bran
   };
 }
 
+/** Says which packaging it is: a request carries this name to the factories. */
+export const titleOf = (brand: Brand) => `${nameOf(brand)} - ${PACKS[brand.pack].name}`;
+
 /** The brand as a Studio design and in the brand kit; returns the design's id. */
 export async function saveBrand(orgId: string, brand: Brand, progress: Progress): Promise<string> {
   const look = lookOf(brand);
-  progress.designId ??= (await api.designs.create(orgId, nameOf(brand), packaging(look, brand.pack))).id;
+  progress.designId ??= (await api.designs.create(orgId, titleOf(brand), packaging(look, brand.pack))).id;
   progress.logoId ??= (await api.files.upload(orgId, await logoFile(look), "general")).id;
   const { version, kit } = await api.brandKit.get(orgId);
   await api.brandKit.save(orgId, version, mergeKit(kit, look, progress.logoId));

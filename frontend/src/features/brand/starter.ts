@@ -1,21 +1,22 @@
 import { drawLayer, textBox, type Images } from "../designs/draw";
-import { fontOf, loadFonts } from "../designs/fonts";
-import type { Doc, Layer, Pattern, SideArt, TextLayer } from "../designs/model";
+import { loadFonts } from "../designs/fonts";
+import type { Doc, Layer, Pattern, Side, SideArt, TextLayer } from "../designs/model";
 import { luminance, mainSide, newDoc, pathLayer, shapeLayer, sideSize, sidesOf, textLayer } from "../designs/model";
+import type { Art, Face } from "./arts";
+import { CLEAR, FIRST, WAYS, artwork } from "./arts";
 import type { Brand } from "./draft";
 import { iconOf } from "./icons";
 import type { PackCode } from "./packs";
 import { PACKS, SELLS, sizeOf } from "./packs";
 import { drawGround, modelOf } from "./render";
-import { SET_PITCH, drawPlace, placesOf, wallName } from "./set";
 import type { Mood } from "./world";
-import { mix, worldOf } from "./world";
+import { mix, readable } from "./world";
 
 export const NO_IMAGES: Images = new Map();
 
 export const MARKS: [Brand["mark"], string][] = [["word", "اسم بس"], ["icon", "رمز واسم"], ["seal", "ختم"], ["letter", "حرف"], ["tag", "ملصق"]];
 const LAYOUTS: Brand["layout"][] = ["classic", "cropped", "label", "tonal"];
-export const STEPS: [Brand["step"], string][] = [["idea", "الفكرة"], ["looks", "الشكل"], ["brand", "البراند"], ["share", "المشاركة"]];
+export const STEPS: [Brand["step"], string][] = [["idea", "الفكرة"], ["looks", "الشكل"], ["brand", "البراند"], ["share", "النتيجة"]];
 /** Round numbers to start a request from; not what any factory accepts. */
 export const QUANTITIES = [50, 100, 300, 500, 1000, 3000];
 
@@ -32,6 +33,22 @@ interface Style {
   foil?: boolean;
 }
 export const STYLES: Record<Brand["style"], Style> = {
+  natural: {
+    name: "طبيعي", mood: "light", arabic: ["el_messiri", "markazi", "tajawal", "aref_ruqaa"], latin: ["playfair", "montserrat", "caveat", "poppins"], patterns: ["leaves", "lines", "waves", "grid"],
+    // The papers `world.ts` knows as raw: kept in step with it by a test.
+    colors: [
+      ["#bd9c77", "#2c2018", "#f3e8d6", "#dccbb1", "كرافت"],
+      ["#ebe2d2", "#54402f", "#b48d67", "#d5c7b1", "شوفان"],
+      ["#c5c7b5", "#353d2a", "#f2eddd", "#a9ae92", "مريمية ناشفة"],
+      ["#ae806b", "#fbf1e4", "#5d3626", "#dcc0ab", "فخار"],
+      ["#7a7b64", "#f6f0df", "#c9b98f", "#c4c2a5", "ورق زيتون"],
+      ["#c6bfb2", "#37322c", "#f4efe5", "#ddd7cc", "حجر"],
+      ["#d2be9a", "#4a3319", "#f8efdc", "#e6d7b9", "قمح"],
+      ["#c8aca0", "#4b2b24", "#f6e9e0", "#e2cdc1", "ورد ناشف"],
+      ["#5b493e", "#f0e2cd", "#b08a68", "#c8b299", "بن"],
+      ["#a58260", "#fdf7ea", "#3f2c1d", "#d9c4a4", "كرافت وأبيض"],
+    ],
+  },
   bold: {
     name: "جريء", mood: "light", arabic: ["lalezar", "changa", "reem_kufi", "cairo"], latin: ["bebas", "oswald", "poppins", "montserrat"], patterns: ["stripes", "checks", "chevrons", "dots"],
     colors: [
@@ -108,6 +125,15 @@ export const STYLES: Record<Brand["style"], Style> = {
     ],
   },
 };
+/** Beside each colour set, in the same order: what a print adds to it. */
+const POPS: Record<Brand["style"], (readonly [string, string])[]> = {
+  natural: [["#7c5f45", "#85856a"], ["#959881", "#c0a48b"], ["#84886f", "#b0917a"], ["#e0c8b4", "#77503f"], ["#d8cfb4", "#ab8a69"], ["#8d8679", "#a38a73"], ["#a08259", "#85866a"], ["#98705f", "#8f917b"], ["#c0a489", "#8e907a"], ["#e3d4bb", "#6f725a"]],
+  bold: [["#ff9f1c", "#ffd9c7"], ["#ff5a36", "#ffd34d"], ["#d8391c", "#f7bd2f"], ["#d8391c", "#fff4d6"], ["#ff9ac1", "#ffd34d"], ["#5b2bd6", "#ffffff"], ["#fff1df", "#ffd34d"], ["#ff6fb5", "#ffd34d"], ["#ffd23f", "#f26a1b"], ["#ff5a36", "#ffd34d"]],
+  retro: [["#e39a5b", "#d4574a"], ["#d2574b", "#e2a33c"], ["#e8a13c", "#d96f4a"], ["#5a2413", "#f2c14e"], ["#e2823f", "#8fb3b0"], ["#e9a9a0", "#e2b04a"], ["#b8431f", "#fbeccb"], ["#cf9450", "#b8502f"], ["#d98a3d", "#e9d08a"], ["#b9503f", "#f8ead6"]],
+  cute: [["#e8567f", "#ffffff"], ["#f59bb4", "#ffe08a"], ["#f2a0a8", "#ffe39a"], ["#ff9fc0", "#fff2d8"], ["#e8604c", "#ffe08a"], ["#f08a4b", "#ffffff"], ["#ff9e8a", "#ffe08a"], ["#ff8fa6", "#ffd36b"], ["#f08aa5", "#ffd36b"], ["#ff8fb8", "#ffe39a"]],
+  calm: [["#a9694b", "#8d9a7c"], ["#f1ecdf", "#c98f6b"], ["#e9c9a8", "#5f3222"], ["#f2efe8", "#c99a7a"], ["#b98a6a", "#97a488"], ["#a35c48", "#f6ece4"], ["#f1eddd", "#c08a5a"], ["#7f9fae", "#d9a88a"], ["#d9c3ac", "#b5653f"], ["#9a86b0", "#d8b0a0"]],
+  luxe: [["#b98a4e", "#7a2b40"], ["#a98f52", "#2f5a4b"], ["#a88b4f", "#f1e6c8"], ["#b08d57", "#8a6a3c"], ["#a88f58", "#31487a"], ["#b08f5c", "#5d3b7d"], ["#a98f58", "#2a6470"], ["#b58a5c", "#6a4433"], ["#b8924a", "#d8bf8c"], ["#b9826f", "#f4e3dc"]],
+};
 const FONT_NAMES: Record<string, string> = {
   lalezar: "لاليزار", changa: "تشانجا", cairo: "كايرو", reem_kufi: "كوفي", aref_ruqaa: "رقعة", markazi: "نسخ", tajawal: "تجوال", el_messiri: "المسيري", almarai: "المراعي", amiri: "أميري",
   bebas: "Bebas", poppins: "Poppins", montserrat: "Montserrat", oswald: "Oswald", pacifico: "Pacifico", playfair: "Playfair", caveat: "Caveat",
@@ -119,18 +145,24 @@ export const isArabic = (text: string) => /[\u0600-\u06ff]/.test(text);
 export const facesOf = (brand: Brand) => STYLES[brand.style][isArabic(nameOf(brand)) ? "arabic" : "latin"];
 const at = <T,>(list: readonly T[], i: number): T => list[i % list.length] as T;
 
-type Choice = Pick<Brand, "color" | "font" | "mark" | "layout">;
+type Choice = Pick<Brand, "color" | "font" | "mark" | "layout" | "art" | "twist">;
+/** The next art of a direction, and of the four versions of each. */
+function artOf(i: number, style: Brand["style"], way: Brand["way"]): Pick<Brand, "art" | "twist"> {
+  const list = way === "mix" ? FIRST[style] : WAYS[way][1];
+  const lap = Math.floor(i / list.length);
+  return { art: at(list, i), twist: (lap + (way === "mix" ? i : 0)) % 4 };
+}
 /** One of the four looks on show, from the colour picked first; another round brings four other colours. */
-export const choiceOf = (i: number, round: number, { style, first }: Pick<Brand, "style" | "first"> = { style: "retro", first: 0 }): Choice => ({
-  color: (first + i + round * 4) % STYLES[style].colors.length, font: (i + round * 2) % 4, mark: at(MARKS, i + round * 3)[0], layout: at(LAYOUTS, i + round),
+export const choiceOf = (i: number, round: number, { style, first, way = "mix" }: Pick<Brand, "style" | "first"> & Partial<Pick<Brand, "way">> = { style: "natural", first: 0 }): Choice => ({
+  color: (first + i + round * 4) % STYLES[style].colors.length, font: (i + round * 2) % 4, mark: at(MARKS, i + round * 3)[0], layout: at(LAYOUTS, i + round), ...artOf(i + round * 4, style, way),
 });
-export const START: Brand = { name: "", sells: "candles", style: "retro", first: 0, round: 0, pick: 0, ...choiceOf(0, 0), pack: "box", set: true, quantity: null, step: "idea" };
+export const START: Brand = { name: "", sells: "candles", style: "natural", first: 0, round: 0, pick: 0, way: "mix", ...choiceOf(0, 0), pack: "box", set: true, scene: null, quantity: null, step: "idea" };
 /** A start nobody planned: any other style, in any of its colours. */
 export function surprise(brand: Brand, random: () => number = Math.random): Partial<Brand> {
   const pick = <T,>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
   const style = pick((Object.keys(STYLES) as Brand["style"][]).filter((s) => s !== brand.style));
   const first = pick(STYLES[style].colors.map((_, i) => i));
-  return { style, first, round: 0, pick: 0, ...choiceOf(0, 0, { style, first }), font: pick([0, 1, 2, 3]) };
+  return { style, first, round: 0, pick: 0, way: "mix", ...choiceOf(0, 0, { style, first }), art: pick(FIRST[style]), twist: pick([0, 1, 2, 3]), font: pick([0, 1, 2, 3]) };
 }
 
 export interface Look {
@@ -142,6 +174,10 @@ export interface Look {
   base: string;
   ink: string;
   accent: string;
+  /** Two more colours, for prints only. */
+  pops: readonly [string, string];
+  art: Art;
+  twist: number;
   stage: string;
   face: string;
   pattern: Pattern["kind"];
@@ -154,7 +190,7 @@ export function lookOf(brand: Brand, choice: Choice = brand): Look {
   const arabic = isArabic(nameOf(brand));
   const sells = SELLS[brand.sells];
   return {
-    name: nameOf(brand), caption: arabic ? sells.arabic : sells.latin.toUpperCase(), sells: brand.sells, mark: choice.mark, layout: choice.layout, base, ink, accent, stage,
+    name: nameOf(brand), caption: arabic ? sells.arabic : sells.latin.toUpperCase(), sells: brand.sells, mark: choice.mark, layout: choice.layout, base, ink, accent, stage, art: choice.art, twist: choice.twist, pops: at(POPS[brand.style], choice.color),
     face: at(facesOf(brand), choice.font), pattern: at(style.patterns, choice.color), mood: style.mood, foil: style.foil === true && luminance(ink) > luminance(base),
   };
 }
@@ -223,9 +259,100 @@ export function logoLayers(look: Look, ink: string, on: string, { k, x = 0.5, y 
 /** Light letters of the luxe style are foil, on the packaging and in a request. */
 const foiled = (layers: Layer[], look: Look): Layer[] => (look.foil ? layers.map((l) => (l.type !== "image" && l.color === look.ink ? { ...l, finish: "foil_gold" as const } : l)) : layers);
 
-/** The look on a kind of packaging, as a design Studio opens and changes like any other. */
-export function packaging(look: Look, code: PackCode): Doc {
+/** On plastic there is no paper colour: the logo alone, in the brand colour that shows on a drink. */
+function inkOnly(look: Look, dark: boolean): Look {
+  const base = dark ? "#17181a" : "#ffffff";
+  const [a, b] = [look.base, look.ink].sort((x, y) => luminance(x) - luminance(y)) as [string, string];
+  return { ...look, layout: "classic", foil: false, base, ink: readable(dark ? b : a, dark ? base : "#e2bf97", 4) };
+}
+
+/** The sides around a pack, in the order the art runs over them. */
+const ROUND: Side[] = ["front", "right", "back", "left"];
+/** The name over and over: rows of it, or its letters as large as they go. */
+function lettered(look: Look, face: Face, version: number, glass: boolean): Layer[] {
+  const short = Math.min(face.w, face.h);
+  const tall = face.h / short;
+  const { ink, pops: [pop, pop2], base } = look;
+  const tone = glass ? ink : mix(base, ink, 0.3);
+  const layers: Layer[] = [];
+  if (version === 1) {
+    // Two letters, cut by the edges.
+    const all = Array.from(look.name).filter((c) => c.trim());
+    const one = fitted(all[0] ?? "", look.face, 1.5, 1.7, { color: tone, x: 0.5 - (0.3 * face.view) / face.w, y: 0.2 / tall, rotation: -12 });
+    return [one, { ...fitted(all.at(-1) ?? "", look.face, 1.3, 1.5, { color: glass ? ink : pop, x: 0.5 + (0.36 * face.view) / face.w, y: 1 - 0.16 / tall, rotation: 10 }) }];
+  }
+  const size = (version === 2 ? 0.2 : version === 3 ? 0.12 : 0.16) / (short || 1);
+  const sample = fitted(look.name, look.face, 9, size, {});
+  const wide = Math.max(size * 1.1, textBox(pen ?? null, sample, 1000).w / 1000) + size * 0.55;
+  const lean = version === 2 ? -24 : 0;
+  const step = size * (version === 3 ? 1.9 : 1.32);
+  const across = Math.min(8, Math.ceil(face.w / short / wide) + 2);
+  const rows = Math.min(14, Math.ceil(tall / step) + 2);
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < across; c++) {
+      const [x, y] = [(c - (across - 1) / 2 + (r % 2 ? 0.5 : 0)) * wide, (r - (rows - 1) / 2) * step];
+      const spot = { x: 0.5 + (x * short) / face.w, y: 0.5 + y / tall };
+      if (spot.x < -0.4 || spot.x > 1.4 || spot.y < -0.2 || spot.y > 1.2) continue;
+      const color = glass ? ink : [ink, pop, tone, pop2][r % 4] ?? ink;
+      layers.push(version === 3 && (r + c) % 2 ? pathLayer(iconOf(look.sells), { ...spot, color, w: size * 1.1, h: size * 1.1 }) : { ...sample, ...spot, id: textLayer("").id, color, rotation: lean });
+    }
+  return layers;
+}
+/** The look with its art: around the corners, under the logo, on every side. */
+function printed(brand: Look, look: Look, code: PackCode): Doc {
   const pack = PACKS[code];
+  const glass = pack.glass === true;
+  const [art, twist] = (glass ? CLEAR[look.art] ?? ["toss", 0] : [look.art, look.twist]) as [Exclude<Art, "plain">, number];
+  const doc: Doc = { ...newDoc(pack.product), size: sizeOf(pack), structure: pack.structure };
+  const { base, ink } = look;
+  const [pop, pop2] = brand.pops;
+  // Clear plastic is printed in one colour, so the drink stays the picture.
+  const tones = glass ? { base, ink, accent: ink, pop: ink, pop2: ink } : { base, ink, accent: look.accent, pop, pop2 };
+  const main = mainSide(pack.product);
+  const front = sideSize(doc, main);
+  const unit = Math.min(front.w, front.h);
+  const all = sidesOf(doc);
+  const ringed = ROUND.filter((s) => all.includes(s));
+  const around = main === "wrap" ? front.w / unit : ringed.length === 4 ? ringed.reduce((n, s) => n + sideSize(doc, s).w, 0) / unit : 0;
+  const sides: Record<string, SideArt> = {};
+  let x0 = 0;
+  for (const side of [...ringed, ...all.filter((s) => !ringed.includes(s))]) {
+    const size = sideSize(doc, side);
+    const [w, h] = [size.w / unit, size.h / unit];
+    const runs = side === "wrap" || (around > 0 && ringed.includes(side));
+    const logo = side === main || side === "back" || (side === "top" && Math.min(w, h) > 0.55);
+    const face: Face = { x0: runs ? x0 : 0, w, h, around: runs ? around : 0, under: side === "top" || side === "bottom" ? 0 : pack.lid ?? 0, foot: pack.foot ?? 0, view: side === "wrap" ? Math.min(w, pack.slim ? 0.42 : 0.86) : Math.min(w, 1.5), logo: logo && code !== "wrap" };
+    if (runs) x0 += w;
+    const sheet = { background: base, pattern: null, layers: [] as Layer[] };
+    sides[side] = sheet;
+    if (side === "bottom") continue;
+    const { layers, seat } = artwork(art, twist, face, tones, look.sells);
+    if (art === "letters") layers.unshift(...lettered(look, face, twist, glass));
+    if (face.logo) {
+      const short = Math.min(w, h);
+      const tall = h / short;
+      const spot = { x: (seat.x - face.x0) / w, y: seat.y / h };
+      const k = seat.k / short;
+      if (art === "letters" && !glass) {
+        const [bw, bh] = [k * 0.92, k * 0.78];
+        layers.push(shapeLayer("rect", { ...spot, color: base, w: bw, h: bh, stroke: { color: ink, width: 0.012 } }), ...logoLayers({ ...look, mark: look.mark === "seal" ? "icon" : look.mark }, ink, base, { ...spot, k: k * 0.66, tall }));
+      } else if (!(art === "letters" && glass)) layers.push(...logoLayers(side === main ? look : { ...look, mark: "icon" }, seat.ink, seat.on, { ...spot, k: k * (side === main ? 1 : 0.8), tall }));
+
+    }
+    // Foil goes on last: only what nothing else covers can be foil.
+    const last = layers.findLastIndex((l) => l.type !== "image" && (l.type === "path" && l.stroke ? l.stroke.color : l.color) !== look.ink);
+    sheet.layers = [...layers.slice(0, last + 1), ...foiled(layers.slice(last + 1), look)];
+  }
+  return { ...doc, sides };
+}
+
+/** The look on a kind of packaging, as a design Studio opens and changes like any other. */
+export function packaging(brand: Look, code: PackCode): Doc {
+  const pack = PACKS[code];
+  const seen = pack.glass ? inkOnly(brand, pack.dark === true) : brand;
+  // Over a drink of any colour, white is what reads.
+  const look = pack.slim ? { ...seen, ink: "#ffffff", accent: "#ffffff" } : seen;
+  if (look.art !== "plain") return printed(brand, look, code);
   const doc: Doc = { ...newDoc(pack.product), size: sizeOf(pack), structure: pack.structure };
   const { base, ink, accent } = look;
   // A cup shows a quarter of its print at once, and a sheet is folded: both want the logo in the middle.
@@ -243,7 +370,8 @@ export function packaging(look: Look, code: PackCode): Doc {
     const wide = side === "wrap" ? 1 : w / short;
     // Below the lid, so its edge never cuts a word.
     const under = side === "top" || side === "bottom" ? 0 : lid;
-    const middle = under + (1 - under) / 2;
+    const free = 1 - under - (side === "top" || side === "bottom" ? 0 : pack.foot ?? 0);
+    const middle = under + free / 2;
     const art: SideArt = { background: base, pattern: null, layers: [] };
     const pattern = { kind: look.pattern, color: tone, scale: Math.min(1, Math.max(0.05, 15 / short)) };
     if (layout === "tonal" || layout === "label") art.pattern = pattern;
@@ -257,11 +385,11 @@ export function packaging(look: Look, code: PackCode): Doc {
           layers.push((row + col) % 2 ? pathLayer(iconOf(look.sells), { ...spot, color: ink, w: 0.1, h: 0.1 }) : fitted(look.name, look.face, 0.24, 0.13, { ...spot, color: ink }));
         }
     } else if (side === main) {
-      const room = Math.min(wide, 1.35);
+      const room = Math.min(wide, pack.slim ? 0.5 : pack.glass ? 0.86 : 1.35);
       if (layout === "cropped") {
         const up = tall > 1.3;
         const film = pack.product === "pouch";
-        const name = fitted(look.name, look.face, up ? tall * (film ? 0.78 : 0.9) : wide * (side === "wrap" ? 0.74 : 0.94), (up ? 0.7 : 0.62) * (1 - under), { color: ink, y: film ? 0.56 : middle });
+        const name = fitted(look.name, look.face, up ? tall * (film ? 0.78 : 0.9) : wide * (side === "wrap" ? 0.74 : 0.94), (up ? 0.7 : 0.62) * free, { color: ink, y: film ? 0.56 : middle });
         layers.push(
           up ? { ...name, rotation: -90, x: 0.44 } : { ...name, y: 1 - (name.size * 0.66) / tall },
           ...(up
@@ -270,19 +398,19 @@ export function packaging(look: Look, code: PackCode): Doc {
         );
       } else if (layout === "label") {
         // A label hanging from the top edge.
-        const height = under ? tall * (1 - under) * 0.82 : Math.min(tall * 0.66, 0.84);
+        const height = under ? tall * free * 0.82 : Math.min(tall * 0.66, 0.84);
         const width = Math.min(room * 0.76, 0.92);
         layers.push(shapeLayer("rect", { color: ink, w: width, h: height, y: under ? middle : height / 2 / tall }), ...logoLayers(look, base, ink, { k: Math.min(width * 0.8, height * 0.9), y: under ? middle : (height * 0.53) / tall, tall }));
       } else {
-        layers.push(...logoLayers(look, ink, base, { k: layout === "tonal" ? 0.7 * Math.min(room, 1.1) * (1 - under) : 0.78 * Math.min(room, 1.2) * (1 - under), y: middle - 0.01, tall }));
+        layers.push(...logoLayers(look, ink, base, { k: layout === "tonal" ? 0.7 * Math.min(room, 1.1) * free : 0.78 * Math.min(room, 1.2) * free, y: middle - 0.01, tall }));
       }
     } else if (side === "back") {
-      layers.push(...logoLayers({ ...look, mark: "icon" }, ink, base, { k: 0.5 * (1 - under), y: middle, tall }));
+      layers.push(...logoLayers({ ...look, mark: "icon" }, ink, base, { k: 0.5 * free, y: middle, tall }));
     } else if (side !== "bottom") {
       if (layout === "cropped" && (side === "left" || side === "right")) art.background = accent;
       const on = luminance(art.background ?? base) > 0.35 === luminance(ink) > 0.35 ? (luminance(ink) > 0.35 ? mix(base, "#000000", 0.4) : "#ffffff") : ink;
       if (tall > 1.3) layers.push({ ...fitted(look.name, look.face, tall * 0.6, 0.3, { color: on }), rotation: -90 });
-      else layers.push(...(short < 60 && side !== "top" ? [fitted(look.name, look.face, Math.min(wide * 0.6, 1.6), 0.5 * (1 - under), { color: on, y: middle })] : logoLayers(quiet, on, art.background ?? base, { k: side === "top" ? 0.42 : 0.5 * (1 - under), y: middle, tall })));
+      else layers.push(...(short < 60 && side !== "top" ? [fitted(look.name, look.face, Math.min(wide * 0.6, 1.6), 0.5 * free, { color: on, y: middle })] : logoLayers(quiet, on, art.background ?? base, { k: side === "top" ? 0.42 : 0.5 * free, y: middle, tall })));
     }
     art.layers = foiled(layers, look);
     sides[side] = art;
@@ -300,11 +428,11 @@ export function drawMark(ctx: CanvasRenderingContext2D, w: number, h: number, lo
   for (const l of logoLayers(look, white ? onWhite(look) : look.ink, under, { k: 0.78, tall: h / Math.min(w, h) })) drawLayer(ctx, l, w, h, NO_IMAGES);
 }
 
-const png = (canvas: HTMLCanvasElement, name: string) =>
+export const png = (canvas: HTMLCanvasElement, name: string) =>
   new Promise<File>((resolve, reject) => {
     canvas.toBlob((b) => { if (b) resolve(new File([b], name, { type: "image/png" })); else reject(new Error("canvas export failed")); }, "image/png");
   });
-function sheet(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+export function sheet(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
@@ -333,40 +461,4 @@ export function drawPack(ctx: CanvasRenderingContext2D, w: number, h: number, lo
   model.draw(ctx, w * k, h * k, ...PACKS[code].angle);
   ctx.restore();
   model.dispose();
-}
-
-/** The picture people post: the name on its wall, the packaging in front, and a small signature. */
-export async function shareFile(look: Look, packs: PackCode[]): Promise<File> {
-  await Promise.all([loadFonts(packs.map((p) => packaging(look, p))), document.fonts.load(fontOf("cairo", true, 30), "اتعمل Packly")]);
-  const [W, H] = [1080, 1350];
-  const [canvas, ctx] = sheet(W, H);
-  const { name, onWall } = worldOf(look);
-  drawGround(ctx, W, H, look.stage);
-  const { lines, size } = wallName(look, W * 0.9, H * 0.36);
-  ctx.fillStyle = name;
-  ctx.textAlign = "center";
-  ctx.direction = isArabic(look.name) ? "rtl" : "ltr";
-  ctx.font = fontOf(look.face, true, size);
-  for (const { text, y } of lines) ctx.fillText(text, W / 2, H * 0.06 + y);
-  const [only] = packs;
-  if (packs.length === 1 && only) {
-    const model = modelOf(packaging(look, only), only, 1600);
-    ctx.save();
-    ctx.translate(0, H * 0.3);
-    model.draw(ctx, W, H * 0.62, PACKS[only].angle[0], Math.max(SET_PITCH, PACKS[only].angle[1] - 0.2));
-    ctx.restore();
-    model.dispose();
-  } else {
-    for (const place of placesOf(packs, W, H * 0.92)) {
-      ctx.save();
-      ctx.translate(place.x, place.y);
-      drawPlace(ctx, look, place, place.w, place.h);
-      ctx.restore();
-    }
-  }
-  ctx.fillStyle = onWall;
-  ctx.direction = "rtl";
-  ctx.font = fontOf("cairo", true, 28);
-  ctx.fillText("اتعمل على Packly", W / 2, H - 42);
-  return png(canvas, "packly-brand.png");
 }

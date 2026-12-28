@@ -6,7 +6,8 @@ import { expect, test } from "@playwright/test";
 import { PASSWORD, expectAccessible, freshEmail, readCode } from "./helpers";
 
 test("a visitor's brand follows them into their account and a request", async ({ page }) => {
-  test.setTimeout(150_000);
+  // Without a graphics card, as in CI, the pictures alone take a minute or more.
+  test.setTimeout(240_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
@@ -23,14 +24,23 @@ test("a visitor's brand follows them into their account and a request", async ({
   await page.getByRole("button", { name: "مينت" }).click();
   await expectAccessible(page, "start (idea)");
   await page.getByRole("button", { name: "وريني الأشكال" }).click();
+  await page.getByRole("button", { name: "نقشات", exact: true }).click();
   await page.getByRole("button", { name: "الشكل رقم 2" }).click();
   await expectAccessible(page, "start (looks)");
   await page.getByRole("button", { name: "كمّل بالشكل ده" }).click();
   await page.getByRole("button", { name: "ختم" }).click();
+  await page.getByRole("button", { name: "خيامية", exact: true }).click();
+  await page.getByRole("button", { name: "رسمة تانية من نفس النقشة" }).click();
   await expectAccessible(page, "start (brand)");
-  await page.getByRole("button", { name: "عايز أشاركه وأطلبه" }).click();
-  const shot = page.getByRole("img", { name: /براند وهج/ });
-  await expect.poll(() => shot.evaluate((img: HTMLImageElement) => img.naturalHeight)).toBe(1350);
+  await page.getByRole("button", { name: "وريني النتيجة" }).click();
+  await expect(page.getByRole("img", { name: /براند وهج في الاستوديو/ })).toBeVisible();
+  await expectAccessible(page, "start (studio)");
+  await page.getByRole("button", { name: "لونك واسمك" }).click();
+  await expect(page.getByRole("img", { name: /^معاينة مجسمة/ })).toBeVisible();
+  await expectAccessible(page, "start (own colour)");
+  await page.getByRole("button", { name: "في مكان", exact: true }).click();
+  await page.getByRole("button", { name: /مكان كمان/ }).click();
+  await page.getByRole("button", { name: "بيت", exact: true }).click();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "نزّل الصورة" }).click();
   expect((await download).suggestedFilename()).toBe("packly-brand.png");
@@ -65,7 +75,7 @@ test("a visitor's brand follows them into their account and a request", async ({
   await expect(page.getByLabel(/^الكمية/)).toHaveValue("300");
   const org = /\/o\/([0-9a-f-]{36})\//.exec(page.url())?.[1] ?? "";
   await page.goto(`/o/${org}/tools`);
-  await page.getByRole("list", { name: "التصميمات المحفوظة" }).getByRole("link", { name: "وهج" }).click();
+  await page.getByRole("list", { name: "التصميمات المحفوظة" }).getByRole("link", { name: /^وهج - / }).click();
   await page.getByRole("navigation", { name: "أدوات الاستوديو" }).getByRole("button", { name: "علامتك", exact: true }).click();
   await expect(page.getByRole("heading", { name: "الألوان (3/24)" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "اللوجوهات (1/12)" })).toBeVisible();
@@ -74,6 +84,17 @@ test("a visitor's brand follows them into their account and a request", async ({
   await page.goto(`/o/${org}`);
   await page.getByRole("navigation", { name: "التنقل الرئيسي" }).getByRole("link", { name: "شكّل براندك" }).click();
   await expect(page.getByRole("link", { name: "حسابي" })).toBeVisible();
+
+  // The other ending: the same brand opens in Studio to be changed by hand.
+  await page.goto("/start");
+  await page.getByLabel("اسم مشروعك").fill("نول");
+  await page.getByRole("button", { name: "وريني الأشكال" }).click();
+  await page.getByRole("button", { name: "كمّل بالشكل ده" }).click();
+  await page.getByRole("button", { name: "وريني النتيجة" }).click();
+  await page.getByRole("button", { name: "عدّل فيه بنفسك" }).click();
+  await page.getByRole("button", { name: "احفظ وعدّل فيه" }).click();
+  await expect(page).toHaveURL(/\/tools\/designs\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+  await expect(page.getByRole("navigation", { name: "أدوات الاستوديو" })).toBeVisible();
 
   // Nothing is left on the device to save twice.
   await page.goto("/start/save");

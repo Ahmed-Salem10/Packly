@@ -1,17 +1,21 @@
 import {
-  BackSide, Box3, BufferGeometry, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, CircleGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, LatheGeometry, Mesh,
+  BackSide, Box3, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, CircleGeometry, Color, DirectionalLight, DoubleSide, Group, LatheGeometry, Mesh,
   MeshBasicMaterial, MeshPhysicalMaterial, NeutralToneMapping, PMREMGenerator, PerspectiveCamera, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Scene, ShadowMaterial, SphereGeometry, TorusGeometry, TubeGeometry, Vector2,
   Vector3, WebGLRenderer,
 } from "three";
-import type { Material, Texture } from "three";
+import type { BufferGeometry, Material, Texture } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Images } from "../designs/draw";
-import { canvasOf, drawFinish, drawModel, renderFaces } from "../designs/draw";
+import { canvasOf, drawFinish, drawLayer, drawModel, renderFaces } from "../designs/draw";
 import type { Doc, Side } from "../designs/model";
-import { artOf, luminance, sidesOf } from "../designs/model";
+import { artOf, luminance, sideSize, sidesOf } from "../designs/model";
 import type { PackCode } from "./packs";
 import { PACKS } from "./packs";
+import type { Tones } from "./kit";
+import { ease, scatter, sheetOf } from "./kit";
+import { SHAPES } from "./shapes";
+import { isRaw } from "./world";
 
 /**
  * The packaging as a photographed product: real shapes, paper that takes light,
@@ -21,6 +25,8 @@ import { PACKS } from "./packs";
 export interface Model {
   draw: (ctx: CanvasRenderingContext2D, w: number, h: number, yaw: number, pitch: number) => void;
   dispose: () => void;
+  /** Dressed in its print and standing in the studio, for a picture of several; `null` without WebGL. */
+  stand: () => Body | null;
 }
 
 const NO_IMAGES: Images = new Map();
@@ -31,46 +37,16 @@ const WHITE = "#f7f4ee";
 
 // ───────────── shapes ─────────────
 
-type P3 = [number, number, number];
-/** A sheet of paper bent by `at`: `u` runs right and `v` runs down, seen from its printed side. */
-function sheetOf(cols: number, rows: number, at: (u: number, v: number) => P3, map: (u: number, v: number) => [number, number] = (u, v) => [u, v]): BufferGeometry {
-  const points: number[] = [];
-  const uvs: number[] = [];
-  const faces: number[] = [];
-  for (let r = 0; r <= rows; r++)
-    for (let c = 0; c <= cols; c++) {
-      const [u, v] = [c / cols, r / rows];
-      const [s, t] = map(u, v);
-      points.push(...at(u, v));
-      uvs.push(s, 1 - t);
-      if (r < rows && c < cols) {
-        const a = r * (cols + 1) + c;
-        const b = a + cols + 1;
-        faces.push(a, b, b + 1, a, b + 1, a + 1);
-      }
-    }
-  const made = new BufferGeometry();
-  made.setAttribute("position", new Float32BufferAttribute(points, 3));
-  made.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
-  made.setIndex(faces);
-  made.computeVertexNormals();
-  return made;
-}
-const ease = (from: number, to: number, x: number) => {
-  const k = Math.min(1, Math.max(0, (x - from) / (to - from)));
-  return k * k * (3 - 2 * k);
-};
-
 /** A pack's shape: `skins` take the design, `tints` take a colour from it. */
-interface Body {
+export interface Body {
   group: Group;
   skins: [Side, MeshPhysicalMaterial][];
   tints: [MeshPhysicalMaterial, (colors: Tones) => string][];
   /** Half its widest turn, and its height. */
   reach: number;
   height: number;
+  depth: number;
 }
-interface Tones { base: string; ink: string }
 
 let grain: Texture | undefined;
 /** The tooth of uncoated paper. */
@@ -91,19 +67,162 @@ function paperGrain(): Texture {
   return grain;
 }
 
+const stocks = new Map<string, HTMLCanvasElement>();
+/** What paper adds to its colour: a cloudy tone and, where it is raw, the fibres and flecks it was made from. */
+function stockOf(raw: boolean, solid = false): HTMLCanvasElement {
+  const id = `${raw} ${solid}`;
+  const known = stocks.get(id);
+  if (known) return known;
+  const S = 1024;
+  const [canvas, ctx] = canvasOf(S, S);
+  const next = scatter(raw ? 71 : 53);
+  if (ctx) {
+    if (solid) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, S, S);
+    }
+    /** Whatever leaves the tile on one side comes in on the other. */
+    const around = (x: number, y: number, r: number, draw: () => void) => {
+      for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) if (x + dx > -r && x + dx < S + r && y + dy > -r && y + dy < S + r) {
+        ctx.save();
+        ctx.translate(x + dx, y + dy);
+        draw();
+        ctx.restore();
+      }
+    };
+    for (let i = 0; i < 40; i++) {
+      const [r, tone] = [120 + next() * 200, `${i % 2 ? "255,246,228" : "62,40,20"},${(raw ? 0.02 : 0.012) * (0.5 + next())}`];
+      around(next() * S, next() * S, r, () => {
+        const cloud = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+        cloud.addColorStop(0, `rgba(${tone})`);
+        cloud.addColorStop(1, `rgba(${tone.replace(/,[^,]*$/, "")},0)`);
+        ctx.fillStyle = cloud;
+        ctx.fillRect(-r, -r, r * 2, r * 2);
+      });
+    }
+    for (let i = 0; i < (raw ? 9000 : 2400); i++) {
+      const [long, turn, bend, dark] = [3 + next() ** 2 * (raw ? 26 : 12), next() * 6.28, (next() - 0.5) * 9, next() > 0.42];
+      ctx.strokeStyle = `rgba(${dark ? "66,40,18" : "255,244,222"},${(raw ? 0.2 : 0.06) * (0.35 + next())})`;
+      ctx.lineWidth = 0.5 + next() * 0.8;
+      around(next() * S, next() * S, 40, () => {
+        ctx.rotate(turn);
+        ctx.beginPath();
+        ctx.moveTo(-long / 2, 0);
+        ctx.quadraticCurveTo(0, bend, long / 2, 0);
+        ctx.stroke();
+      });
+    }
+    if (raw) for (let i = 0; i < 420; i++) {
+      const r = 0.6 + next() ** 3 * 1.8;
+      ctx.fillStyle = `rgba(58,34,14,${0.18 + next() * 0.3})`;
+      around(next() * S, next() * S, 4, () => { ctx.beginPath(); ctx.ellipse(0, 0, r * 1.5, r, next() * 3, 0, 7); ctx.fill(); });
+    }
+  }
+  stocks.set(id, canvas);
+  return canvas;
+}
+let rawMap: Texture | undefined;
+/** The same raw paper for flaps, lids and folds that carry no print. */
+function rawPaper(): Texture {
+  if (rawMap) return rawMap;
+  rawMap = new CanvasTexture(stockOf(true, true));
+  rawMap.colorSpace = SRGBColorSpace;
+  rawMap.wrapS = rawMap.wrapT = RepeatWrapping;
+  rawMap.repeat.set(1, 1);
+  return rawMap;
+}
+
+/** Lines pressed into a sheet by hands and filling: never perfectly flat. */
+const creases = new Map<"film" | "sheet", Texture>();
+function creased(kind: "film" | "sheet"): Texture {
+  const known = creases.get(kind);
+  if (known) return known;
+  const [canvas, ctx] = canvasOf(1024, 1024);
+  const next = scatter(7);
+  const [count, wide, dark] = kind === "film" ? [70, 16, 0.3] : [26, 30, 0.16];
+  if (ctx) {
+    ctx.fillStyle = "#808080";
+    ctx.fillRect(0, 0, 1024, 1024);
+    ctx.lineCap = "round";
+    for (let i = 0; i < count; i++) {
+      const long = 120 + next() * 420;
+      ctx.save();
+      // Drawn off the canvas: its shadow is the soft line.
+      ctx.shadowBlur = wide * (1 + next() * 2);
+      ctx.shadowOffsetX = 4000;
+      ctx.shadowColor = next() > 0.5 ? `rgba(255,255,255,${dark})` : `rgba(0,0,0,${dark})`;
+      ctx.translate(next() * 1024 - 4000, next() * 1024);
+      ctx.rotate(next() * 6.28);
+      ctx.lineWidth = wide * (0.6 + next() * 1.6);
+      ctx.beginPath();
+      ctx.moveTo(-long / 2, 0);
+      ctx.quadraticCurveTo(0, (next() - 0.5) * long * 0.5, long / 2, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  const made = new CanvasTexture(canvas);
+  made.wrapS = made.wrapT = RepeatWrapping;
+  creases.set(kind, made);
+  return made;
+}
+let woven: Texture | undefined;
+/** Threads over and under each other. */
+function weave(): Texture {
+  if (woven) return woven;
+  const [canvas, ctx] = canvasOf(64, 64);
+  if (ctx)
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
+      const over = (i + j) % 2 === 0;
+      const tone = ctx.createLinearGradient(i * 8, j * 8, i * 8 + (over ? 0 : 8), j * 8 + (over ? 8 : 0));
+      for (const [at, color] of [[0, "#4a4a4a"], [0.5, "#dcdcdc"], [1, "#4a4a4a"]] as const) tone.addColorStop(at, color);
+      ctx.fillStyle = tone;
+      ctx.fillRect(i * 8, j * 8, 8, 8);
+    }
+  woven = new CanvasTexture(canvas);
+  woven.wrapS = woven.wrapT = RepeatWrapping;
+  woven.repeat.set(26, 26);
+  woven.anisotropy = 8;
+  return woven;
+}
+let twist: Texture | undefined;
+/** Paper cord, twisted. */
+function cordTwist(): Texture {
+  if (twist) return twist;
+  const [canvas, ctx] = canvasOf(64, 64);
+  if (ctx) {
+    ctx.fillStyle = "#888888";
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.lineWidth = 4;
+    for (let x = -64; x < 128; x += 16)
+      for (const [color, by] of [["#111111", 0], ["#ffffff", 8]] as const) {
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(x + by, 0);
+        ctx.lineTo(x + by + 64, 64);
+        ctx.stroke();
+      }
+  }
+  twist = new CanvasTexture(canvas);
+  twist.wrapS = twist.wrapT = RepeatWrapping;
+  twist.repeat.set(18, 1);
+  return twist;
+}
+
 const FILM = new Set<PackCode>(["pouch", "coffee_pouch", "sachet"]);
-const COATED = new Set<PackCode>(["serum", "perfume", "jewel", "gift", "box", "shoe", "soap", "cup", "cup_large", "cup_small"]);
+const COATED = new Set<PackCode>(["dori_bag", "loop_bag", "serum", "perfume", "jewel", "gift", "box", "shoe", "soap", "cup", "cup_large", "cup_small"]);
 
 function bodyFor(code: PackCode, doc: Doc): Body {
   const [l, w, h] = [doc.size.length_mm * MM, doc.size.width_mm * MM, doc.size.height_mm * MM];
   const group = new Group();
   const skins: Body["skins"] = [];
   const tints: Body["tints"] = [];
-  const film = FILM.has(code);
+  const film = FILM.has(code) || PACKS[code].feel === "film";
   const printed = (side: Side) => {
-    const made = new MeshPhysicalMaterial({
-      roughness: film ? 0.42 : COATED.has(code) ? 0.55 : 0.85, metalness: 1, clearcoat: film ? 0.35 : COATED.has(code) ? 0.12 : 0, clearcoatRoughness: 0.45,
-      ...(film ? {} : { bumpMap: paperGrain(), bumpScale: COATED.has(code) ? 0.12 : 0.5 }),
+    const { feel } = PACKS[code];
+    const made = new MeshPhysicalMaterial(feel === "cloth" ? { roughness: 0.96, metalness: 1, bumpMap: weave(), bumpScale: 2.2, sheen: 0.35, sheenRoughness: 0.8 } : PACKS[code].glass ? { roughness: 1, metalness: 1, transparent: true, depthWrite: false } : {
+      specularIntensity: film ? 1 : 0.5, roughness: film ? 0.36 : COATED.has(code) ? 0.55 : 0.85, metalness: 1, clearcoat: film ? 0.5 : COATED.has(code) ? 0.3 : 0, clearcoatRoughness: film ? 0.3 : 0.4,
+      ...(film ? { bumpMap: creased("film"), bumpScale: 9 } : doc.product === "paper_bag" ? { bumpMap: creased("sheet"), bumpScale: 7 } : { bumpMap: paperGrain(), bumpScale: COATED.has(code) ? 0.12 : 0.5 }),
     });
     skins.push([side, made]);
     return made;
@@ -137,7 +256,9 @@ function bodyFor(code: PackCode, doc: Doc): Body {
     group.add(spot);
   };
 
-  switch (doc.product) {
+  const shaped = SHAPES[code];
+  if (shaped) shaped({ add, plain, printed, footprint, grain: paperGrain() }, l, w, h);
+  else switch (doc.product) {
     case "paper_bag": {
       const closed = code === "bakery";
       const depth = (v: number) => (closed ? 0.05 + 0.95 * ease(0.06, 0.42, v) : 0.82 + 0.18 * ease(0, 0.8, v));
@@ -162,7 +283,7 @@ function bodyFor(code: PackCode, doc: Doc): Body {
       } else {
         const flat = doc.structure === "flat_handle";
         const [half, up, low] = flat ? [l * 0.17, 0.5, 0.02] : [l * 0.16, Math.min(0.62, h * 0.24), 0.2];
-        const cord = plain(({ base, ink }) => (flat ? base : ink), flat ? 0.85 : 0.7);
+        const cord = plain(({ base, ink }) => (flat ? base : ink), flat ? 0.85 : 0.95, flat ? {} : { bumpMap: cordTwist(), bumpScale: 3 });
         for (const front of [1, -1]) {
           const z = front * ((w / 2) * depth(0.06) + (flat ? -0.02 : 0.02));
           const line = new CatmullRomCurve3(
@@ -286,7 +407,9 @@ function bodyFor(code: PackCode, doc: Doc): Body {
     }
   }
   const size = new Box3().setFromObject(group, true);
-  return { group, skins, tints, reach: Math.hypot(Math.max(l, size.max.x * 1.6), w) / 2, height: size.max.y };
+  // A bouquet's paper is far wider than the bouquet it is rolled round.
+  const [wide, deep] = code === "bouquet" ? [2.4, 1.2] : [l, w];
+  return { group, skins, tints, reach: Math.hypot(Math.max(wide, size.max.x * 1.6), deep) / 2, height: size.max.y, depth: size.max.z - size.min.z };
 }
 
 // ───────────── the studio ─────────────
@@ -296,6 +419,7 @@ interface Studio {
   scene: Scene;
   camera: PerspectiveCamera;
   key: DirectionalLight;
+  floor: Mesh;
   plain: Texture;
   bodies: Map<string, Body>;
   /** Slow devices draw fewer pixels. */
@@ -303,7 +427,7 @@ interface Studio {
   slow: number;
 }
 let studio: Studio | null | undefined;
-function open(): Studio | null {
+export function open(): Studio | null {
   if (studio !== undefined) return studio;
   try {
     const gl = new WebGLRenderer({ alpha: true, antialias: true, powerPreference: "high-performance" });
@@ -319,13 +443,13 @@ function open(): Studio | null {
     light.dispose();
     const key = new DirectionalLight("#fff1e0", 1.75);
     key.castShadow = true;
-    key.shadow.mapSize.set(512, 512);
-    key.shadow.radius = 4;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.radius = 8;
     key.shadow.bias = -0.0004;
     key.shadow.normalBias = 0.02;
     const rim = new DirectionalLight("#e6efff", 0.7);
     rim.position.set(6, 3, -2);
-    const floor = new Mesh(new PlaneGeometry(60, 60), new ShadowMaterial({ opacity: 0.24 }));
+    const floor = new Mesh(new PlaneGeometry(60, 60), new ShadowMaterial({ color: "#2a1608", opacity: 0.26 }));
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(key, key.target, rim, floor);
@@ -334,7 +458,7 @@ function open(): Studio | null {
       ctx.fillStyle = "#00ff00";
       ctx.fillRect(0, 0, 2, 2);
     }
-    studio = { gl, scene, camera: new PerspectiveCamera(22, 1, 0.5, 80), key, plain: new CanvasTexture(dot), bodies: new Map(), detail: 1, slow: 0 };
+    studio = { gl, scene, camera: new PerspectiveCamera(22, 1, 0.5, 80), key, floor, plain: new CanvasTexture(dot), bodies: new Map(), detail: 1, slow: 0 };
   } catch {
     studio = null;
   }
@@ -343,17 +467,38 @@ function open(): Studio | null {
 
 interface Skin { print: Texture; shine: Texture | null }
 /** Print and foil of every side, as light sees them. */
-function skinsOf(doc: Doc, px: number): Map<Side, Skin> {
+function skinsOf(doc: Doc, px: number, code: PackCode): Map<Side, Skin> {
+  const { glass, feel } = PACKS[code];
   const made = new Map<Side, Skin>();
+  // Film and cloth have a surface of their own.
+  const paper = !glass && feel === undefined && !FILM.has(code);
   const texture = (canvas: HTMLCanvasElement) => {
     const t = new CanvasTexture(canvas);
     t.anisotropy = 8;
     if (doc.product === "food_wrap") t.wrapS = t.wrapT = RepeatWrapping;
     return t;
   };
-  for (const [side, face] of renderFaces(doc, NO_IMAGES, px)) {
+  const faces = new Map(renderFaces(doc, NO_IMAGES, px));
+  if (glass)
+    // Only the ink: the wall under it is seen through.
+    for (const [side, face] of faces) {
+      const [ink, on] = canvasOf(face.width, face.height);
+      if (on) for (const l of artOf(doc, side).layers) drawLayer(on, l, face.width, face.height, NO_IMAGES);
+      faces.set(side, ink);
+    }
+  for (const [side, face] of faces) {
     const ctx = face.getContext("2d");
     const { width: w, height: h } = face;
+    if (ctx && paper) {
+      // A tile is fourteen centimetres of paper, whatever the size of the side.
+      const k = (w / sideSize(doc, side).w) * (140 / 1024);
+      const tile = ctx.createPattern(stockOf(isRaw(artOf(doc, side).background ?? "")), "repeat");
+      tile?.setTransform(new DOMMatrix([k, 0, 0, k, 0, 0]));
+      if (tile) {
+        ctx.fillStyle = tile;
+        ctx.fillRect(0, 0, w, h);
+      }
+    }
     let shine: Texture | null = null;
     if (ctx && artOf(doc, side).layers.some((l) => l.type !== "image" && l.finish === "foil_gold")) {
       drawFinish(ctx, doc, side, w, h, { finish: "foil_gold", color: GOLD });
@@ -390,29 +535,42 @@ export function modelOf(doc: Doc, code: PackCode, px: number): Model {
   const s = open();
   if (!s) {
     const faces = renderFaces(doc, NO_IMAGES, px);
-    return { draw: (ctx, w, h, yaw, pitch) => { drawModel(ctx, w, h, doc, faces, yaw, pitch); }, dispose: () => undefined };
+    return { draw: (ctx, w, h, yaw, pitch) => { drawModel(ctx, w, h, doc, faces, yaw, pitch); }, dispose: () => undefined, stand: () => null };
   }
-  const skins = skinsOf(doc, px);
+  const skins = skinsOf(doc, px, code);
   const main = artOf(doc, sidesOf(doc)[0] ?? "front");
   const base = main.background ?? WHITE;
-  const lettering = main.layers.find((l) => l.type !== "image")?.color ?? "#222222";
+  // The letters say what the ink is; a print may start with another colour.
+  const lettering = (main.layers.findLast((l) => l.type === "text") ?? main.layers.find((l) => l.type !== "image"))?.color ?? "#222222";
   const tones: Tones = { base, ink: lettering === base ? "#222222" : lettering };
+  const stand = () => {
+    let body = s.bodies.get(code);
+    if (!body) {
+      body = bodyFor(code, doc);
+      s.bodies.set(code, body);
+      s.scene.add(body.group);
+    }
+    for (const b of s.bodies.values()) b.group.visible = false;
+    for (const [side, material] of body.skins) {
+      const skin = skins.get(side);
+      material.map = skin?.print ?? null;
+      material.metalnessMap = material.roughnessMap = skin?.shine ?? s.plain;
+    }
+    const raw = isRaw(base) && PACKS[code].feel === undefined && !FILM.has(code);
+    if (COATED.has(code)) for (const [, material] of body.skins) Object.assign(material, raw ? { clearcoat: 0, roughness: 0.9, bumpScale: 0.6 } : { clearcoat: 0.3, roughness: 0.55, bumpScale: 0.12 });
+    for (const [material, pick] of body.tints) {
+      material.color = new Color(pick(tones));
+      const map = raw && material.roughness >= 0.6 ? rawPaper() : null;
+      if (material.map !== map) Object.assign(material, { map, needsUpdate: true });
+    }
+    return body;
+  };
   return {
+    stand,
     draw: (ctx, w, h, yaw, pitch) => {
       const began = performance.now();
-      let body = s.bodies.get(code);
-      if (!body) {
-        body = bodyFor(code, doc);
-        s.bodies.set(code, body);
-        s.scene.add(body.group);
-      }
-      for (const b of s.bodies.values()) b.group.visible = b === body;
-      for (const [side, material] of body.skins) {
-        const skin = skins.get(side);
-        material.map = skin?.print ?? null;
-        material.metalnessMap = material.roughnessMap = skin?.shine ?? s.plain;
-      }
-      for (const [material, pick] of body.tints) material.color = new Color(pick(tones));
+      const body = stand();
+      body.group.visible = true;
       body.group.rotation.y = yaw;
 
       const { reach, height } = body;
