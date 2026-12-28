@@ -309,6 +309,22 @@ export const PlayIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const ChatIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 5h16v11H9.5L5.5 19.500V16H4z" />
+  </Icon>
+);
+export const ClipIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="m20 11-8.500 8.500a5 5 0 0 1-7-7L13 4a3.400 3.400 0 0 1 5 5l-8.500 8.500A1.700 1.700 0 0 1 7 15l8-8" />
+  </Icon>
+);
+/** Points to the end of a left-to-right line; mirror it in Arabic. */
+export const SendIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 5.500 20.500 12 4 18.500 6.500 12zM6.500 12h6" />
+  </Icon>
+);
 export const CalendarIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4" />

@@ -83,6 +83,8 @@ KINDS: dict[str, Kind] = {
     "order.started": Kind("orders", frozenset({"order_id"}), "order.updated"),
     "order.completed": Kind("orders", frozenset({"order_id"}), "order.updated"),
     "order.cancelled": Kind("orders", frozenset({"order_id"}), "order.updated"),
+    # A message from the other party: one until it is read (orders.messages).
+    "order.message": Kind("orders", frozenset({"order_id"}), "order.updated"),
     "order.completion_requested": Kind(
         "orders", frozenset({"order_id"}), "order.updated"
     ),

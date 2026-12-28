@@ -6984,6 +6984,182 @@
         "title": "OrderItemRead",
         "type": "object"
       },
+      "OrderMessageCreate": {
+        "additionalProperties": false,
+        "description": "A text, a file of the sender's organization (uploaded first, purpose\n``general``), or both.",
+        "properties": {
+          "body": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Body",
+            "type": "string"
+          },
+          "file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Id"
+          }
+        },
+        "title": "OrderMessageCreate",
+        "type": "object"
+      },
+      "OrderMessageFile": {
+        "properties": {
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_id",
+          "filename",
+          "content_type",
+          "size_bytes"
+        ],
+        "title": "OrderMessageFile",
+        "type": "object"
+      },
+      "OrderMessagePage": {
+        "description": "Oldest first. ``read_by_other``: the last ``seq`` anyone on the other\nside has read.",
+        "properties": {
+          "can_send": {
+            "title": "Can Send",
+            "type": "boolean"
+          },
+          "has_older": {
+            "title": "Has Older",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrderMessageRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "read_by_other": {
+            "title": "Read By Other",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "not_started",
+              "open",
+              "closed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "can_send",
+          "read_by_other",
+          "has_older",
+          "items"
+        ],
+        "title": "OrderMessagePage",
+        "type": "object"
+      },
+      "OrderMessageRead": {
+        "properties": {
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderMessageFile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sender_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sender Name"
+          },
+          "sent_at": {
+            "format": "date-time",
+            "title": "Sent At",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "side": {
+            "enum": [
+              "buyer",
+              "factory"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "side",
+          "sender_name",
+          "body",
+          "file",
+          "sent_at"
+        ],
+        "title": "OrderMessageRead",
+        "type": "object"
+      },
+      "OrderMessagesSeen": {
+        "additionalProperties": false,
+        "properties": {
+          "seq": {
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq"
+        ],
+        "title": "OrderMessagesSeen",
+        "type": "object"
+      },
       "OrderPage": {
         "properties": {
           "items": {
@@ -7628,6 +7804,46 @@
         "title": "OrderTransition",
         "type": "object"
       },
+      "OrderUnread": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "order_id",
+          "count"
+        ],
+        "title": "OrderUnread",
+        "type": "object"
+      },
+      "OrderUnreadRead": {
+        "properties": {
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/OrderUnread"
+            },
+            "title": "Orders",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "orders"
+        ],
+        "title": "OrderUnreadRead",
+        "type": "object"
+      },
       "OrgType": {
         "enum": [
           "buyer",
@@ -7853,6 +8069,735 @@
           "ready_to_submit"
         ],
         "title": "Overview",
+        "type": "object"
+      },
+      "OwnerActivity": {
+        "description": "Each list holds the newest ``limit`` rows; the counts are of all.",
+        "properties": {
+          "design_count": {
+            "title": "Design Count",
+            "type": "integer"
+          },
+          "designs": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerDesign"
+            },
+            "title": "Designs",
+            "type": "array"
+          },
+          "file_bytes": {
+            "title": "File Bytes",
+            "type": "integer"
+          },
+          "file_count": {
+            "title": "File Count",
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "has_brand_kit": {
+            "title": "Has Brand Kit",
+            "type": "boolean"
+          },
+          "invitation_count": {
+            "title": "Invitation Count",
+            "type": "integer"
+          },
+          "invitations": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerInvitation"
+            },
+            "title": "Invitations",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "order_count": {
+            "title": "Order Count",
+            "type": "integer"
+          },
+          "order_value": {
+            "title": "Order Value",
+            "type": "string"
+          },
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerOrderRow"
+            },
+            "title": "Orders",
+            "type": "array"
+          },
+          "rfq_counts": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerStatusCount"
+            },
+            "title": "Rfq Counts",
+            "type": "array"
+          },
+          "rfqs": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerRfq"
+            },
+            "title": "Rfqs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "limit",
+          "order_count",
+          "order_value",
+          "orders",
+          "rfq_counts",
+          "rfqs",
+          "invitation_count",
+          "invitations",
+          "design_count",
+          "designs",
+          "has_brand_kit",
+          "file_count",
+          "file_bytes",
+          "files"
+        ],
+        "title": "OwnerActivity",
+        "type": "object"
+      },
+      "OwnerAttentionOrder": {
+        "properties": {
+          "buyer_name": {
+            "title": "Buyer Name",
+            "type": "string"
+          },
+          "factory_name": {
+            "title": "Factory Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "waiting_for": {
+            "enum": [
+              "confirmation",
+              "completion"
+            ],
+            "title": "Waiting For",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "title",
+          "buyer_name",
+          "factory_name",
+          "waiting_for",
+          "since"
+        ],
+        "title": "OwnerAttentionOrder",
+        "type": "object"
+      },
+      "OwnerAttentionRfq": {
+        "properties": {
+          "buyer_name": {
+            "title": "Buyer Name",
+            "type": "string"
+          },
+          "buyer_org_id": {
+            "format": "uuid",
+            "title": "Buyer Org Id",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "buyer_org_id",
+          "number",
+          "title",
+          "buyer_name",
+          "since"
+        ],
+        "title": "OwnerAttentionRfq",
+        "type": "object"
+      },
+      "OwnerDesign": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "updated_at"
+        ],
+        "title": "OwnerDesign",
+        "type": "object"
+      },
+      "OwnerFile": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "purpose",
+          "size_bytes",
+          "created_at"
+        ],
+        "title": "OwnerFile",
+        "type": "object"
+      },
+      "OwnerFunnel": {
+        "description": "Of the requests sent in the period, how many got this far.",
+        "properties": {
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "integer"
+          },
+          "ordered": {
+            "title": "Ordered",
+            "type": "integer"
+          },
+          "quoted": {
+            "title": "Quoted",
+            "type": "integer"
+          },
+          "sent": {
+            "title": "Sent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sent",
+          "quoted",
+          "ordered",
+          "confirmed",
+          "completed"
+        ],
+        "title": "OwnerFunnel",
+        "type": "object"
+      },
+      "OwnerInvitation": {
+        "description": "``total`` is null until the quotation was submitted.",
+        "properties": {
+          "buyer_name": {
+            "title": "Buyer Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invited_at": {
+            "format": "date-time",
+            "title": "Invited At",
+            "type": "string"
+          },
+          "quotation_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotation Status"
+          },
+          "rfq_id": {
+            "format": "uuid",
+            "title": "Rfq Id",
+            "type": "string"
+          },
+          "rfq_number": {
+            "title": "Rfq Number",
+            "type": "integer"
+          },
+          "rfq_title": {
+            "title": "Rfq Title",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "required": [
+          "id",
+          "rfq_id",
+          "rfq_number",
+          "rfq_title",
+          "buyer_name",
+          "status",
+          "invited_at",
+          "quotation_status",
+          "total"
+        ],
+        "title": "OwnerInvitation",
+        "type": "object"
+      },
+      "OwnerOrderPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerOrderRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "OwnerOrderPage",
+        "type": "object"
+      },
+      "OwnerOrderPath": {
+        "properties": {
+          "chosen_at": {
+            "format": "date-time",
+            "title": "Chosen At",
+            "type": "string"
+          },
+          "factories_invited": {
+            "title": "Factories Invited",
+            "type": "integer"
+          },
+          "highest_total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highest Total"
+          },
+          "invited_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invited At"
+          },
+          "last_quotation_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Quotation At"
+          },
+          "lowest_total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest Total"
+          },
+          "messages": {
+            "title": "Messages",
+            "type": "integer"
+          },
+          "quotations": {
+            "title": "Quotations",
+            "type": "integer"
+          },
+          "rfq_published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rfq Published At"
+          }
+        },
+        "required": [
+          "rfq_published_at",
+          "factories_invited",
+          "invited_at",
+          "quotations",
+          "lowest_total",
+          "highest_total",
+          "last_quotation_at",
+          "chosen_at",
+          "messages"
+        ],
+        "title": "OwnerOrderPath",
+        "type": "object"
+      },
+      "OwnerOrderRead": {
+        "properties": {
+          "buyer_org_id": {
+            "format": "uuid",
+            "title": "Buyer Org Id",
+            "type": "string"
+          },
+          "factory_org_id": {
+            "format": "uuid",
+            "title": "Factory Org Id",
+            "type": "string"
+          },
+          "order": {
+            "$ref": "#/components/schemas/StaffOrderRead"
+          },
+          "path": {
+            "$ref": "#/components/schemas/OwnerOrderPath"
+          }
+        },
+        "required": [
+          "order",
+          "buyer_org_id",
+          "factory_org_id",
+          "path"
+        ],
+        "title": "OwnerOrderRead",
+        "type": "object"
+      },
+      "OwnerOrderRow": {
+        "properties": {
+          "buyer_name": {
+            "title": "Buyer Name",
+            "type": "string"
+          },
+          "buyer_org_id": {
+            "format": "uuid",
+            "title": "Buyer Org Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "factory_name": {
+            "title": "Factory Name",
+            "type": "string"
+          },
+          "factory_org_id": {
+            "format": "uuid",
+            "title": "Factory Org Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "pending_confirmation",
+              "confirmed",
+              "in_progress",
+              "completed",
+              "cancelled",
+              "declined"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "title",
+          "buyer_org_id",
+          "buyer_name",
+          "factory_org_id",
+          "factory_name",
+          "total",
+          "status",
+          "created_at"
+        ],
+        "title": "OwnerOrderRow",
+        "type": "object"
+      },
+      "OwnerOverview": {
+        "description": "``order_value``: what buyers and factories agreed on, without the\ndeclined and cancelled orders. It is not Packly's income.",
+        "properties": {
+          "funnel": {
+            "$ref": "#/components/schemas/OwnerFunnel"
+          },
+          "new_buyers": {
+            "title": "New Buyers",
+            "type": "integer"
+          },
+          "new_factories": {
+            "title": "New Factories",
+            "type": "integer"
+          },
+          "order_value": {
+            "title": "Order Value",
+            "type": "string"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "orders_completed": {
+            "title": "Orders Completed",
+            "type": "integer"
+          },
+          "orders_ended": {
+            "title": "Orders Ended",
+            "type": "integer"
+          },
+          "period": {
+            "enum": [
+              "today",
+              "week",
+              "month",
+              "all"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "server_time": {
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
+          },
+          "waiting_orders": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerAttentionOrder"
+            },
+            "title": "Waiting Orders",
+            "type": "array"
+          },
+          "waiting_rfqs": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerAttentionRfq"
+            },
+            "title": "Waiting Rfqs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "period",
+          "order_value",
+          "orders",
+          "orders_completed",
+          "orders_ended",
+          "new_buyers",
+          "new_factories",
+          "funnel",
+          "waiting_orders",
+          "waiting_rfqs",
+          "server_time"
+        ],
+        "title": "OwnerOverview",
+        "type": "object"
+      },
+      "OwnerRfq": {
+        "description": "A draft is listed by these fields only; its contents are not shown.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invited": {
+            "title": "Invited",
+            "type": "integer"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "quotations": {
+            "title": "Quotations",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "published",
+              "closed",
+              "awarded",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "title",
+          "status",
+          "created_at",
+          "published_at",
+          "invited",
+          "quotations"
+        ],
+        "title": "OwnerRfq",
+        "type": "object"
+      },
+      "OwnerStatusCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "count"
+        ],
+        "title": "OwnerStatusCount",
         "type": "object"
       },
       "OwnershipTransferCreate": {
@@ -13660,6 +14605,463 @@
         "summary": "Readiness",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/v1/admin/activity": {
+      "get": {
+        "operationId": "get_overview_v1_admin_activity_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "month",
+              "enum": [
+                "today",
+                "week",
+                "month",
+                "all"
+              ],
+              "title": "Period",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerOverview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden (not a staff owner)"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Overview",
+        "tags": [
+          "Admin - Activity"
+        ]
+      }
+    },
+    "/v1/admin/activity/orders": {
+      "get": {
+        "description": "Every order on the platform, newest first.",
+        "operationId": "list_all_orders_v1_admin_activity_orders_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "today",
+                "week",
+                "month",
+                "all"
+              ],
+              "title": "Period",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending_confirmation",
+                    "confirmed",
+                    "in_progress",
+                    "completed",
+                    "cancelled",
+                    "declined"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerOrderPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden (not a staff owner)"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List All Orders",
+        "tags": [
+          "Admin - Activity"
+        ]
+      }
+    },
+    "/v1/admin/activity/orders/{order_id}": {
+      "get": {
+        "description": "One order and the steps that led to it.",
+        "operationId": "get_order_path_v1_admin_activity_orders__order_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerOrderRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden (not a staff owner)"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Order Path",
+        "tags": [
+          "Admin - Activity"
+        ]
+      }
+    },
+    "/v1/admin/activity/orders/{order_id}/messages": {
+      "get": {
+        "description": "The conversation, to look into a problem. Nothing is marked as read.",
+        "operationId": "read_order_messages_v1_admin_activity_orders__order_id__messages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderMessagePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden (not a staff owner)"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Order Messages",
+        "tags": [
+          "Admin - Activity"
+        ]
+      }
+    },
+    "/v1/admin/activity/orders/{order_id}/messages/files/{file_id}/content": {
+      "get": {
+        "operationId": "download_order_message_file_v1_admin_activity_orders__order_id__messages_files__file_id__content_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {},
+              "image/jpeg": {},
+              "image/png": {}
+            },
+            "description": "The file, as an attachment."
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden (not a staff owner)"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "409": {
+            "description": "file_not_scanned"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download Order Message File",
+        "tags": [
+          "Admin - Activity"
+        ]
+      }
+    },
+    "/v1/admin/activity/organizations/{org_id}": {
+      "get": {
+        "description": "Everything one organization did: requests (drafts by title only),\nquotations, orders, designs and files.",
+        "operationId": "get_organization_activity_v1_admin_activity_organizations__org_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerActivity"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden (not a staff owner)"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Organization Activity",
+        "tags": [
+          "Admin - Activity"
         ]
       }
     },
@@ -20108,6 +21510,67 @@
         ]
       }
     },
+    "/v1/organizations/{org_id}/order-messages/unread": {
+      "get": {
+        "description": "The caller's unread messages, for the menu and the order list.",
+        "operationId": "unread_messages_v1_organizations__org_id__order_messages_unread_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderUnreadRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Unread Messages",
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
     "/v1/organizations/{org_id}/orders": {
       "get": {
         "description": "E34: the organization's orders as buyer or factory, newest first.",
@@ -20677,6 +22140,325 @@
           }
         ],
         "summary": "Download Document",
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/orders/{order_id}/messages": {
+      "get": {
+        "operationId": "list_messages_v1_organizations__org_id__orders__order_id__messages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderMessagePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Messages",
+        "tags": [
+          "Orders"
+        ]
+      },
+      "post": {
+        "description": "Answers with the newest messages, the new one included.",
+        "operationId": "send_message_v1_organizations__org_id__orders__order_id__messages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderMessageCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderMessagePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "409": {
+            "description": "order_state"
+          },
+          "422": {
+            "description": "validation_error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Send Message",
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/orders/{order_id}/messages/files/{file_id}/content": {
+      "get": {
+        "description": "Audited (``order.document_viewed``) before the bytes are sent.",
+        "operationId": "download_message_file_v1_organizations__org_id__orders__order_id__messages_files__file_id__content_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {},
+              "image/jpeg": {},
+              "image/png": {}
+            },
+            "description": "The file, as an attachment."
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "409": {
+            "description": "file_not_scanned"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download Message File",
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/orders/{order_id}/messages/seen": {
+      "post": {
+        "description": "The caller has the conversation open and has read up to ``seq``.",
+        "operationId": "mark_messages_seen_v1_organizations__org_id__orders__order_id__messages_seen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderMessagesSeen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Mark Messages Seen",
         "tags": [
           "Orders"
         ]

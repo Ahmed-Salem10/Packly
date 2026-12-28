@@ -49,6 +49,11 @@ m55 = _load(
 # Reminder correctness fix: the delivery ledger references rfq_invitations
 # (M5.2), so every round trip through M5.2 takes it down first and back last.
 m56 = _load(MIGRATION.with_name("d6a4c8e2f5b1_reminder_deliveries.py"), "m56_for_test")
+
+# Messages between the two parties: its tables reference the orders.
+messages = _load(
+    MIGRATION.with_name("c7b1e5a3d9f2_order_messages.py"), "messages_for_test"
+)
 # Packly Studio: its links hold the RFQ tables, so it goes first and returns last.
 studio = _load(MIGRATION.with_name("c1f7a4d9e3b8_packly_studio.py"), "studio_for_test")
 # The buyer's contact is on the RFQ table itself: first down, last up.
@@ -602,6 +607,7 @@ async def test_downgrade_then_upgrade_restores_every_object(db_session):
         )
         return {r[0] for r in rows}
 
+    await _run(db_session, messages.downgrade)
     await _run(db_session, contact.downgrade)
     await _run(db_session, studio.downgrade)
     await _run(db_session, m56.downgrade)
@@ -628,6 +634,7 @@ async def test_downgrade_then_upgrade_restores_every_object(db_session):
     await _run(db_session, m56.upgrade)
     await _run(db_session, studio.upgrade)
     await _run(db_session, contact.upgrade)
+    await _run(db_session, messages.upgrade)
     assert await present() == set(tables)
     triggers = await db_session.scalar(
         sa.text(

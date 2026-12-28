@@ -7,7 +7,7 @@ import { PASSWORD, expectAccessible, freshEmail, readCode } from "./helpers";
 
 test("a visitor's brand follows them into their account and a request", async ({ page }) => {
   // Without a graphics card, as in CI, the pictures alone take a minute or more.
-  test.setTimeout(240_000);
+  test.setTimeout(process.env.SHOTS ? 480_000 : 300_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
@@ -85,6 +85,44 @@ test("a visitor's brand follows them into their account and a request", async ({
   await page.goto(`/o/${org}`);
   await page.getByRole("navigation", { name: "التنقل الرئيسي" }).getByRole("link", { name: "شكّل براندك" }).click();
   await expect(page.getByRole("link", { name: "حسابي" })).toBeVisible();
+
+  // A finished design: its picture, with the name on it, goes with the request.
+  await page.goto("/start");
+  await page.getByLabel("اسم مشروعك").fill("سكّرة");
+  await page.getByRole("button", { name: "وريني الأشكال" }).click();
+  await page.getByRole("button", { name: /تصميم كمان/ }).click();
+  await page.getByRole("button", { name: "علبة شوكولاتة" }).click();
+  await expectAccessible(page, "start (finished designs)");
+  if (process.env.SHOTS) {
+    for (const [size, width, height] of [["desktop", 1366, 860], ["phone", 390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const [i, one] of (await page.getByRole("group", { name: /تصميم جاهز/ }).getByRole("button").all()).entries()) {
+        if (size === "phone" && i % 6) continue;
+        await one.click();
+        await page.waitForTimeout(700);
+        await page.screenshot({ path: `${process.env.SHOTS}/${size}-${String(i).padStart(2, "0")}.png` });
+      }
+      await page.getByRole("button", { name: "علبة شوكولاتة" }).click();
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+  }
+  await page.getByRole("button", { name: "كمّل بالشكل ده" }).click();
+  await expect(page.getByRole("img", { name: "علبة شوكولاتة باسم سكّرة" })).toBeVisible();
+  const picture = page.waitForEvent("download");
+  await page.getByRole("button", { name: "نزّل الصورة" }).click();
+  expect((await picture).suggestedFilename()).toBe("packly-design.png");
+  await page.getByRole("button", { name: "500", exact: true }).click();
+  await expectAccessible(page, "start (finished design, share)");
+  await page.getByRole("button", { name: "اطلب سعر للتغليف ده" }).click();
+  await expect(page.getByRole("img", { name: "علبة شوكولاتة باسم سكّرة" })).toBeVisible();
+  await page.getByRole("button", { name: "احفظ وكمّل طلب السعر" }).click();
+  await expect(send).toBeEnabled({ timeout: 20_000 });
+  await send.click();
+  await expect(page).toHaveURL(/\/rfqs\/new$/, { timeout: 30_000 });
+  await page.getByRole("button", { name: "المواصفات" }).click();
+  await page.getByRole("checkbox", { name: "مش متأكد، محتاج مساعدة من المصنع" }).check();
+  await page.getByRole("button", { name: "الملفات والتسليم" }).click();
+  await expect(page.getByText("packly-design.png").first()).toBeVisible();
 
   // The other ending: the same brand opens in Studio to be changed by hand.
   await page.goto("/start");

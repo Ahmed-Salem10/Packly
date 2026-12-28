@@ -75,6 +75,8 @@ export function notificationText(n: AppNotification): NotificationText {
       return order(n, "طلب المصنع تأكيد اكتمال أمر الشراء.");
     case "order.completed":
       return order(n, "أكّد المشتري اكتمال أمر الشراء.");
+    case "order.message":
+      return order(n, "وصلتك رسالة جديدة على أمر شراء.");
     case "order.cancelled":
       return order(n, "أُلغي أمر شراء.");
     case "rfq.not_selected":

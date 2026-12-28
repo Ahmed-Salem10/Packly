@@ -38,6 +38,121 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Overview */
+        get: operations["get_overview_v1_admin_activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/activity/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List All Orders
+         * @description Every order on the platform, newest first.
+         */
+        get: operations["list_all_orders_v1_admin_activity_orders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/activity/orders/{order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Order Path
+         * @description One order and the steps that led to it.
+         */
+        get: operations["get_order_path_v1_admin_activity_orders__order_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/activity/orders/{order_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Order Messages
+         * @description The conversation, to look into a problem. Nothing is marked as read.
+         */
+        get: operations["read_order_messages_v1_admin_activity_orders__order_id__messages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/activity/orders/{order_id}/messages/files/{file_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Order Message File */
+        get: operations["download_order_message_file_v1_admin_activity_orders__order_id__messages_files__file_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/activity/organizations/{org_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Organization Activity
+         * @description Everything one organization did: requests (drafts by title only),
+         *     quotations, orders, designs and files.
+         */
+        get: operations["get_organization_activity_v1_admin_activity_organizations__org_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/audit-events": {
         parameters: {
             query?: never;
@@ -1646,6 +1761,26 @@ export interface paths {
         patch: operations["change_member_role_v1_organizations__org_id__members__user_id__patch"];
         trace?: never;
     };
+    "/v1/organizations/{org_id}/order-messages/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Unread Messages
+         * @description The caller's unread messages, for the menu and the order list.
+         */
+        get: operations["unread_messages_v1_organizations__org_id__order_messages_unread_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{org_id}/orders": {
         parameters: {
             query?: never;
@@ -1784,6 +1919,67 @@ export interface paths {
         get: operations["download_document_v1_organizations__org_id__orders__order_id__documents__file_id__content_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/orders/{order_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Messages */
+        get: operations["list_messages_v1_organizations__org_id__orders__order_id__messages_get"];
+        put?: never;
+        /**
+         * Send Message
+         * @description Answers with the newest messages, the new one included.
+         */
+        post: operations["send_message_v1_organizations__org_id__orders__order_id__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/orders/{order_id}/messages/files/{file_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Message File
+         * @description Audited (``order.document_viewed``) before the bytes are sent.
+         */
+        get: operations["download_message_file_v1_organizations__org_id__orders__order_id__messages_files__file_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/orders/{order_id}/messages/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Messages Seen
+         * @description The caller has the conversation open and has read up to ``seq``.
+         */
+        post: operations["mark_messages_seen_v1_organizations__org_id__orders__order_id__messages_seen_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4848,6 +5044,79 @@ export interface components {
             /** Width Mm */
             width_mm: number | null;
         };
+        /**
+         * OrderMessageCreate
+         * @description A text, a file of the sender's organization (uploaded first, purpose
+         *     ``general``), or both.
+         */
+        OrderMessageCreate: {
+            /**
+             * Body
+             * @default
+             */
+            body: string;
+            /** File Id */
+            file_id?: string | null;
+        };
+        /** OrderMessageFile */
+        OrderMessageFile: {
+            /** Content Type */
+            content_type: string;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** Filename */
+            filename: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /**
+         * OrderMessagePage
+         * @description Oldest first. ``read_by_other``: the last ``seq`` anyone on the other
+         *     side has read.
+         */
+        OrderMessagePage: {
+            /** Can Send */
+            can_send: boolean;
+            /** Has Older */
+            has_older: boolean;
+            /** Items */
+            items: components["schemas"]["OrderMessageRead"][];
+            /** Read By Other */
+            read_by_other: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "not_started" | "open" | "closed";
+        };
+        /** OrderMessageRead */
+        OrderMessageRead: {
+            /** Body */
+            body: string | null;
+            file: components["schemas"]["OrderMessageFile"] | null;
+            /** Sender Name */
+            sender_name: string | null;
+            /**
+             * Sent At
+             * Format: date-time
+             */
+            sent_at: string;
+            /** Seq */
+            seq: number;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "buyer" | "factory";
+        };
+        /** OrderMessagesSeen */
+        OrderMessagesSeen: {
+            /** Seq */
+            seq: number;
+        };
         /** OrderPage */
         OrderPage: {
             /** Items */
@@ -5052,6 +5321,23 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** OrderUnread */
+        OrderUnread: {
+            /** Count */
+            count: number;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+        };
+        /** OrderUnreadRead */
+        OrderUnreadRead: {
+            /** Orders */
+            orders: components["schemas"]["OrderUnread"][];
+            /** Total */
+            total: number;
+        };
         /**
          * OrgType
          * @enum {string}
@@ -5137,6 +5423,326 @@ export interface components {
             required_done: number;
             /** Required Total */
             required_total: number;
+        };
+        /**
+         * OwnerActivity
+         * @description Each list holds the newest ``limit`` rows; the counts are of all.
+         */
+        OwnerActivity: {
+            /** Design Count */
+            design_count: number;
+            /** Designs */
+            designs: components["schemas"]["OwnerDesign"][];
+            /** File Bytes */
+            file_bytes: number;
+            /** File Count */
+            file_count: number;
+            /** Files */
+            files: components["schemas"]["OwnerFile"][];
+            /** Has Brand Kit */
+            has_brand_kit: boolean;
+            /** Invitation Count */
+            invitation_count: number;
+            /** Invitations */
+            invitations: components["schemas"]["OwnerInvitation"][];
+            /** Limit */
+            limit: number;
+            /** Order Count */
+            order_count: number;
+            /** Order Value */
+            order_value: string;
+            /** Orders */
+            orders: components["schemas"]["OwnerOrderRow"][];
+            /** Rfq Counts */
+            rfq_counts: components["schemas"]["OwnerStatusCount"][];
+            /** Rfqs */
+            rfqs: components["schemas"]["OwnerRfq"][];
+        };
+        /** OwnerAttentionOrder */
+        OwnerAttentionOrder: {
+            /** Buyer Name */
+            buyer_name: string;
+            /** Factory Name */
+            factory_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Number */
+            number: number;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Title */
+            title: string;
+            /**
+             * Waiting For
+             * @enum {string}
+             */
+            waiting_for: "confirmation" | "completion";
+        };
+        /** OwnerAttentionRfq */
+        OwnerAttentionRfq: {
+            /** Buyer Name */
+            buyer_name: string;
+            /**
+             * Buyer Org Id
+             * Format: uuid
+             */
+            buyer_org_id: string;
+            /** Number */
+            number: number;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Title */
+            title: string;
+        };
+        /** OwnerDesign */
+        OwnerDesign: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** OwnerFile */
+        OwnerFile: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Filename */
+            filename: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Purpose */
+            purpose: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /**
+         * OwnerFunnel
+         * @description Of the requests sent in the period, how many got this far.
+         */
+        OwnerFunnel: {
+            /** Completed */
+            completed: number;
+            /** Confirmed */
+            confirmed: number;
+            /** Ordered */
+            ordered: number;
+            /** Quoted */
+            quoted: number;
+            /** Sent */
+            sent: number;
+        };
+        /**
+         * OwnerInvitation
+         * @description ``total`` is null until the quotation was submitted.
+         */
+        OwnerInvitation: {
+            /** Buyer Name */
+            buyer_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Invited At
+             * Format: date-time
+             */
+            invited_at: string;
+            /** Quotation Status */
+            quotation_status: string | null;
+            /**
+             * Rfq Id
+             * Format: uuid
+             */
+            rfq_id: string;
+            /** Rfq Number */
+            rfq_number: number;
+            /** Rfq Title */
+            rfq_title: string;
+            /** Status */
+            status: string;
+            /** Total */
+            total: string | null;
+        };
+        /** OwnerOrderPage */
+        OwnerOrderPage: {
+            /** Items */
+            items: components["schemas"]["OwnerOrderRow"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** OwnerOrderPath */
+        OwnerOrderPath: {
+            /**
+             * Chosen At
+             * Format: date-time
+             */
+            chosen_at: string;
+            /** Factories Invited */
+            factories_invited: number;
+            /** Highest Total */
+            highest_total: string | null;
+            /** Invited At */
+            invited_at: string | null;
+            /** Last Quotation At */
+            last_quotation_at: string | null;
+            /** Lowest Total */
+            lowest_total: string | null;
+            /** Messages */
+            messages: number;
+            /** Quotations */
+            quotations: number;
+            /** Rfq Published At */
+            rfq_published_at: string | null;
+        };
+        /** OwnerOrderRead */
+        OwnerOrderRead: {
+            /**
+             * Buyer Org Id
+             * Format: uuid
+             */
+            buyer_org_id: string;
+            /**
+             * Factory Org Id
+             * Format: uuid
+             */
+            factory_org_id: string;
+            order: components["schemas"]["StaffOrderRead"];
+            path: components["schemas"]["OwnerOrderPath"];
+        };
+        /** OwnerOrderRow */
+        OwnerOrderRow: {
+            /** Buyer Name */
+            buyer_name: string;
+            /**
+             * Buyer Org Id
+             * Format: uuid
+             */
+            buyer_org_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Factory Name */
+            factory_name: string;
+            /**
+             * Factory Org Id
+             * Format: uuid
+             */
+            factory_org_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Number */
+            number: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending_confirmation" | "confirmed" | "in_progress" | "completed" | "cancelled" | "declined";
+            /** Title */
+            title: string;
+            /** Total */
+            total: string;
+        };
+        /**
+         * OwnerOverview
+         * @description ``order_value``: what buyers and factories agreed on, without the
+         *     declined and cancelled orders. It is not Packly's income.
+         */
+        OwnerOverview: {
+            funnel: components["schemas"]["OwnerFunnel"];
+            /** New Buyers */
+            new_buyers: number;
+            /** New Factories */
+            new_factories: number;
+            /** Order Value */
+            order_value: string;
+            /** Orders */
+            orders: number;
+            /** Orders Completed */
+            orders_completed: number;
+            /** Orders Ended */
+            orders_ended: number;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "today" | "week" | "month" | "all";
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+            /** Waiting Orders */
+            waiting_orders: components["schemas"]["OwnerAttentionOrder"][];
+            /** Waiting Rfqs */
+            waiting_rfqs: components["schemas"]["OwnerAttentionRfq"][];
+        };
+        /**
+         * OwnerRfq
+         * @description A draft is listed by these fields only; its contents are not shown.
+         */
+        OwnerRfq: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Invited */
+            invited: number;
+            /** Number */
+            number: number;
+            /** Published At */
+            published_at: string | null;
+            /** Quotations */
+            quotations: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "published" | "closed" | "awarded" | "cancelled";
+            /** Title */
+            title: string;
+        };
+        /** OwnerStatusCount */
+        OwnerStatusCount: {
+            /** Count */
+            count: number;
+            /** Status */
+            status: string;
         };
         /**
          * OwnershipTransferCreate
@@ -7028,6 +7634,375 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+        };
+    };
+    get_overview_v1_admin_activity_get: {
+        parameters: {
+            query?: {
+                period?: "today" | "week" | "month" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerOverview"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden (not a staff owner) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_all_orders_v1_admin_activity_orders_get: {
+        parameters: {
+            query?: {
+                period?: "today" | "week" | "month" | "all";
+                status?: ("pending_confirmation" | "confirmed" | "in_progress" | "completed" | "cancelled" | "declined") | null;
+                after?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerOrderPage"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden (not a staff owner) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_order_path_v1_admin_activity_orders__order_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerOrderRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden (not a staff owner) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_order_messages_v1_admin_activity_orders__order_id__messages_get: {
+        parameters: {
+            query?: {
+                before?: number | null;
+            };
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderMessagePage"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden (not a staff owner) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    download_order_message_file_v1_admin_activity_orders__order_id__messages_files__file_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                    "image/jpeg": unknown;
+                    "image/png": unknown;
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden (not a staff owner) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_organization_activity_v1_admin_activity_organizations__org_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerActivity"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden (not a staff owner) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -12281,6 +13256,65 @@ export interface operations {
             };
         };
     };
+    unread_messages_v1_organizations__org_id__order_messages_unread_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderUnreadRead"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_orders_v1_organizations__org_id__orders_get: {
         parameters: {
             query?: {
@@ -12727,6 +13761,269 @@ export interface operations {
             };
             /** @description file_not_scanned */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_messages_v1_organizations__org_id__orders__order_id__messages_get: {
+        parameters: {
+            query?: {
+                before?: number | null;
+            };
+            header?: never;
+            path: {
+                order_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderMessagePage"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    send_message_v1_organizations__org_id__orders__order_id__messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderMessageCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderMessagePage"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description order_state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    download_message_file_v1_organizations__org_id__orders__order_id__messages_files__file_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                file_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                    "image/jpeg": unknown;
+                    "image/png": unknown;
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description file_not_scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mark_messages_seen_v1_organizations__org_id__orders__order_id__messages_seen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderMessagesSeen"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

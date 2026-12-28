@@ -157,6 +157,10 @@ ORDER_EVENTS: dict[str, tuple[str, str]] = {
         "تم إلغاء أوردر على Packly",
         "تم إلغاء الأوردر {order}.",
     ),
+    "message": (
+        "رسالة جديدة على أوردر في Packly",
+        "وصلتك رسالة جديدة على الأوردر {order}.",
+    ),
     "completion_requested": (
         "مطلوب تأكيد اكتمال أوردر على Packly",
         "طلب المصنع منك تأكيد اكتمال الأوردر {order}.",

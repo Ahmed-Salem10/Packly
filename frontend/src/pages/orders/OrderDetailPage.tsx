@@ -6,8 +6,9 @@ import { api } from "../../api/http";
 import { FileDownload } from "../../components/FileCard";
 import { StatusTimeline } from "../../components/StatusTimeline";
 import { OrgLogo } from "../../components/OrgLogo";
-import { buttonClass, Card, Notice } from "../../components/ui";
+import { buttonClass, Card, Notice, cx } from "../../components/ui";
 import { formatCairo } from "../../features/cairoTime";
+import { OrderChatButton, OrderChatPanel, useWide } from "../../features/chat/OrderChat";
 import { saveBlob } from "../../features/files/ProtectedImage";
 import { ORDER_STATUS, reasonLabel } from "../../features/orders/labels";
 import { useOrder } from "../../features/orders/queries";
@@ -62,6 +63,9 @@ function Row({ label, value, strong = false }: { label: string; value: ReactNode
 function View({ orgId, order }: { orgId: string; order: Order }) {
   const [error, setError] = useState<string | null>(null);
   const buyer = order.role === "buyer";
+  // The two sides talk from the factory's confirmation on.
+  const chat = order.confirmed_at !== null;
+  const wide = useWide();
   const payment = [
     labelOf(PAYMENT_TERMS, order.payment_terms),
     order.deposit_percent ? `مقدم ${order.deposit_percent}٪` : null,
@@ -81,8 +85,8 @@ function View({ orgId, order }: { orgId: string; order: Order }) {
         setError(messageFor(e));
       });
   };
-  return (
-    <div className="flex flex-col gap-6">
+  const details = (
+    <div className="flex min-w-0 flex-col gap-6">
       <PageTitle
         icon={
           order.factory_org_id && (
@@ -108,12 +112,13 @@ function View({ orgId, order }: { orgId: string; order: Order }) {
             طلب التسعير
           </Link>
         )}
+        {chat && !wide && <OrderChatButton orgId={orgId} order={order} />}
       </div>
       {order.status === "pending_confirmation" && (
         <Notice tone="info">
           {buyer
-            ? "صدر أمر الشراء بالقيم المعروضة وينتظر تأكيد المصنع."
-            : "اختار المشتري عرضك، وصدر أمر الشراء بالقيم المعروضة كما هي."}
+            ? "صدر أمر الشراء بالقيم المعروضة وينتظر تأكيد المصنع. بعد التأكيد تقدر تكلّم المصنع من هنا."
+            : "اختار المشتري عرضك، وصدر أمر الشراء بالقيم المعروضة كما هي. بعد ما تأكّده تقدر تكلّم المشتري من هنا."}
         </Notice>
       )}
       {order.completion_requested_at && (order.status === "confirmed" || order.status === "in_progress") && (
@@ -301,6 +306,18 @@ function View({ orgId, order }: { orgId: string; order: Order }) {
           }))}
         />
       </Card>
+    </div>
+  );
+  const beside = chat && wide;
+  return (
+    // One tree for both: "تم: …" stays when the conversation appears.
+    <div className={cx("grid gap-6", beside ? "grid-cols-[minmax(0,1fr)_24rem]" : "grid-cols-[minmax(0,1fr)]")}>
+      {details}
+      {beside && (
+        <div>
+          <OrderChatPanel orgId={orgId} order={order} />
+        </div>
+      )}
     </div>
   );
 }

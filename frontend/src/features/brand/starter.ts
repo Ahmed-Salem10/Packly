@@ -156,13 +156,13 @@ function artOf(i: number, style: Brand["style"], way: Brand["way"]): Pick<Brand,
 export const choiceOf = (i: number, round: number, { style, first, way = "mix" }: Pick<Brand, "style" | "first"> & Partial<Pick<Brand, "way">> = { style: "natural", first: 0 }): Choice => ({
   color: (first + i + round * 4) % STYLES[style].colors.length, font: (i + round * 2) % 4, mark: at(MARKS, i + round * 3)[0], layout: at(LAYOUTS, i + round), ...artOf(i + round * 4, style, way),
 });
-export const START: Brand = { name: "", sells: "candles", style: "natural", first: 0, round: 0, pick: 0, way: "mix", ...choiceOf(0, 0), pack: "box", set: true, scene: null, quantity: null, step: "idea" };
+export const START: Brand = { name: "", sells: "candles", style: "natural", first: 0, round: 0, pick: 0, way: "mix", ...choiceOf(0, 0), pack: "box", set: true, scene: null, quantity: null, ready: null, step: "idea" };
 /** A start nobody planned: any other style, in any of its colours. */
 export function surprise(brand: Brand, random: () => number = Math.random): Partial<Brand> {
   const pick = <T,>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
   const style = pick((Object.keys(STYLES) as Brand["style"][]).filter((s) => s !== brand.style));
   const first = pick(STYLES[style].colors.map((_, i) => i));
-  return { style, first, round: 0, pick: 0, way: "mix", ...choiceOf(0, 0, { style, first }), art: pick(FIRST[style]), twist: pick([0, 1, 2, 3]), font: pick([0, 1, 2, 3]) };
+  return { style, first, round: 0, pick: 0, way: "mix", ...choiceOf(0, 0, { style, first }), art: pick(FIRST[style]), twist: pick([0, 1, 2, 3]), font: pick([0, 1, 2, 3]), ready: null };
 }
 
 export interface Look {

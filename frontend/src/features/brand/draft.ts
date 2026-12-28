@@ -31,6 +31,9 @@ export const PACK_CODES = [
 export const ART_CODES = ["plain", "waves", "shapes", "leaves", "flowers", "scene", "sun", "arches", "blocks", "stars", "liquid", "toss", "checks", "stripes", "dots", "ribbon", "khayameya", "egypt", "season", "lines", "marble", "palm", "sprig", "etching", "giant", "hem", "garden", "letters"] as const;
 /** Where the packaging is pictured; `studio` is a room in the brand's own colour, `wall` its colour and its name. */
 export const SCENE_CODES = ["studio", "wall", "cafe", "diner", "bar", "kitchen", "bakery", "souk", "shop", "shoes", "jewel", "vanity", "home", "flowers", "kids", "desk", "stock"] as const;
+/** Finished designs with a photograph of their own (`ready.ts`), the most different ones first. */
+export const READY_CODES = ["cookie", "gold", "nuts", "wave", "cafe", "donut", "palm", "navy", "spice", "panettone", "red", "tiles", "burger", "earth", "choco", "deer", "ritual", "mask"] as const;
+export type ReadyCode = (typeof READY_CODES)[number];
 export const brandSchema = z.object({
   name: z.string().max(18),
   sells: z.enum(SELL_CODES),
@@ -54,6 +57,8 @@ export const brandSchema = z.object({
   /** `null`: the one that suits the trade. Brands kept before it existed have none. */
   scene: z.enum(SCENE_CODES).nullable().default(null),
   quantity: z.int().positive().nullable(),
+  /** The finished design it follows; its picture goes with the request. */
+  ready: z.enum(READY_CODES).nullable().default(null),
   step: z.enum(["idea", "looks", "brand", "share"]),
 });
 export type Brand = z.infer<typeof brandSchema>;

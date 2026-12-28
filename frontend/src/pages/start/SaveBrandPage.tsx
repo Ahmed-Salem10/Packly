@@ -18,6 +18,7 @@ import { brandKey, designsKey } from "../../features/designs/queries";
 import { creatableTypes, rememberOrg } from "../../features/organizations/labels";
 import { messageFor, organizationLimitMessage } from "../../lib/messages";
 import { Picture } from "../tools/Picture";
+import { ReadyPicture } from "./ReadyDesigns";
 
 /** `/start/save`: the brand made on `/start` moves into the person's account. */
 export function SaveBrandPage() {
@@ -67,7 +68,7 @@ function Save({ me, brand }: { me: Me; brand: Brand }) {
       void queryClient.invalidateQueries({ queryKey: designsKey(orgId) });
       void queryClient.invalidateQueries({ queryKey: brandKey(orgId) });
       dropBrand();
-      await navigate(`/o/${orgId}/tools/designs/${designId}`, { replace: true, ...(brand.quantity === null ? {} : { state: { ask: { quantity: brand.quantity, shape: PACKS[brand.pack].name } } }) });
+      await navigate(`/o/${orgId}/tools/designs/${designId}`, { replace: true, ...(brand.quantity === null ? {} : { state: { ask: { quantity: brand.quantity, shape: PACKS[brand.pack].name, picture: saved.picture } } }) });
     } catch (err) {
       setFailure(organizationLimitMessage(err) ?? messageFor(err));
       setSaving(false);
@@ -89,7 +90,11 @@ function Save({ me, brand }: { me: Me; brand: Brand }) {
       </div>
       <Card className="p-6">
         <form noValidate onSubmit={(e) => void submit(e)} className="flex flex-col gap-5">
-          <Picture label={`براند ${brand.name.trim()} على التغليف`} draw={draw} className="h-64 w-full overflow-hidden rounded-card" />
+          {brand.ready ? (
+            <ReadyPicture code={brand.ready} look={lookOf(brand)} fonts={0} className="aspect-[4/3] w-full overflow-hidden rounded-card" />
+          ) : (
+            <Picture label={`براند ${brand.name.trim()} على التغليف`} draw={draw} className="h-64 w-full overflow-hidden rounded-card" />
+          )}
           {failure && <Notice tone="error">{failure}</Notice>}
           {none && <TextField label="اسم المنشأة" autoComplete="organization" maxLength={100} value={name} disabled={saving} onChange={(e) => { setName(e.currentTarget.value); }} />}
           {orgs.length > 1 && !none && (
