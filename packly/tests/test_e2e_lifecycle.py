@@ -236,7 +236,8 @@ async def _oid(name: str) -> int | None:
 
 
 def _seed_size() -> int:
-    """Rows the vocabulary migration (M0, Phase 4) seeds: reference data."""
+    """Rows the migrations seed: M0 (Phase 4), and the material ``not_sure``
+    (a4e9c2d7f5b8)."""
     path = (
         Path(__file__).resolve().parents[1]
         / "migrations"
@@ -247,7 +248,7 @@ def _seed_size() -> int:
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return len(module.seed_rows())
+    return len(module.seed_rows()) + 1
 
 
 # Tables a fresh database holds rows in: only migration-seeded reference data.
