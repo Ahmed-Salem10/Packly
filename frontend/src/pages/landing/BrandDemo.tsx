@@ -8,6 +8,7 @@ import { useInView } from "../../lib/useInView";
 import { BrandStage } from "../start/BrandStage";
 
 const SHOWN: Pick<Brand, "style" | "pack" | "sells">[] = [
+  { style: "natural", pack: "takeaway", sells: "coffee" },
   { style: "retro", pack: "sandwich_box", sells: "sandwiches" },
   { style: "bold", pack: "bag", sells: "clothes" },
   { style: "cute", pack: "cup", sells: "coffee" },

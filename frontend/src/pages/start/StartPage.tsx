@@ -2,27 +2,34 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useAuth } from "../../auth/AuthProvider";
-import { BrandLockup } from "../../components/BrandLogo";
+import { StudioLockup } from "../../components/StudioLogo";
 import { cx } from "../../components/ui";
+import { ARTS, ART_NAMES, WAYS } from "../../features/brand/arts";
+import type { Art } from "../../features/brand/arts";
 import type { Brand } from "../../features/brand/draft";
 import { SAVE_PATH, keepBrand, readBrand } from "../../features/brand/draft";
 import { iconOf } from "../../features/brand/icons";
 import type { PackCode } from "../../features/brand/packs";
-import { GROUPS, PACKS, SELLS, packsFor } from "../../features/brand/packs";
+import { GROUPS, KINDS, PACKS, SELLS, packsFor } from "../../features/brand/packs";
 import { drawGround, modelOf } from "../../features/brand/render";
 import { drawPlace, placesOf, setOf } from "../../features/brand/set";
+import { photograph } from "../../features/brand/photo";
+import type { PlaceCode, SceneCode } from "../../features/brand/scenes";
+import { SCENES, castOf, placesFor, sceneOf, shareFile } from "../../features/brand/scenes";
 import { SPRING, calm, confetti, fitCanvas, play } from "../../features/brand/stage";
 import type { Look } from "../../features/brand/starter";
 import {
-  MARKS, QUANTITIES, START, STEPS, STYLES, choiceOf, drawMark, facesOf, fontName, lookOf, packaging, shareFile, surprise,
+  MARKS, NO_IMAGES, QUANTITIES, START, STEPS, STYLES, choiceOf, drawMark, facesOf, fontName, lookOf, packaging, surprise,
 } from "../../features/brand/starter";
 import { dressed, readable, worldOf } from "../../features/brand/world";
 import { saveFile } from "../../features/designs/exportDesign";
+import { drawSide } from "../../features/designs/draw";
 import { fontOf, loadFonts } from "../../features/designs/fonts";
 import { contrast } from "../../features/designs/model";
 import { useDarkOnly } from "../../lib/theme";
 import { Picture, useArea } from "../tools/Picture";
 import { BrandStage } from "./BrandStage";
+import { Intro } from "./Intro";
 
 const spring = "transition-[transform,background-color,color,border-color] duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] active:scale-[.94] active:duration-75";
 const go = cx(spring, "inline-flex min-h-14 flex-1 basis-32 items-center justify-center whitespace-nowrap rounded-full bg-primary px-4 text-title font-bold text-on-primary hover:scale-[1.02] hover:bg-primary-hover");
@@ -42,12 +49,18 @@ export function StartPage() {
   const [paused, setPaused] = useState(false);
   const [error, setError] = useState<"name" | "quantity" | null>(null);
   const [fonts, setFonts] = useState(0);
+  // Drawing all the packaging is heavy: it waits for a still moment of the entrance.
+  const [drawn, setDrawn] = useState(false);
+  const drawPage = useCallback(() => { setDrawn(true); }, []);
   const section = useRef<HTMLElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
   const shownStep = useRef(brand.step);
   const look = lookOf(brand);
-  const group = useMemo(() => setOf(brand.sells), [brand.sells]);
+  const last = brand.step === "share";
+  const scene = last ? sceneOf(brand) : "wall";
+  // A photograph has room for more than the wall.
+  const group = useMemo(() => (scene === "wall" ? setOf(brand.sells) : castOf(brand.sells, scene)), [brand.sells, scene]);
   const set = (change: Partial<Brand>) => {
     setError(null);
     setBrand((b) => ({ ...b, ...change }));
@@ -106,26 +119,28 @@ export function StartPage() {
       style={dressed(worldOf(look))}
       className="relative flex min-h-dvh flex-col overflow-x-clip bg-surface-lowest text-on-surface wide:h-dvh wide:flex-row-reverse wide:overflow-hidden [@media(min-height:32rem)]:h-dvh [@media(min-height:32rem)]:overflow-hidden"
     >
+      <Intro wall={worldOf(look).wall} onQuiet={drawPage} />
+      {drawn && <>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:rounded-control focus:bg-surface-lowest focus:px-4 focus:py-2">
         تخطي إلى المحتوى
       </a>
-      {/* On a phone the share picture takes the packaging's place. */}
       <BrandStage
         look={look}
         pack={brand.pack}
         set={brand.set ? group : null}
+        scene={scene}
         onPick={(pack) => { set({ pack, set: false }); }}
         paused={paused}
-        onPause={brand.set ? undefined : setPaused}
+        onPause={brand.set || scene !== "wall" ? undefined : setPaused}
         head={52}
-        className={cx("h-[47svh] shrink-0 pb-6 wide:flex wide:h-auto wide:min-w-0 wide:flex-1 wide:pb-0", brand.step === "share" && "hidden")}
+        className={cx("h-[47svh] shrink-0 pb-6 wide:flex wide:h-auto wide:min-w-0 wide:flex-1 wide:pb-0")}
       >
         <span aria-hidden="true" className="absolute inset-x-0 -bottom-px h-6 rounded-t-[1.75rem] bg-surface-lowest transition-colors duration-500 wide:hidden" />
       </BrandStage>
       {/* Not positioned, so that on a phone the header can sit on the wall. */}
-      <div ref={panel} className={cx("z-[1] flex min-h-0 flex-1 scroll-pb-24 flex-col gap-4 overflow-y-auto bg-surface-lowest px-4 transition-colors duration-500 [scrollbar-width:thin] wide:w-[27rem] wide:flex-none wide:px-7 wide:pt-5", brand.step === "share" && "pt-16")}>
-        <header className={cx("absolute inset-x-4 top-2 z-10 flex items-center justify-between gap-4 wide:static wide:[--color-navy:var(--color-on-surface)] wide:[--head:var(--color-on-surface)]", brand.step === "share" ? "[--head:var(--color-on-surface)]" : "[--color-navy:var(--on-wall)] [--head:var(--on-wall)]")}>
-          <Link to="/" className="rounded-control" aria-label="Packly، الرئيسية"><BrandLockup /></Link>
+      <div ref={panel} className={cx("z-[1] flex min-h-0 flex-1 scroll-pb-24 flex-col gap-4 overflow-y-auto bg-surface-lowest px-4 transition-colors duration-500 [scrollbar-width:thin] wide:w-[27rem] wide:flex-none wide:px-7 wide:pt-5")}>
+        <header className={cx("absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-4 px-4 pt-2 wide:static wide:bg-none wide:p-0 wide:[--color-navy:var(--color-on-surface)] wide:[--head:var(--color-on-surface)]", scene === "wall" || scene === "studio" ? "[--color-navy:var(--on-wall)] [--head:var(--on-wall)]" : "bg-linear-to-b from-black/75 to-transparent pb-6 [--color-navy:#ffffff] [--head:#ffffff]")}>
+          <Link to="/" className="rounded-control" aria-label="Packly Studio، الرئيسية"><StudioLockup /></Link>
           <Link to={status === "signed_in" ? "/" : "/login"} className="inline-flex min-h-11 items-center text-label font-semibold text-[var(--head)] underline-offset-4 hover:underline">
             {status === "signed_in" ? "حسابي" : "تسجيل الدخول"}
           </Link>
@@ -159,8 +174,8 @@ export function StartPage() {
                 {error === "name" && <p id="brand-name-error" className="text-body text-error">اكتب اسم مشروعك الأول، عشان نحفظ البراند بيه.</p>}
               </div>
               <Trades value={brand.sells} onPick={(sells) => { set({ sells, pack: SELLS[sells].packs[0] ?? brand.pack, set: true }); }} />
-              <Styles value={brand.style} color={brand.color} onPick={(style) => { set({ style, first: 0, round: 0, pick: 0, ...choiceOf(0, 0, { style, first: 0 }) }); }} />
-              <Swatches legend="لونك إيه؟" style={brand.style} value={brand.color} onPick={(first) => { set({ first, round: 0, pick: 0, ...choiceOf(0, 0, { style: brand.style, first }), font: brand.font }); }} />
+              <Styles value={brand.style} color={brand.color} onPick={(style) => { set({ style, first: 0, round: 0, pick: 0, ...choiceOf(0, 0, { style, first: 0, way: brand.way }) }); }} />
+              <Swatches legend="لونك إيه؟" style={brand.style} value={brand.color} onPick={(first) => { set({ first, round: 0, pick: 0, ...choiceOf(0, 0, { style: brand.style, first }), font: brand.font, art: brand.art, twist: brand.twist }); }} />
               <Packs key={brand.sells} look={look} sells={brand.sells} group={group} value={brand.set ? null : brand.pack} fonts={fonts} onPick={(pack) => { set(pack ? { pack, set: false } : { set: true }); }} />
               <Actions>
                 <button type="button" className={go} onClick={() => { set({ step: "looks" }); }}>وريني الأشكال</button>
@@ -169,11 +184,12 @@ export function StartPage() {
             </Step>
           )}
           {brand.step === "looks" && (
-            <Step ref={section} title="أنهي واحد شبهك؟" text="اختار الأقرب ليك، وبعدها تقدر تغيّر فيه براحتك.">
+            <Step ref={section} title="أنهي واحد شبهك؟" text="اختار اتجاهك، وبعده الشكل الأقرب ليك.">
+              <Chips legend="اتجاهك إيه؟" items={WAY_ITEMS} oneLine value={brand.way} onPick={(way) => { set({ way, round: 0, pick: 0, ...choiceOf(0, 0, { ...brand, way }) }); }} />
               <div role="group" aria-label="الأشكال" className="grid grid-cols-2 gap-3">
                 {[0, 1, 2, 3].map((i) => (
                   <LookCard
-                    key={`${brand.round}-${i}`}
+                    key={`${brand.way}-${brand.round}-${i}`}
                     index={i}
                     look={lookOf(brand, choiceOf(i, brand.round, brand))}
                     pack={brand.pack}
@@ -192,34 +208,38 @@ export function StartPage() {
           {brand.step === "brand" && (
             <Step ref={section} title="ده براندك.">
               <Sheet look={look} fonts={fonts} />
+              <Prints look={look} fonts={fonts} onPick={(art, twist) => { set({ art, twist }); }} />
               <Swatches legend="غيّر الألوان" style={brand.style} value={brand.color} onPick={(color) => { set({ color }); }} />
               <Chips legend="غيّر الخط" items={facesOf(brand).map((f, i) => [i, <span key={f} style={{ font: fontOf(f, true, 20) }}>{fontName(f)}</span>])} value={brand.font} onPick={(font) => { set({ font }); }} />
               <Chips legend="غيّر شكل اللوجو" items={MARKS} value={brand.mark} onPick={(mark) => { set({ mark }); }} />
-              <Actions><button type="button" className={go} onClick={() => { set({ step: "share" }); }}>عايز أشاركه وأطلبه</button></Actions>
+              <Actions><button type="button" className={go} onClick={() => { set({ step: "share" }); }}>وريني النتيجة</button></Actions>
             </Step>
           )}
           {brand.step === "share" && (
-            <Step ref={section} title="وريه للناس.">
-              <Share look={look} packs={brand.set ? group : [brand.pack]} />
+            <Step ref={section} title="براندك بقى حقيقي.">
+              <Backdrop key={brand.sells} sells={brand.sells} look={look} packs={brand.set ? castOf(brand.sells, "home") : [brand.pack]} value={scene} fonts={fonts} onPick={(s) => { set({ scene: s }); }} />
+              <Share look={look} packs={brand.set ? group : [brand.pack]} scene={scene} />
               <Chips
-                legend="محتاج كام قطعة تقريبًا؟"
+                legend="عايز سعر لكام قطعة تقريبًا؟"
                 items={QUANTITIES.map((q) => [q, <span key={q} className="nums">{number.format(q)}</span>])}
                 value={brand.quantity}
                 onPick={(quantity) => { set({ quantity }); }}
                 error={error === "quantity" ? "اختار الكمية الأول، وتقدر تغيّرها بعدين في الطلب." : undefined}
               />
               <p className="max-w-[56ch] text-body text-on-surface-variant">
-                {status !== "signed_in" && "هتعمل حساب مجاني الأول، وبراندك هيستناك. "}
+                {status !== "signed_in" && "في الاختيارين هتعمل حساب مجاني الأول، وبراندك هيستناك. "}
+                {brand.set && <>طلب السعر والتعديل بيبدأوا بـ{PACKS[brand.pack].name}، وتقدر تضيف الباقي بعدها. </>}
                 اللوجو ده بداية. قبل ما تسجّله علامة تجارية، اتأكد إنه مش شبه لوجو حد تاني.
               </p>
               <Actions>
                 <button type="button" className={go} onClick={() => { save(true); }}>اطلب عرض سعر</button>
-                <button type="button" className={quiet} onClick={() => { save(false); }}>احفظه في حسابي</button>
+                <button type="button" className={quiet} onClick={() => { save(false); }}>عدّل فيه بنفسك</button>
               </Actions>
             </Step>
           )}
         </main>
       </div>
+      </>}
     </div>
   );
 }
@@ -247,7 +267,7 @@ function Chips<K extends string | number>({ legend, items, value, onPick, error,
   const id = useId();
   const [open, setOpen] = useState(false);
   // A long row is swiped on a phone and folded beside the stage.
-  const folded = (i: number) => oneLine && !open && items.length > 7 && i >= 6;
+  const folded = (i: number) => oneLine && !open && items.length > 8 && i >= 6;
   return (
     <fieldset aria-describedby={error ? id : undefined} className="min-w-0">
       <legend className={cx("mb-1.5 text-label font-bold wide:text-[1rem]", oneLine && "sr-only wide:not-sr-only")}>{legend}</legend>
@@ -273,6 +293,58 @@ function Chips<K extends string | number>({ legend, items, value, onPick, error,
   );
 }
 
+const WAY_ITEMS = (Object.keys(WAYS) as Brand["way"][]).map((way): [Brand["way"], string] => [way, WAYS[way][0]]);
+const PRINTS: Art[] = ["plain", ...ARTS];
+/** Everything that can be printed around the logo, each on a small piece of this brand's paper. */
+function Prints({ look, fonts, onPick }: { look: Look; fonts: number; onPick: (art: Art, twist: number) => void }) {
+  const [area, { w }] = useArea<HTMLDivElement>();
+  const canvases = useRef(new Map<Art, HTMLCanvasElement>());
+  // Every art in the version it would be picked in; the chosen one in its own.
+  const key = JSON.stringify(look);
+  useEffect(() => {
+    let frame = 0;
+    const seen = JSON.parse(key) as Look;
+    const left = [...PRINTS];
+    const next = () => {
+      const art = left.shift();
+      if (!art) return;
+      const canvas = canvases.current.get(art);
+      const fit = canvas && fitCanvas(canvas);
+      if (fit) drawSide(fit[0], packaging({ ...seen, art, twist: art === seen.art ? seen.twist : 0 }, "box"), "front", fit[1], fit[2], NO_IMAGES);
+      frame = requestAnimationFrame(next);
+    };
+    const wait = setTimeout(next, 200);
+    return () => {
+      clearTimeout(wait);
+      cancelAnimationFrame(frame);
+    };
+  }, [key, fonts, w]);
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-1.5 text-label font-bold wide:text-[1rem]">غيّر النقشة</legend>
+      <div ref={area} className={cx(row, "wide:grid wide:grid-cols-5 wide:overflow-visible")}>
+        {PRINTS.map((art) => (
+          <button
+            key={art}
+            type="button"
+            aria-pressed={art === look.art}
+            onClick={() => { onPick(art, 0); }}
+            className={cx(spring, "flex w-[4.75rem] shrink-0 flex-col items-center gap-1 rounded-xl p-1 pb-1.5 text-label-sm font-bold hover:-translate-y-0.5 wide:w-auto", art === look.art ? "bg-primary text-on-primary" : "bg-surface-container")}
+          >
+            <canvas ref={(el) => { if (el) canvases.current.set(art, el); else canvases.current.delete(art); }} aria-hidden="true" className="block aspect-[.72] w-full rounded-lg" />
+            <span className="max-w-full leading-tight">{ART_NAMES[art]}</span>
+          </button>
+        ))}
+      </div>
+      {look.art !== "plain" && (
+        <button type="button" onClick={() => { onPick(look.art, (look.twist + 1) % 4); }} className="min-h-11 text-label font-bold underline underline-offset-4">
+          رسمة تانية من نفس النقشة
+        </button>
+      )}
+    </fieldset>
+  );
+}
+
 const STYLE_CODES = Object.keys(STYLES) as Brand["style"][];
 /** Each style in its own colours and letters. */
 function Styles({ value, color, onPick }: { value: Brand["style"]; color: number; onPick: (style: Brand["style"]) => void }) {
@@ -280,7 +352,7 @@ function Styles({ value, color, onPick }: { value: Brand["style"]; color: number
   return (
     <fieldset className="min-w-0">
       <legend className="mb-1.5 text-label font-bold wide:text-[1rem]">ستايلك إيه؟</legend>
-      <div className="grid grid-cols-5 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         {STYLE_CODES.map((style) => {
           const { name, colors, arabic } = STYLES[style];
           const [base, ink] = colors[style === value ? color : 0] ?? colors[0] ?? ["#000000", "#ffffff"];
@@ -291,7 +363,7 @@ function Styles({ value, color, onPick }: { value: Brand["style"]; color: number
               aria-pressed={style === value}
               onClick={() => { onPick(style); }}
               style={{ backgroundColor: base, color: readable(ink, base, 3.1), font: fontOf(arabic[0] ?? "cairo", true, 24) }}
-              className={cx(spring, "h-14 rounded-xl hover:-translate-y-0.5 hover:-rotate-2 wide:h-[4.5rem]", style === value ? "outline-3 outline-offset-2 outline-on-surface" : "border border-outline-variant")}
+              className={cx(spring, "h-12 rounded-xl hover:-translate-y-0.5 hover:-rotate-2 wide:h-16", style === value ? "outline-3 outline-offset-2 outline-on-surface" : "border border-outline-variant")}
             >
               {name}
             </button>
@@ -335,10 +407,13 @@ const FIRST = 7;
 /** The packaging, pictured with the name on it: the whole set, then what suits the trade, then the rest. */
 function Packs({ look, sells, group, value, fonts, onPick }: { look: Look; sells: Brand["sells"]; group: PackCode[]; value: PackCode | null; fonts: number; onPick: (pack: PackCode | null) => void }) {
   const all = packsFor(sells);
+  const own = SELLS[sells].packs;
   const [open, setOpen] = useState(() => value !== null && all.indexOf(value) >= FIRST);
+  /** Which family is on show; -1 is what suits the trade. */
+  const [kind, setKind] = useState(() => (value === null || own.includes(value) ? -1 : KINDS.findIndex(([, packs]) => packs.includes(value))));
   const [area, { w }] = useArea<HTMLDivElement>();
   const canvases = useRef(new Map<PackCode | null, HTMLCanvasElement>());
-  const items: (PackCode | null)[] = [null, ...(open ? all : all.slice(0, FIRST))];
+  const items: (PackCode | null)[] = [null, ...(open ? KINDS[kind]?.[1] ?? own : all.slice(0, FIRST))];
   const key = JSON.stringify([look, items]);
   // One small picture a frame, once the typing rests: the big one comes first.
   useEffect(() => {
@@ -376,6 +451,11 @@ function Packs({ look, sells, group, value, fonts, onPick }: { look: Look; sells
   return (
     <fieldset className="min-w-0">
       <legend className="mb-1.5 text-label font-bold wide:text-[1rem]">شوفه على إيه؟</legend>
+      {open && (
+        <div className="mb-2">
+          <Chips legend="نوع التغليف" items={[[-1, "المناسب ليك"], ...KINDS.map(([name], i): [number, string] => [i, name])]} oneLine value={kind} onPick={setKind} />
+        </div>
+      )}
       <div ref={area} className={cx(row, "wide:grid wide:grid-cols-4 wide:overflow-visible")}>
         {items.map((code) => (
           <button
@@ -386,15 +466,15 @@ function Packs({ look, sells, group, value, fonts, onPick }: { look: Look; sells
             className={cx(spring, "flex w-[5.25rem] shrink-0 flex-col items-center rounded-xl pb-1.5 pt-1 text-label-sm font-bold hover:-translate-y-0.5 wide:w-auto", value === code ? "bg-primary text-on-primary" : "bg-surface-container")}
           >
             <canvas ref={(el) => { if (el) canvases.current.set(code, el); else canvases.current.delete(code); }} aria-hidden="true" className="block h-14 w-full" />
-            <span className="whitespace-nowrap">{code ? PACKS[code].name : "الطقم كله"}</span>
+            <span className="max-w-full px-1 leading-tight">{code ? PACKS[code].name : "الطقم كله"}</span>
           </button>
         ))}
-        {!open && (
-          <button type="button" onClick={() => { setOpen(true); }} className="min-h-11 shrink-0 whitespace-nowrap rounded-xl px-3 text-label font-bold underline underline-offset-4 wide:col-span-4">
-            <span className="nums">{all.length - FIRST}</span> نوع كمان
-          </button>
-        )}
       </div>
+      {!open && (
+        <button type="button" onClick={() => { setOpen(true); }} className="min-h-11 text-label font-bold underline underline-offset-4">
+          <span className="nums">{all.length - FIRST}</span> نوع كمان
+        </button>
+      )}
     </fieldset>
   );
 }
@@ -461,12 +541,13 @@ function LookCard({ index, look, pack, fonts, chosen, onPick }: { index: number;
       ref={card}
       type="button"
       aria-pressed={chosen}
-      aria-label={`الشكل رقم ${index + 1}`}
+      aria-label={`الشكل رقم ${index + 1}، ${ART_NAMES[look.art]}`}
       onPointerEnter={wiggle}
       onClick={() => { onPick(); wiggle(); }}
-      className={cx("aspect-[1/1.05] overflow-hidden rounded-card transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] hover:-translate-y-1 hover:-rotate-1 active:scale-95", chosen && "outline-4 outline-offset-3 outline-primary")}
+      className={cx("relative aspect-[1/1.05] overflow-hidden rounded-card transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] hover:-translate-y-1 hover:-rotate-1 active:scale-95", chosen && "outline-4 outline-offset-3 outline-primary")}
     >
       <span ref={box} className="block size-full"><canvas ref={canvas} aria-hidden="true" className="block size-full" /></span>
+      <span aria-hidden="true" className="absolute start-2 top-2 rounded-full bg-surface-lowest px-2.5 py-1 text-label-sm font-bold text-on-surface">{ART_NAMES[look.art]}</span>
     </button>
   );
 }
@@ -514,51 +595,117 @@ function Sheet({ look, fonts }: { look: Look; fonts: number }) {
   );
 }
 
-function Share({ look, packs }: { look: Look; packs: PackCode[] }) {
-  const [shot, setShot] = useState<{ file: File; url: string } | null>(null);
+/** What stands behind the packaging: a studio in the brand's colour, a place, or its colour and name. */
+function Backdrop({ value, onPick, ...rest }: { sells: Brand["sells"]; look: Look; packs: PackCode[]; value: SceneCode; fonts: number; onPick: (scene: SceneCode) => void }) {
+  const [place, setPlace] = useState<PlaceCode>(value === "wall" || value === "studio" ? placesFor(rest.sells)[0] ?? "home" : value);
+  return (
+    <div className="grid gap-4">
+      <fieldset className="min-w-0">
+        <legend className="mb-1.5 text-label font-bold wide:text-[1rem]">الخلفية</legend>
+        <div className="grid grid-cols-3 gap-1 rounded-full bg-surface-container p-1">
+          {([["studio", "استوديو"], [place, "في مكان"], ["wall", "لونك واسمك"]] as [SceneCode, string][]).map(([code, name]) => (
+            <button key={name} type="button" aria-pressed={value === code} onClick={() => { onPick(code); }} className={cx("min-h-11 whitespace-nowrap rounded-full px-3 text-label font-bold transition-colors", value === code ? "bg-primary text-on-primary" : "text-on-surface")}>{name}</button>
+          ))}
+        </div>
+      </fieldset>
+      {value !== "wall" && value !== "studio" && <Scenes {...rest} value={value} onPick={(s) => { setPlace(s); onPick(s); }} />}
+    </div>
+  );
+}
+
+/** The trade's own places are shown at once. */
+const NEAR = 3;
+/** Where to picture it, each place with this packaging already in it. */
+function Scenes({ sells, look, packs, value, fonts, onPick }: { sells: Brand["sells"]; look: Look; packs: PackCode[]; value: PlaceCode; fonts: number; onPick: (scene: PlaceCode) => void }) {
+  const all = placesFor(sells);
+  const [open, setOpen] = useState(() => all.indexOf(value) >= NEAR);
+  const canvases = useRef(new Map<PlaceCode, HTMLCanvasElement>());
+  const key = JSON.stringify([look, packs.slice(0, 3), open ? all : all.slice(0, NEAR)]);
+  // The large one first, then one small picture at a time.
+  useEffect(() => {
+    let timer = 0;
+    const [seen, codes, left] = JSON.parse(key) as [Look, PackCode[], PlaceCode[]];
+    const stop = new AbortController();
+    const next = async () => {
+      const code = left.shift();
+      if (!code) return;
+      const canvas = canvases.current.get(code);
+      const fit = canvas && fitCanvas(canvas);
+      if (fit) {
+        const [ctx, w, h] = fit;
+        if (!(await photograph(ctx, w, h, seen, codes, code, { px: 300, count: 24, signal: stop.signal })) && !stop.signal.aborted) {
+          drawGround(ctx, w, h, seen.stage);
+          for (const place of placesOf(codes, w, h)) {
+            ctx.save();
+            ctx.translate(place.x, place.y);
+            drawPlace(ctx, seen, place, place.w, place.h, 200);
+            ctx.restore();
+          }
+        }
+      }
+      if (!stop.signal.aborted) timer = window.setTimeout(() => { void next(); }, 30);
+    };
+    timer = window.setTimeout(() => { void next(); }, 450);
+    return () => {
+      clearTimeout(timer);
+      stop.abort();
+    };
+  }, [key, fonts]);
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-1.5 text-label font-bold wide:text-[1rem]">حطه فين؟</legend>
+      <div className={cx(row, "wide:grid wide:grid-cols-3 wide:overflow-visible")}>
+        {(open ? all : all.slice(0, NEAR)).map((code) => (
+          <button
+            key={code}
+            type="button"
+            aria-pressed={code === value}
+            onClick={() => { onPick(code); }}
+            className={cx(spring, "flex w-[6.75rem] shrink-0 flex-col items-center gap-1 rounded-xl p-1 pb-1.5 text-label-sm font-bold hover:-translate-y-0.5 wide:w-auto", code === value ? "bg-primary text-on-primary" : "bg-surface-container")}
+          >
+            <canvas ref={(el) => { if (el) canvases.current.set(code, el); else canvases.current.delete(code); }} aria-hidden="true" className="block aspect-square w-full rounded-lg" />
+            <span className="whitespace-nowrap">{SCENES[code]}</span>
+          </button>
+        ))}
+      </div>
+      {!open && (
+        <button type="button" onClick={() => { setOpen(true); }} className="min-h-11 text-label font-bold underline underline-offset-4">
+          <span className="nums">{all.length - NEAR}</span> مكان كمان
+        </button>
+      )}
+    </fieldset>
+  );
+}
+
+function Share({ look, packs, scene }: { look: Look; packs: PackCode[]; scene: SceneCode }) {
+  const [made, setMade] = useState<{ key: string; file: File } | null>(null);
   const [failed, setFailed] = useState(false);
-  const picture = useRef<HTMLImageElement>(null);
-  const key = JSON.stringify([look, packs]);
+  const key = JSON.stringify([look, packs, scene]);
   useEffect(() => {
     let live = true;
-    let url = "";
-    shareFile(...(JSON.parse(key) as [Look, PackCode[]])).then(
-      (file) => {
-        if (!live) return;
-        url = URL.createObjectURL(file);
-        setShot({ file, url });
-      },
-      () => { if (live) setFailed(true); },
-    );
+    // After what is on the screen.
+    const timer = setTimeout(() => {
+      shareFile(...(JSON.parse(key) as [Look, PackCode[], SceneCode])).then(
+        (file) => { if (live) setMade({ key, file }); },
+        () => { if (live) setFailed(true); },
+      );
+    }, 900);
     return () => {
       live = false;
-      if (url) URL.revokeObjectURL(url);
+      clearTimeout(timer);
     };
   }, [key]);
-  const canShare = shot !== null && typeof navigator.canShare === "function" && navigator.canShare({ files: [shot.file] });
+  // The picture of the last choice is not offered for this one.
+  const file = made?.key === key ? made.file : null;
+  const canShare = file !== null && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
   if (failed) return <p role="alert" className="text-body text-error">ماقدرناش نجهّز الصورة على الجهاز ده. براندك محفوظ، وتقدر تكمّل عادي.</p>;
   return (
-    <div className="flex flex-row items-end gap-4">
-      <div className="aspect-[4/5] w-[56%] max-w-60 shrink-0">
-        {shot && (
-          <img
-            ref={picture}
-            src={shot.url}
-            alt={`براند ${look.name} على التغليف، جاهز للمشاركة`}
-            width={1080}
-            height={1350}
-            onLoad={() => { if (picture.current) play(picture.current, [{ transform: "translateY(120px) rotate(-9deg) scale(.7)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 700, easing: SPRING }); }}
-            className="size-full rounded-card"
-          />
-        )}
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        {canShare && (
-          // Closing the share sheet is not a failure.
-          <button type="button" className={cx(quiet, "w-full")} onClick={() => { navigator.share({ files: [shot.file] }).catch(() => undefined); }}>شارك الصورة</button>
-        )}
-        <button type="button" disabled={!shot} className={cx(quiet, "w-full")} onClick={() => { if (shot) saveFile(shot.file); }}>نزّل الصورة</button>
-      </div>
+    <div className="flex flex-wrap gap-3">
+      {canShare && (
+        // Closing the share sheet is not a failure.
+        <button type="button" className={quiet} onClick={() => { navigator.share({ files: [file] }).catch(() => undefined); }}>شارك الصورة</button>
+      )}
+      <button type="button" disabled={!file} className={quiet} onClick={() => { if (file) saveFile(file); }}>نزّل الصورة</button>
     </div>
   );
 }

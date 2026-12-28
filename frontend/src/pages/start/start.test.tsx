@@ -16,8 +16,11 @@ vi.mock("../../auth/AuthProvider", () => ({ useAuth: () => auth }));
 vi.mock("../../app/useMe", () => ({ ME_KEY: ["me"], useMe: vi.fn() }));
 vi.mock("../../features/brand/starter", async (load) => ({
   ...(await load<object>()),
-  shareFile: () => Promise.resolve(new File(["x"], "packly-brand.png", { type: "image/png" })),
   logoFile: () => Promise.resolve(new File(["x"], "brand-logo.png", { type: "image/png" })),
+}));
+vi.mock("../../features/brand/scenes", async (load) => ({
+  ...(await load<object>()),
+  shareFile: () => Promise.resolve(new File(["x"], "packly-brand.png", { type: "image/png" })),
 }));
 
 function Where() {
@@ -55,6 +58,8 @@ describe("/start", () => {
   it("goes from a name to registration, and keeps the brand", async () => {
     const user = userEvent.setup();
     const { container } = open("/start");
+    // Any key skips the entrance, and the page is there.
+    await user.keyboard("{Escape}");
     await user.type(screen.getByLabelText("اسم مشروعك"), "وهج");
     await user.click(screen.getByRole("button", { name: "أكل ومشروبات" }));
     await user.click(screen.getByRole("button", { name: "قهوة" }));
@@ -65,27 +70,43 @@ describe("/start", () => {
     await expectNoSeriousAxeViolations(container);
     await user.click(screen.getByRole("button", { name: "وريني الأشكال" }));
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
-    await user.click(screen.getByRole("button", { name: "الشكل رقم 3" }));
+    await user.click(screen.getByRole("button", { name: /^الشكل رقم 3/ }));
     await expectNoSeriousAxeViolations(container);
     await user.click(screen.getByRole("button", { name: "كمّل بالشكل ده" }));
     await user.click(screen.getByRole("button", { name: "ملصق" }));
     await expectNoSeriousAxeViolations(container);
-    await user.click(screen.getByRole("button", { name: "عايز أشاركه وأطلبه" }));
-    expect(await screen.findByRole("img", { name: /براند وهج/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "وريني النتيجة" }));
+    // A studio in its own colour, then its trade's own places, and the rest behind one press.
+    expect(screen.getByRole("img", { name: /براند وهج في الاستوديو: / })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "في مكان" }));
+    expect(screen.getByRole("img", { name: /براند وهج في مكانه: / })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "كافيه" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "محل ورد" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /مكان كمان/ }));
+    await user.click(screen.getByRole("button", { name: "محل ورد" }));
+    expect(screen.getByRole("button", { name: "محل ورد" })).toHaveAttribute("aria-pressed", "true");
+    // The brand's own colour and name are one press away, and the place is remembered.
+    await user.click(screen.getByRole("button", { name: "لونك واسمك" }));
+    expect(screen.getByRole("img", { name: "معاينة مجسمة: كوب قهوة باسم وهج" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "محل ورد" })).toBeNull();
+    await expectNoSeriousAxeViolations(container);
+    await user.click(screen.getByRole("button", { name: "في مكان" }));
+    expect(screen.getByRole("button", { name: "محل ورد" })).toHaveAttribute("aria-pressed", "true");
     await user.click(screen.getByRole("button", { name: "اطلب عرض سعر" }));
     expect(screen.getByRole("alert")).toHaveTextContent("اختار الكمية الأول");
     await user.click(screen.getByRole("button", { name: "300" }));
     await expectNoSeriousAxeViolations(container);
     await user.click(screen.getByRole("button", { name: "اطلب عرض سعر" }));
     expect(screen.getByTestId("where")).toHaveTextContent("/register?type=buyer&next=%2Fstart%2Fsave");
-    expect(readBrand()).toMatchObject({ name: "وهج", sells: "coffee", mark: "tag", pick: 2, quantity: 300 });
-  });
+    expect(readBrand()).toMatchObject({ name: "وهج", sells: "coffee", mark: "tag", pick: 2, scene: "flowers", quantity: 300 });
+    // The whole way with five accessibility checks: two seconds alone, more beside other tests.
+  }, 20_000);
 
   it("asks for a name before saving", async () => {
     const user = userEvent.setup();
     keepBrand({ ...START, step: "share" });
     open("/start");
-    await user.click(screen.getByRole("button", { name: "احفظه في حسابي" }));
+    await user.click(screen.getByRole("button", { name: "عدّل فيه بنفسك" }));
     expect(screen.getByLabelText("اسم مشروعك")).toHaveAccessibleDescription(/اكتب اسم مشروعك الأول/);
     await waitFor(() => { expect(screen.getByLabelText("اسم مشروعك")).toHaveFocus(); });
   });
@@ -108,6 +129,20 @@ describe("/start/save", () => {
     expect([create.mock.calls.length, upload.mock.calls.length, save.mock.calls.length]).toEqual([1, 1, 2]);
     expect(readBrand()).toBeNull();
   });
+  it("opens the design in Studio for someone who wants to change it", async () => {
+    const user = userEvent.setup();
+    signIn([buyer]);
+    keepBrand({ ...START, name: "وهج" });
+    const create = vi.spyOn(api.designs, "create").mockResolvedValue({ id: "d2" } as Awaited<ReturnType<typeof api.designs.create>>);
+    vi.spyOn(api.files, "upload").mockResolvedValue({ id: "f1" } as Awaited<ReturnType<typeof api.files.upload>>);
+    vi.spyOn(api.brandKit, "get").mockResolvedValue({ version: 0, kit: { colors: [], logos: [] } });
+    vi.spyOn(api.brandKit, "save").mockResolvedValue({ version: 1, kit: { colors: [], logos: [] } });
+    open("/start/save");
+    await user.click(screen.getByRole("button", { name: "احفظ وعدّل فيه" }));
+    await waitFor(() => { expect(screen.getByTestId("where")).toHaveTextContent("/o/o1/tools/designs/d2 null"); });
+    // The kind of packaging is in the name the factory reads.
+    expect(JSON.stringify(create.mock.calls[0])).toContain("وهج - ");
+  });
   it("creates the organization for someone who has none", async () => {
     const user = userEvent.setup();
     signIn([]);
@@ -115,7 +150,7 @@ describe("/start/save", () => {
     const create = vi.spyOn(api.organizations, "create").mockRejectedValue(new Error("offline"));
     open("/start/save");
     expect(screen.getByLabelText("اسم المنشأة")).toHaveValue("وهج");
-    await user.click(screen.getByRole("button", { name: "احفظ براندي" }));
+    await user.click(screen.getByRole("button", { name: "احفظ وعدّل فيه" }));
     expect(create).toHaveBeenCalledWith({ type: "buyer", name: "وهج" });
     expect(readBrand()).not.toBeNull();
   });
