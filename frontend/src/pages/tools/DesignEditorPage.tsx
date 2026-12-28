@@ -295,11 +295,12 @@ function Editor({ design, onReload }: { design: Design; onReload: () => void }) 
         colors: colors <= 12 && imageIds(fixed).length === 0 && !hasGradient(fixed) ? colors : null,
         notes: [
           `الشكل: ${structureOf(fixed).name}${fixed.dieline ? ` (قالب ${fixed.dieline.name})` : ""}.`,
+          ...(ask?.picture ? ["عايزين تغليف زي اللي في الصورة المرفقة، بالاسم بتاعنا."] : []),
           ...(finishing ? [`التشطيب المطلوب: ${finishing}.`] : []),
         ].join("\n"),
         shape: ask?.shape ?? (fixed.product === "custom_dieline" ? "" : PRODUCTS[fixed.product].name),
         quantity: ask?.quantity ?? null,
-        files: [stored, ...sources].map((f) => ({ id: f.id, filename: f.filename, size: f.size_bytes })),
+        files: [...[stored, ...sources].map((f) => ({ id: f.id, filename: f.filename, size: f.size_bytes })), ...(ask?.picture ? [ask.picture] : [])],
         version: { id: frozen.id, number: frozen.number },
       };
       await navigate(`/o/${orgId}/rfqs/new`, { state: { design: handoff } });

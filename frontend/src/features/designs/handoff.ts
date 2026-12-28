@@ -21,7 +21,14 @@ export const handoffSchema = z.object({
 export type Handoff = z.infer<typeof handoffSchema>["design"];
 
 /** What the brand starter passes to Studio: open the quote check, for this many. */
-export const askSchema = z.object({ ask: z.object({ quantity: z.int().positive().nullable(), shape: z.string().optional() }) });
+export const askSchema = z.object({
+  ask: z.object({
+    quantity: z.int().positive().nullable(),
+    shape: z.string().optional(),
+    /** The picture of the finished design it follows, already stored. */
+    picture: z.object({ id: z.string(), filename: z.string(), size: z.number() }).optional(),
+  }),
+});
 export function readAsk(state: unknown): z.infer<typeof askSchema>["ask"] | null {
   const parsed = askSchema.safeParse(state);
   return parsed.success ? parsed.data.ask : null;

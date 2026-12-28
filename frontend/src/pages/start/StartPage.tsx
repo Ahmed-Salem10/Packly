@@ -8,6 +8,7 @@ import { ARTS, ART_NAMES, WAYS } from "../../features/brand/arts";
 import type { Art } from "../../features/brand/arts";
 import type { Brand } from "../../features/brand/draft";
 import { SAVE_PATH, keepBrand, readBrand } from "../../features/brand/draft";
+import { READY } from "../../features/brand/ready";
 import { iconOf } from "../../features/brand/icons";
 import type { PackCode } from "../../features/brand/packs";
 import { GROUPS, KINDS, PACKS, SELLS, packsFor } from "../../features/brand/packs";
@@ -30,6 +31,7 @@ import { useDarkOnly } from "../../lib/theme";
 import { Picture, useArea } from "../tools/Picture";
 import { BrandStage } from "./BrandStage";
 import { Intro } from "./Intro";
+import { ReadyDesigns, ReadyStage, SaveReady } from "./ReadyDesigns";
 
 const spring = "transition-[transform,background-color,color,border-color] duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] active:scale-[.94] active:duration-75";
 const go = cx(spring, "inline-flex min-h-14 flex-1 basis-32 items-center justify-center whitespace-nowrap rounded-full bg-primary px-4 text-title font-bold text-on-primary hover:scale-[1.02] hover:bg-primary-hover");
@@ -135,11 +137,12 @@ export function StartPage() {
         scene={scene}
         onPick={(pack) => { set({ pack, set: false }); }}
         paused={paused}
-        onPause={brand.set || scene !== "wall" ? undefined : setPaused}
+        onPause={brand.set || scene !== "wall" || (brand.ready && brand.step !== "idea") ? undefined : setPaused}
         head={52}
         className={cx("h-[47svh] shrink-0 pb-6 wide:flex wide:h-auto wide:min-w-0 wide:flex-1 wide:pb-0")}
       >
-        <span aria-hidden="true" className="absolute inset-x-0 -bottom-px h-6 rounded-t-[1.75rem] bg-surface-lowest transition-colors duration-500 wide:hidden" />
+        {brand.ready && brand.step !== "idea" && <ReadyStage code={brand.ready} look={look} fonts={fonts} />}
+        <span aria-hidden="true" className="absolute inset-x-0 -bottom-px z-[6] h-6 rounded-t-[1.75rem] bg-surface-lowest transition-colors duration-500 wide:hidden" />
       </BrandStage>
       {/* Not positioned, so that on a phone the header can sit on the wall. */}
       <div ref={panel} className={cx("z-[1] flex min-h-0 flex-1 scroll-pb-24 flex-col gap-4 overflow-y-auto bg-surface-lowest px-4 transition-colors duration-500 [scrollbar-width:thin] wide:w-[27rem] wide:flex-none wide:px-7 wide:pt-5")}>
@@ -177,10 +180,10 @@ export function StartPage() {
                 />
                 {error === "name" && <p id="brand-name-error" className="text-body text-error">اكتب اسم مشروعك الأول، عشان نحفظ البراند بيه.</p>}
               </div>
-              <Trades value={brand.sells} onPick={(sells) => { set({ sells, pack: SELLS[sells].packs[0] ?? brand.pack, set: true }); }} />
+              <Trades value={brand.sells} onPick={(sells) => { set({ sells, pack: SELLS[sells].packs[0] ?? brand.pack, set: true, ready: null }); }} />
               <Styles value={brand.style} color={brand.color} onPick={(style) => { set({ style, first: 0, round: 0, pick: 0, ...choiceOf(0, 0, { style, first: 0, way: brand.way }) }); }} />
               <Swatches legend="لونك إيه؟" style={brand.style} value={brand.color} onPick={(first) => { set({ first, round: 0, pick: 0, ...choiceOf(0, 0, { style: brand.style, first }), font: brand.font, art: brand.art, twist: brand.twist }); }} />
-              <Packs key={brand.sells} look={look} sells={brand.sells} group={group} value={brand.set ? null : brand.pack} fonts={fonts} onPick={(pack) => { set(pack ? { pack, set: false } : { set: true }); }} />
+              <Packs key={brand.sells} look={look} sells={brand.sells} group={group} value={brand.set ? null : brand.pack} fonts={fonts} onPick={(pack) => { set({ ...(pack ? { pack, set: false } : { set: true }), ready: null }); }} />
               <Actions>
                 <button type="button" className={go} onClick={() => { set({ step: "looks" }); }}>وريني الأشكال</button>
                 <button type="button" className={quiet} onClick={() => { set(surprise(brand)); }}>فاجئني</button>
@@ -189,7 +192,7 @@ export function StartPage() {
           )}
           {brand.step === "looks" && (
             <Step ref={section} title="أنهي واحد شبهك؟" text="اختار اتجاهك، وبعده الشكل الأقرب ليك.">
-              <Chips legend="اتجاهك إيه؟" items={WAY_ITEMS} oneLine value={brand.way} onPick={(way) => { set({ way, round: 0, pick: 0, ...choiceOf(0, 0, { ...brand, way }) }); }} />
+              <Chips legend="اتجاهك إيه؟" items={WAY_ITEMS} oneLine value={brand.way} onPick={(way) => { set({ ready: null, way, round: 0, pick: 0, ...choiceOf(0, 0, { ...brand, way }) }); }} />
               <div role="group" aria-label="الأشكال" className="grid grid-cols-2 gap-3">
                 {[0, 1, 2, 3].map((i) => (
                   <LookCard
@@ -198,22 +201,28 @@ export function StartPage() {
                     look={lookOf(brand, choiceOf(i, brand.round, brand))}
                     pack={brand.pack}
                     fonts={fonts}
-                    chosen={brand.pick === i}
-                    onPick={() => { set({ pick: i, ...choiceOf(i, brand.round, brand) }); }}
+                    chosen={brand.ready === null && brand.pick === i}
+                    onPick={() => { set({ ready: null, pick: i, ...choiceOf(i, brand.round, brand) }); }}
                   />
                 ))}
               </div>
+              <ReadyDesigns
+                look={look}
+                fonts={fonts}
+                value={brand.ready}
+                onPick={(ready) => { set(ready ? { ready, pack: READY[ready].pack, set: false } : { ready }); }}
+              />
               <Actions>
-                <button type="button" className={go} onClick={() => { set({ step: "brand" }); }}>كمّل بالشكل ده</button>
-                <button type="button" className={quiet} onClick={() => { set({ round: brand.round + 1, pick: 0, ...choiceOf(0, brand.round + 1, brand) }); }}>أشكال تانية</button>
+                <button type="button" className={go} onClick={() => { set({ step: brand.ready ? "share" : "brand" }); }}>كمّل بالشكل ده</button>
+                <button type="button" className={quiet} onClick={() => { set({ ready: null, round: brand.round + 1, pick: 0, ...choiceOf(0, brand.round + 1, brand) }); }}>أشكال تانية</button>
               </Actions>
             </Step>
           )}
           {brand.step === "brand" && (
             <Step ref={section} title="ده براندك.">
               <Sheet look={look} fonts={fonts} />
-              <Prints look={look} fonts={fonts} onPick={(art, twist) => { set({ art, twist }); }} />
-              <Swatches legend="غيّر الألوان" style={brand.style} value={brand.color} onPick={(color) => { set({ color }); }} />
+              <Prints look={look} fonts={fonts} onPick={(art, twist) => { set({ ready: null, art, twist }); }} />
+              <Swatches legend="غيّر الألوان" style={brand.style} value={brand.color} onPick={(color) => { set({ ready: null, color }); }} />
               <Chips legend="غيّر الخط" items={facesOf(brand).map((f, i) => [i, <span key={f} style={{ font: fontOf(f, true, 20) }}>{fontName(f)}</span>])} value={brand.font} onPick={(font) => { set({ font }); }} />
               <Chips legend="غيّر شكل اللوجو" items={MARKS} value={brand.mark} onPick={(mark) => { set({ mark }); }} />
               <Actions>
@@ -224,8 +233,10 @@ export function StartPage() {
           )}
           {brand.step === "share" && (
             <Step ref={section} title="براندك بقى حقيقي.">
+              {brand.ready ? <SaveReady code={brand.ready} look={look} className={cx(quiet, "self-start")} /> : <>
               <Backdrop key={brand.sells} sells={brand.sells} look={look} packs={brand.set ? castOf(brand.sells, "home") : [brand.pack]} value={scene} fonts={fonts} onPick={(s) => { set({ scene: s }); }} />
               <Share look={look} packs={brand.set ? group : [brand.pack]} scene={scene} />
+              </>}
               <div ref={quantities}>
                 <Chips
                   legend="عايز سعر لكام قطعة تقريبًا؟"
@@ -237,6 +248,7 @@ export function StartPage() {
               </div>
               <p className="max-w-[56ch] text-body text-on-surface-variant">
                 {status !== "signed_in" && "في الاختيارين هتعمل حساب مجاني الأول، وبراندك هيستناك. "}
+                {brand.ready && "الصورة دي هتتبعت مع طلب السعر، عشان المصنع يشوف انت عايز إيه. "}
                 {brand.set && <>طلب السعر والتعديل بيبدأوا بـ{PACKS[brand.pack].name}، وتقدر تضيف الباقي بعدها. </>}
                 اللوجو ده بداية. قبل ما تسجّله علامة تجارية، اتأكد إنه مش شبه لوجو حد تاني.
               </p>

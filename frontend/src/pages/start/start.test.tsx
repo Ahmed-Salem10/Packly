@@ -58,6 +58,28 @@ beforeEach(() => {
 Element.prototype.scrollIntoView = () => undefined;
 
 describe("/start", () => {
+  it("offers finished designs with the name on them, and goes straight to the request", async () => {
+    const user = userEvent.setup();
+    const { container } = open("/start");
+    await user.keyboard("{Escape}");
+    await user.type(screen.getByLabelText("اسم مشروعك"), "وهج");
+    await user.click(screen.getByRole("button", { name: "وريني الأشكال" }));
+    expect(screen.queryByRole("button", { name: "علبة شوكولاتة" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "14 تصميم كمان" }));
+    await user.click(screen.getByRole("button", { name: "علبة شوكولاتة" }));
+    expect(screen.getByRole("button", { name: "علبة شوكولاتة" })).toHaveAttribute("aria-pressed", "true");
+    expect(readBrand()).toMatchObject({ ready: "choco", pack: "choco_box", set: false });
+    await expectNoSeriousAxeViolations(container);
+    await user.click(screen.getByRole("button", { name: "كمّل بالشكل ده" }));
+    expect(screen.getByRole("img", { name: "علبة شوكولاتة باسم وهج" })).toBeInTheDocument();
+    expect(screen.getByText(/الصورة دي هتتبعت مع طلب السعر/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "في مكان" })).toBeNull();
+    await expectNoSeriousAxeViolations(container);
+    // Another print makes it a design of one's own again.
+    await user.click(screen.getByRole("button", { name: "الشكل" }));
+    await user.click(screen.getByRole("button", { name: /^الشكل رقم 2/ }));
+    expect(readBrand()?.ready).toBeNull();
+  });
   it("goes from a name to registration, and keeps the brand", async () => {
     const user = userEvent.setup();
     const { container } = open("/start");

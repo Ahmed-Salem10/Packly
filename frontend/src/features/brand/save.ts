@@ -3,6 +3,7 @@ import { api } from "../../api/http";
 import type { Brand } from "./draft";
 import type { Look } from "./starter";
 import { PACKS } from "./packs";
+import { readyFile } from "./ready";
 import { logoFile, lookOf, nameOf, packaging } from "./starter";
 
 /** What a failed attempt already stored, so trying again never doubles it. */
@@ -10,6 +11,7 @@ export interface Progress {
   orgId?: string;
   designId?: string;
   logoId?: string;
+  picture?: { id: string; filename: string; size: number };
 }
 
 const MOST_COLORS = 24;
@@ -37,5 +39,9 @@ export async function saveBrand(orgId: string, brand: Brand, progress: Progress)
   progress.logoId ??= (await api.files.upload(orgId, await logoFile(look), "general")).id;
   const { version, kit } = await api.brandKit.get(orgId);
   await api.brandKit.save(orgId, version, mergeKit(kit, look, progress.logoId));
+  if (brand.ready && brand.quantity !== null && !progress.picture) {
+    const stored = await api.files.upload(orgId, await readyFile(brand.ready, look), "rfq");
+    progress.picture = { id: stored.id, filename: stored.filename, size: stored.size_bytes };
+  }
   return progress.designId;
 }
