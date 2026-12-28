@@ -165,3 +165,19 @@ client libraries are reported only because they are built from the same source
 package."""
 reviewed = 2026-12-24
 expires = 2027-03-24
+
+[[finding]]
+ids = ["CVE-2026-137326"]
+packages = ["libicu76"]
+images = ["postgres"]
+status = "not_applicable"
+evidence = """
+Needs the x11-compound-text converter, opened by a name the attacker controls,
+and then cloned or given a substitution string. Every file was searched: only
+bin/postgres uses ICU's converters, and it imports ucnv_open, ucnv_toUChars
+and ucnv_fromUChars. Nothing outside libicuuc itself refers to
+ucnv_safeClone, ucnv_clone or ucnv_setSubstString. The name comes from a fixed
+table (pg_enc2icu_tbl in src/common/encnames.c), by the database's own
+encoding; x11-compound-text is not in it."""
+reviewed = 2026-12-28
+expires = 2027-03-22
