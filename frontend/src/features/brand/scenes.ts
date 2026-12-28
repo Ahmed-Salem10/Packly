@@ -66,11 +66,13 @@ function drawWall(ctx: CanvasRenderingContext2D, W: number, H: number, look: Loo
 }
 
 /** The picture people post: the packaging in its place, or in front of its name, and a small signature. */
-export async function shareFile(look: Look, packs: PackCode[], scene: SceneCode): Promise<File> {
+export async function shareFile(look: Look, packs: PackCode[], scene: SceneCode, signal: AbortSignal): Promise<File> {
   await Promise.all([loadFonts(packs.map((p) => packaging(look, p))), document.fonts.load(fontOf("cairo", true, 30), "اتعمل Packly")]);
   const [W, H] = [1080, 1350];
   const [canvas, ctx] = sheet(W, H);
-  if (scene === "wall" || !(await photograph(ctx, W, H, look, packs, scene, { px: 1200 }))) drawWall(ctx, W, H, look, packs);
+  if (scene === "wall" || !(await photograph(ctx, W, H, look, packs, scene, { px: 1200, signal }))) drawWall(ctx, W, H, look, packs);
+  // The choice has changed: nobody waits for this one.
+  signal.throwIfAborted();
   // On a photograph the signature needs its own shade.
   const dark = ctx.createLinearGradient(0, H - 150, 0, H);
   dark.addColorStop(0, "rgba(0,0,0,0)");

@@ -6,7 +6,8 @@ import { expect, test } from "@playwright/test";
 import { PASSWORD, expectAccessible, freshEmail, readCode } from "./helpers";
 
 test("a visitor's brand follows them into their account and a request", async ({ page }) => {
-  test.setTimeout(150_000);
+  // Without a graphics card, as in CI, the pictures alone take a minute or more.
+  test.setTimeout(240_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 

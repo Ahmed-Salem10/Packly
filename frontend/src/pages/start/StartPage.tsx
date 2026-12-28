@@ -682,16 +682,16 @@ function Share({ look, packs, scene }: { look: Look; packs: PackCode[]; scene: S
   const [failed, setFailed] = useState(false);
   const key = JSON.stringify([look, packs, scene]);
   useEffect(() => {
-    let live = true;
+    const stop = new AbortController();
     // After what is on the screen.
     const timer = setTimeout(() => {
-      shareFile(...(JSON.parse(key) as [Look, PackCode[], SceneCode])).then(
-        (file) => { if (live) setMade({ key, file }); },
-        () => { if (live) setFailed(true); },
+      shareFile(...(JSON.parse(key) as [Look, PackCode[], SceneCode]), stop.signal).then(
+        (file) => { if (!stop.signal.aborted) setMade({ key, file }); },
+        () => { if (!stop.signal.aborted) setFailed(true); },
       );
     }, 900);
     return () => {
-      live = false;
+      stop.abort();
       clearTimeout(timer);
     };
   }, [key]);

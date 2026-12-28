@@ -91,6 +91,8 @@ function sweep(color: string): HTMLCanvasElement {
 }
 
 const lights = new Map<string, Texture>();
+/** Kept: its programs take a slow device a second to prepare. */
+let maker: PMREMGenerator | undefined;
 /** What stands around the packaging, told from the picture: the place ahead, and again behind the camera. */
 function surroundings(gl: WebGLRenderer, code: string, image: HTMLImageElement | HTMLCanvasElement): Texture | null {
   const known = lights.get(code);
@@ -134,9 +136,8 @@ function surroundings(gl: WebGLRenderer, code: string, image: HTMLImageElement |
   map.mapping = EquirectangularReflectionMapping;
   map.magFilter = map.minFilter = LinearFilter;
   map.needsUpdate = true;
-  const maker = new PMREMGenerator(gl);
+  maker ??= new PMREMGenerator(gl);
   const made = maker.fromEquirectangular(map).texture;
-  maker.dispose();
   map.dispose();
   if (plain) {
     // One for every colour tried would fill a phone's memory.
@@ -361,22 +362,35 @@ void main() {
 }`;
 /** More than this many pixels show nothing the place's picture has. */
 const ENOUGH = 2.2e6;
+/** Pictures under this size are the little ones to choose from. */
+const SMALL = 420;
 const pause = () => new Promise((done) => setTimeout(done, 12));
 
 export interface Exposure {
   /** Of the print on the packaging. */
   px?: number;
-  /** How many exposures; the first dozen is shown at once. */
+  /** How many exposures; the first few are shown at once. */
   count?: number;
   /** Called as soon as there is something to see. */
   onFirst?: () => void;
   signal?: AbortSignal;
 }
+/** One picture at a time: several at once make a slow device answer nobody. */
+let turn: Promise<unknown> = Promise.resolve();
 /** Draws the packs in a place; false where the device cannot, and the caller draws its own ground. */
-export async function photograph(ctx: CanvasRenderingContext2D, w: number, h: number, look: Look, packs: PackCode[], code: PlaceCode, { px = 1000, count = 96, onFirst, signal }: Exposure = {}): Promise<boolean> {
+export async function photograph(...job: Parameters<typeof take>): Promise<boolean> {
+  const [, w, h, , , code] = job;
+  // Nobody waits in line for another picture's download.
+  if (code !== "studio") await Promise.allSettled([pictureOf(code, Math.max(w, h) < SMALL), pictureOf(code, true)]);
+  const made = turn.then(() => take(...job));
+  turn = made.catch(() => undefined);
+  return made;
+}
+async function take(ctx: CanvasRenderingContext2D, w: number, h: number, look: Look, packs: PackCode[], code: PlaceCode, { px = 1000, count = 96, onFirst, signal }: Exposure = {}): Promise<boolean> {
+  if (signal?.aborted) return true;
   const s = open();
   if (!s || w < 2 || h < 2) return false;
-  const small = Math.max(w, h) < 420;
+  const small = Math.max(w, h) < SMALL;
   const room = code === "studio";
   let photo: HTMLImageElement | HTMLCanvasElement;
   let around: Texture | null;
@@ -496,16 +510,7 @@ export async function photograph(ctx: CanvasRenderingContext2D, w: number, h: nu
       expose(i, straight, false, bodies);
       if (i <= 8) expose(i, mirror, true, bodies);
     }
-    // Developed on the page's own canvas, then copied.
-    const canvas = gl.domElement;
     gl.setRenderTarget(null);
-    if (canvas.width < vw || canvas.height < vh) gl.setSize(Math.max(canvas.width, vw), Math.max(canvas.height, vh), false);
-    gl.setViewport(0, 0, vw, vh);
-    quad.material = develop;
-    Object.assign(develop.uniforms, { n: { value: to }, m: { value: Math.min(8, to) } });
-    gl.render(flat, plain);
-    ctx.drawImage(canvas, 0, canvas.height - vh, vw, vh, 0, 0, w, h);
-
     gl.autoClear = true;
     scene.remove(floor);
     if (outside) scene.remove(outside);
@@ -522,15 +527,39 @@ export async function photograph(ctx: CanvasRenderingContext2D, w: number, h: nu
       group.visible = false;
     }
   };
+  /** Developed on the page's own canvas, then copied. */
+  const print = (n: number) => {
+    const canvas = gl.domElement;
+    gl.setScissorTest(false);
+    gl.setRenderTarget(null);
+    if (canvas.width < vw || canvas.height < vh) gl.setSize(Math.max(canvas.width, vw), Math.max(canvas.height, vh), false);
+    gl.setViewport(0, 0, vw, vh);
+    quad.material = develop;
+    Object.assign(develop.uniforms, { n: { value: n }, m: { value: Math.min(8, n) } });
+    gl.render(flat, plain);
+    ctx.drawImage(canvas, 0, canvas.height - vh, vw, vh, 0, 0, w, h);
+  };
+  // A slow device takes a few exposures at a time, so the page still answers, and stops when it is good enough.
+  const [least, patience] = small ? [8, 1200] : [12, 4000];
   const began = performance.now();
+  let [step, shown, cost] = [2, 0, 0];
   for (let done = 0; done < count && !signal?.aborted;) {
-    const to = Math.min(count, done + (done ? 6 : 12));
+    const from = performance.now();
+    const to = Math.min(count, done + step);
     session(done, to);
+    gl.getContext().finish();
+    const now = performance.now();
+    step = Math.max(1, Math.min(done ? 6 : 10, Math.floor((120 * (to - done)) / Math.max(1, now - from))));
     done = to;
-    if (to <= 12) onFirst?.();
-    // A slow device stops when it is good enough.
-    if (done >= 24 && performance.now() - began > 5000) break;
-    if (done < count) await pause();
+    const last = done === count || (done >= least && now - began > patience);
+    if (last || (shown ? now - shown > 4 * cost : done >= 12 || (done >= 4 && now - began > 1500))) {
+      print(done);
+      if (!shown) onFirst?.();
+      shown = performance.now();
+      cost = shown - now;
+    }
+    if (last) break;
+    await pause();
   }
   finish();
   return true;
