@@ -231,6 +231,10 @@ async def test_own_path_never_reaches_another_partys_resources(
         url = _fill(path, actors.orgs[own], ids)
         r = await client.get(url, headers=actors.h(who))
         swept += 1
+        if own == "c" and path.endswith("/factory-directory/{factory_org_id}"):
+            # The directory is for every buyer: this one page is no secret.
+            assert r.status_code == 200, (who, url, r.status_code)
+            continue
         assert r.status_code == 404, (who, url, r.status_code)
         assert _not_found(path, r.json()), (who, url, r.text)
         if "{file_id}" in path:

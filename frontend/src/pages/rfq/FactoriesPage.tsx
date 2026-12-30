@@ -48,7 +48,7 @@ function Directory() {
     <div className="flex flex-col gap-6">
       <PageTitle
         title="المصانع"
-        description="كل مصانع التغليف على Packly. المصنع الذي راجع فريقنا مستنداته عليه علامة «موثق»، وهو الذي يمكنك دعوته بعد نشر طلب التسعير."
+        description="كل مصانع التغليف على Packly. المصنع الذي راجع فريقنا مستنداته عليه علامة «موثق»، وهو الذي يمكنك دعوته بعد نشر طلب التسعير. اضغط على المصنع لترى منتجاته وصور شغله."
         action={
           <Link to={`/o/${organization.id}/rfqs/new`} className={buttonClass()}>
             اطلب عروض أسعار
@@ -94,7 +94,7 @@ export function FactoryCard({ factory: f, compact = false }: { factory: Director
   const place = [f.governorate?.label_ar, f.city].filter(Boolean).join(" · ");
   const types = [...new Set(f.capabilities.map((c) => c.packaging_type?.label_ar).filter((t) => t !== undefined))];
   return (
-    <li className={cx("flex min-w-0 flex-col gap-3 rounded-card border border-outline-variant p-4", compact ? "bg-surface-low" : "bg-surface-lowest shadow-[var(--shadow-card)]")}>
+    <li className={cx("relative flex min-w-0 flex-col gap-3 rounded-card border border-outline-variant p-4", compact ? "bg-surface-low" : "bg-surface-lowest shadow-[var(--shadow-card)]", orgId && "hover:border-primary")}>
       <div className="flex items-center gap-3">
         <OrgLogo
           orgId={f.organization_id}
@@ -105,7 +105,16 @@ export function FactoryCard({ factory: f, compact = false }: { factory: Director
           className="size-11 rounded-control"
         />
         <div className="flex min-w-0 flex-col">
-          <Name className="text-label font-bold break-words">{f.name}</Name>
+          <Name className="text-label font-bold break-words">
+            {orgId ? (
+              // The whole card opens the factory's page.
+              <Link to={`/o/${orgId}/factories/${f.organization_id}`} className="after:absolute after:inset-0 after:rounded-card hover:underline">
+                {f.name}
+              </Link>
+            ) : (
+              f.name
+            )}
+          </Name>
           {place && <span className="text-body-sm text-on-surface-variant">{place}</span>}
         </div>
       </div>

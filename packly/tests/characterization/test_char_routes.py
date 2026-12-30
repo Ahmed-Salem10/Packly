@@ -247,6 +247,14 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/v1/organizations/{org_id}/factory-directory"): "buyer_org_member",
     (
         "GET",
+        "/v1/organizations/{org_id}/factory-directory/{factory_org_id}",
+    ): "buyer_org_member",
+    (
+        "GET",
+        "/v1/organizations/{org_id}/factory-directory/{factory_org_id}/photos/{file_id}/content",
+    ): "buyer_org_member",
+    (
+        "GET",
         "/v1/organizations/{org_id}/factory-directory/{factory_org_id}/logo/{file_id}/content",
     ): "buyer_org_member",
     # Packaging design tool.

@@ -74,6 +74,7 @@ export type RfqStatus = Rfq["status"];
 export type RfqCancelReason = Schemas["CancelWrite"]["reason"];
 // Phase 5, Step 5.2: directory, invitations, quotations
 export type DirectoryEntry = Schemas["DirectoryEntry"];
+export type DirectoryFactory = Schemas["DirectoryFactory"];
 export type Design = Schemas["DesignRead"];
 export type DesignDocument = Schemas["DesignDocument"];
 export type DesignPage = Schemas["DesignPage"];
@@ -612,6 +613,12 @@ export const api = {
     if (params.after) query.set("after", params.after);
     return authRequest<DirectoryPage>("GET", `${org(orgId)}/factory-directory?${query.toString()}`);
   },
+
+  /** One factory's page and its gallery's pictures (without their metadata). */
+  directoryFactory: (orgId: string, factoryOrgId: string) =>
+    authRequest<DirectoryFactory>("GET", `${org(orgId)}/factory-directory/${enc(factoryOrgId)}`),
+  directoryPhoto: (orgId: string, factoryOrgId: string, fileId: string) =>
+    authDownload(`${org(orgId)}/factory-directory/${enc(factoryOrgId)}/photos/${enc(fileId)}/content`),
 
   directoryLogo: (orgId: string, factoryOrgId: string, fileId: string) =>
     authDownload(`${org(orgId)}/factory-directory/${enc(factoryOrgId)}/logo/${enc(fileId)}/content`),

@@ -3519,6 +3519,13 @@
       },
       "DirectoryCapability": {
         "properties": {
+          "finishes": {
+            "items": {
+              "$ref": "#/components/schemas/ValueRead"
+            },
+            "title": "Finishes",
+            "type": "array"
+          },
           "lead_days": {
             "title": "Lead Days",
             "type": "integer"
@@ -3547,6 +3554,13 @@
                 "type": "null"
               }
             ]
+          },
+          "printing_methods": {
+            "items": {
+              "$ref": "#/components/schemas/ValueRead"
+            },
+            "title": "Printing Methods",
+            "type": "array"
           },
           "product_type": {
             "anyOf": [
@@ -3589,6 +3603,8 @@
           "packaging_type",
           "product_type",
           "materials",
+          "printing_methods",
+          "finishes",
           "moq",
           "moq_unit",
           "lead_days",
@@ -3740,6 +3756,137 @@
           "verified"
         ],
         "title": "DirectoryEntry",
+        "type": "object"
+      },
+      "DirectoryFactory": {
+        "description": "One factory's page: its public entry and its gallery, in its order.",
+        "properties": {
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/DirectoryCapability"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/DirectoryCoverage"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "established_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Established Year"
+          },
+          "governorate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "logo_file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo File Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "photos": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Photos",
+            "type": "array"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/ValueRead"
+            },
+            "title": "Services",
+            "type": "array"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          },
+          "workforce_band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workforce Band"
+          }
+        },
+        "required": [
+          "organization_id",
+          "name",
+          "display_name",
+          "logo_file_id",
+          "governorate",
+          "city",
+          "description",
+          "established_year",
+          "workforce_band",
+          "coverage",
+          "services",
+          "capabilities",
+          "verified",
+          "photos"
+        ],
+        "title": "DirectoryFactory",
         "type": "object"
       },
       "DirectoryPage": {
@@ -19801,6 +19948,77 @@
         ]
       }
     },
+    "/v1/organizations/{org_id}/factory-directory/{factory_org_id}": {
+      "get": {
+        "description": "One factory of the directory: its public entry and its gallery. Never\nits phone or its street address.",
+        "operationId": "read_directory_factory_v1_organizations__org_id__factory_directory__factory_org_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "factory_org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Factory Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryFactory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden / owner_required"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Directory Factory",
+        "tags": [
+          "RFQs"
+        ]
+      }
+    },
     "/v1/organizations/{org_id}/factory-directory/{factory_org_id}/logo/{file_id}/content": {
       "get": {
         "description": "The logo of a listed factory, or of one this buyer has invited.",
@@ -19874,6 +20092,84 @@
           }
         ],
         "summary": "Directory Logo",
+        "tags": [
+          "RFQs"
+        ]
+      }
+    },
+    "/v1/organizations/{org_id}/factory-directory/{factory_org_id}/photos/{file_id}/content": {
+      "get": {
+        "description": "A picture of the gallery of a factory of the directory.",
+        "operationId": "directory_photo_v1_organizations__org_id__factory_directory__factory_org_id__photos__file_id__content_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "factory_org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Factory Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {},
+              "image/png": {}
+            },
+            "description": "The photo without its metadata, as an attachment"
+          },
+          "401": {
+            "description": "unauthorized"
+          },
+          "403": {
+            "description": "forbidden / owner_required"
+          },
+          "404": {
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "quota_exceeded"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Directory Photo",
         "tags": [
           "RFQs"
         ]

@@ -15,9 +15,14 @@ from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from packly.core import audit
-from packly.core.errors import AppError
+from packly.core.errors import AppError, NotFound
 from packly.modules.catalog import profile
-from packly.modules.catalog.models import Capability, Factory, FactoryValue
+from packly.modules.catalog.models import (
+    Capability,
+    Factory,
+    FactoryGallery,
+    FactoryValue,
+)
 from packly.modules.files import router as files_router
 from packly.modules.files.models import Files
 from packly.modules.identity.models import Organizations
@@ -28,6 +33,7 @@ from packly.modules.sourcing.schemas import (
     DirectoryCapability,
     DirectoryCoverage,
     DirectoryEntry,
+    DirectoryFactory,
     DirectoryPage,
     ListingRead,
     ValueRead,
@@ -156,6 +162,57 @@ async def search(
     return DirectoryPage(items=items, next_cursor=next_cursor)
 
 
+async def read(db: AsyncSession, factory_org_id: uuid.UUID) -> DirectoryFactory:
+    """The page of one factory, under the directory's own rule: a hidden,
+    suspended or unknown one is the same 404."""
+    row = (
+        await db.execute(
+            select(Organizations, Factory)
+            .join(Factory, Factory.org_id == Organizations.id)
+            .where(
+                Organizations.id == factory_org_id, *eligibility.visible_conditions()
+            )
+        )
+    ).one_or_none()
+    if row is None:
+        raise NotFound("Factory")
+    org, factory = row
+    photos = await db.scalars(
+        select(FactoryGallery.file_id)
+        .join(Files, Files.id == FactoryGallery.file_id)
+        .where(
+            FactoryGallery.factory_id == factory.id,
+            Files.organization_id == org.id,
+            Files.status == "active",
+        )
+        .order_by(FactoryGallery.position)
+    )
+    entry = await _entry(db, org, factory)
+    return DirectoryFactory(**dict(entry), photos=list(photos))
+
+
+async def photo(
+    db: AsyncSession, factory_org_id: uuid.UUID, file_id: uuid.UUID
+) -> Files:
+    """A picture that is now in the gallery of a factory of the directory."""
+    found = await db.scalar(
+        select(Files)
+        .join(FactoryGallery, FactoryGallery.file_id == Files.id)
+        .join(Factory, Factory.id == FactoryGallery.factory_id)
+        .join(Organizations, Organizations.id == Factory.org_id)
+        .where(
+            Organizations.id == factory_org_id,
+            Files.id == file_id,
+            Files.organization_id == Organizations.id,
+            Files.status == "active",
+            *eligibility.visible_conditions(),
+        )
+    )
+    if found is None:
+        raise files_router.not_found()
+    return found
+
+
 async def logo(
     db: AsyncSession,
     buyer_org_id: uuid.UUID,
@@ -216,6 +273,10 @@ async def _entry(
                 packaging_type=_value(c.packaging_type_value),
                 product_type=_value(c.product_type_value),
                 materials=[r for v in c.values_in("material") if (r := _value(v))],
+                printing_methods=[
+                    r for v in c.values_in("printing_method") if (r := _value(v))
+                ],
+                finishes=[r for v in c.values_in("finish") if (r := _value(v))],
                 moq=c.moq,
                 moq_unit=c.moq_unit,
                 lead_days=c.lead_days,

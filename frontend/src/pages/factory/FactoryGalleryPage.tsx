@@ -31,6 +31,9 @@ function GalleryScreen() {
   return (
     <div className="flex max-w-4xl flex-col gap-6">
       <PageTitle title="معرض الصور" description="صور منتجاتك ومصنعك. الصور بصيغة PNG أو JPEG فقط، حتى 10 ميجابايت للصورة." />
+      <Notice tone="info">
+        هذه الصور يراها المشترون في صفحة مصنعك. أزل أي صورة لا تريد ظهورها، ولا تضف صوراً فيها رقم هاتف أو شغل عميل لا يوافق على نشره.
+      </Notice>
       {!profile.data ? (
         <Notice tone="info">احفظ البيانات الأساسية في ملف المصنع أولاً، ثم أضف الصور.</Notice>
       ) : gallery.isPending ? (
