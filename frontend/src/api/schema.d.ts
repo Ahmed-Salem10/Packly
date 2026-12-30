@@ -1397,7 +1397,8 @@ export interface paths {
         };
         /**
          * Search Directory
-         * @description E12: verified, opted-in factories (PD5-02, PD5-40); members only.
+         * @description E12: the factories on Packly, verified or not, except the ones their
+         *     owner hid. Members only. Only verified ones can be invited.
          */
         get: operations["search_directory_v1_organizations__org_id__factory_directory_get"];
         put?: never;
@@ -3925,12 +3926,8 @@ export interface components {
             organization_id: string;
             /** Services */
             services: components["schemas"]["ValueRead"][];
-            /**
-             * Verified
-             * @default true
-             * @constant
-             */
-            verified: true;
+            /** Verified */
+            verified: boolean;
             /** Workforce Band */
             workforce_band: string | null;
         };
@@ -11744,6 +11741,7 @@ export interface operations {
             query?: {
                 packaging_type_id?: string | null;
                 governorate_id?: string | null;
+                verified?: boolean | null;
                 q?: string | null;
                 after?: string | null;
                 limit?: number;
@@ -12252,7 +12250,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification */
+            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14429,7 +14427,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification */
+            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14568,7 +14566,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification */
+            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14697,7 +14695,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification */
+            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14762,7 +14760,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification */
+            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14831,7 +14829,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification */
+            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14961,7 +14959,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification */
+            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15030,7 +15028,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification */
+            /** @description invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch */
             409: {
                 headers: {
                     [name: string]: unknown;

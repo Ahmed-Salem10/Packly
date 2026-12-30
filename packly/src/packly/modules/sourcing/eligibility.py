@@ -12,13 +12,15 @@ Python. The first rule that fails gives invite's code:
 5. ``subscription_ended``: its last period ended. A factory with no recorded
    period passes.
 
-A factory passes every rule exactly when the directory lists it (PD5-02,
-PD5-40). The conflict-of-interest (PD5-35) and active-invitation queries
+A factory passes every rule exactly when a buyer may invite it. The directory
+shows more: every rule except ``not_verified`` (``visible_conditions``,
+2026-12-30), so an unverified factory is seen, marked as such, and not
+invited. The conflict-of-interest (PD5-35) and active-invitation queries
 that invite runs are built here too.
 
-Behaviour is unchanged from Phase 5: the conditions, their order, the
-refusal codes and the queries are the ones the directory and invite applied
-inline (``tests/phase6/test_eligibility_characterization.py`` and
+The conditions, their order, the refusal codes and the queries are the ones
+invite applied inline in Phase 5
+(``tests/phase6/test_eligibility_characterization.py`` and
 ``tests/phase6/test_eligibility.py``).
 """
 
@@ -140,9 +142,19 @@ RULES: tuple[Rule, ...] = (
 
 
 def listed_conditions() -> list[ColumnElement[bool]]:
-    """The directory's filter, for a query joining ``organizations`` to
-    ``factories``: every rule's conditions, in rule order."""
+    """The factories a buyer may invite, for a query joining
+    ``organizations`` to ``factories``: every rule's conditions, in order."""
     return [condition for rule in RULES for condition in rule.sql()]
+
+
+def visible_conditions() -> list[ColumnElement[bool]]:
+    """The factories the directory shows, for the same join: verified or not."""
+    return [
+        condition
+        for rule in RULES
+        if rule.code != "not_verified"
+        for condition in rule.sql()
+    ]
 
 
 def refusal_reason(org: Organizations | None, factory: Factory | None) -> str | None:

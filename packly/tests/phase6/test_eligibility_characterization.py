@@ -200,7 +200,7 @@ async def test_a_revoked_invitation_is_not_an_existing_one(
 # ───────────────────────── directory eligibility ─────────────────────────
 
 
-async def test_directory_lists_exactly_the_eligible_combination(
+async def test_directory_lists_the_eligible_and_the_unverified(
     client, db_session, actors, vocab
 ):
     tag, made = await matrix(db_session, vocab)
@@ -215,7 +215,10 @@ async def test_directory_lists_exactly_the_eligible_combination(
     )
 
     assert r.status_code == 200
-    listed = {e["organization_id"] for e in r.json()["items"]}
-    assert listed == {
-        str(oid) for flags, oid in made.items() if expected_reason(*flags) is None
+    # Shown whether verified or not (2026-12-30), and marked with which it is.
+    shown = {e["organization_id"]: e["verified"] for e in r.json()["items"]}
+    assert shown == {
+        str(oid): verified
+        for (verified, listed, active), oid in made.items()
+        if listed and active
     }

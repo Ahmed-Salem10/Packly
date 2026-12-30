@@ -379,7 +379,7 @@ class DirectoryEntry(BaseModel):
     coverage: DirectoryCoverage
     services: list[ValueRead]
     capabilities: list[DirectoryCapability]
-    verified: Literal[True] = True
+    verified: bool
 
 
 class DirectoryPage(BaseModel):

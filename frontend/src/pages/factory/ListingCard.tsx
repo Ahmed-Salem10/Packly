@@ -8,9 +8,9 @@ import { OWNER_ONLY_HINT } from "../../features/rfq/labels";
 import { messageFor } from "../../lib/messages";
 
 /**
- * The buyers' factory directory opt-in (Step 5.2, E42, PD5-40): off by
- * default; only the owner of a verified factory turns it on. Unlisting
- * blocks new invitations only.
+ * The buyers' factory directory (Step 5.2, E42): every factory is in it from
+ * the start, verified or not; only the owner hides it or shows it again.
+ * Hiding blocks new invitations only. Invitations need verification.
  */
 export function ListingCard({
   orgId,
@@ -53,16 +53,15 @@ export function ListingCard({
         <Badge tone={listed ? "success" : "neutral"}>{listed ? "مُدرج" : "غير مُدرج"}</Badge>
       </div>
       <p className="text-body text-on-surface-variant">
-        عند الإدراج يجد المشترون مصنعك ويدعونه لطلبات التسعير. يظهر الاسم والمحافظة والوصف والقدرات
-        فقط، دون رقم الهاتف. إلغاء الإدراج يمنع الدعوات الجديدة فقط.
+        يظهر مصنعك للمشترين تلقائياً: الاسم واللوجو والمحافظة والوصف والقدرات، دون رقم الهاتف. إلغاء
+        الإدراج يخفيه عنهم ويمنع الدعوات الجديدة فقط.
       </p>
-      {!verified && !listed && <Notice tone="info">يمكن إدراج المصنع بعد توثيقه.</Notice>}
+      {!verified && <Notice tone="info">يظهر مصنعك للمشترين بعلامة «غير موثق». يمكنهم دعوته لطلبات التسعير بعد توثيقه.</Notice>}
       {isOwner ? (
         <Button
           variant={listed ? "secondary" : "primary"}
           className="self-start"
           loading={pending}
-          disabled={!listed && !verified}
           onClick={() => void toggle()}
         >
           {listed ? "إلغاء الإدراج" : "إدراج المصنع في الدليل"}

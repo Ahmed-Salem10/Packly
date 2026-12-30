@@ -602,9 +602,10 @@ export const api = {
   // Step 5.2: the buyers' factory directory (E12, members).
   directory: (
     orgId: string,
-    params: { q?: string; packagingTypeId?: string; governorateId?: string; after?: string } = {},
+    params: { q?: string; packagingTypeId?: string; governorateId?: string; verified?: boolean; after?: string } = {},
   ) => {
     const query = new URLSearchParams({ limit: "20" });
+    if (params.verified !== undefined) query.set("verified", String(params.verified));
     if (params.q) query.set("q", params.q);
     if (params.packagingTypeId) query.set("packaging_type_id", params.packagingTypeId);
     if (params.governorateId) query.set("governorate_id", params.governorateId);

@@ -64,8 +64,7 @@ _WRITE: Responses = {
         "description": "invitation_not_pending / invitation_not_accepted / "
         "rfq_not_published / deadline_passed / quotation_no_draft / "
         "quotation_empty / quotation_not_submitted / quotation_draft_exists / "
-        "validity_invalid / file_not_scanned / version_mismatch / "
-        "listing_requires_verification"
+        "validity_invalid / file_not_scanned / version_mismatch"
     },
     422: {
         "description": "validation_error / reason_required / currency_mismatch / "

@@ -136,7 +136,6 @@ const BY_CODE: Record<string, string | undefined> = {
   vat_rate_invalid: "نسبة الضريبة لا تتفق مع المعاملة المختارة: «بدون ضريبة» تعني صفراً، و«مضاف إليه ضريبة» تحتاج نسبة أكبر من صفر.",
   charge_not_applicable: "لا يُضاف رسم شحن عند التسليم من المصنع.",
   amount_too_large: "أحد المبالغ المحسوبة كبير جداً. راجع الكميات والأسعار.",
-  listing_requires_verification: "يمكن إدراج المصنع في الدليل بعد توثيقه فقط.",
   // Phase 5: comparison and award (Step 5.3)
   rfq_not_closed: "تتم الترسية بعد إغلاق الطلب فقط. أعدنا تحميل البيانات.",
   award_exists: "تمت ترسية هذا الطلب بالفعل. أعدنا تحميل البيانات.",
@@ -245,7 +244,6 @@ export const PHASE_5_CODES = [
   "vat_rate_invalid",
   "charge_not_applicable",
   "amount_too_large",
-  "listing_requires_verification",
   "rfq_not_closed",
   "award_exists",
   "rfq_not_awardable",

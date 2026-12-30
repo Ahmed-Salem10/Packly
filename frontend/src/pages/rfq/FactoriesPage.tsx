@@ -13,7 +13,7 @@ import { NotFoundPage } from "../NotFoundPage";
 import { useOrgDetail } from "../organizations/OrgLayout";
 import { BuyerOnly } from "./common";
 
-/** `/o/:orgId/factories`: the directory of verified factories (E12), for members. */
+/** `/o/:orgId/factories`: the directory of the factories on Packly (E12), for members. */
 export function FactoriesPage() {
   return (
     <BuyerOnly>
@@ -48,7 +48,7 @@ function Directory() {
     <div className="flex flex-col gap-6">
       <PageTitle
         title="المصانع"
-        description="مصانع تغليف وثّقها فريق Packly. ادعُ من تختاره بعد نشر طلب التسعير."
+        description="كل مصانع التغليف على Packly. المصنع الذي راجع فريقنا مستنداته عليه علامة «موثق»، وهو الذي يمكنك دعوته بعد نشر طلب التسعير."
         action={
           <Link to={`/o/${organization.id}/rfqs/new`} className={buttonClass()}>
             اطلب عروض أسعار
@@ -111,7 +111,7 @@ export function FactoryCard({ factory: f, compact = false }: { factory: Director
       </div>
       {!compact && f.description && <p className="line-clamp-3 text-body text-on-surface-variant">{f.description}</p>}
       <div className="mt-auto flex flex-wrap gap-1.5">
-        <Badge tone="success"><BadgeCheckIcon size={14} />موثق</Badge>
+        {f.verified ? <Badge tone="success"><BadgeCheckIcon size={14} />موثق</Badge> : <Badge tone="warning">غير موثق</Badge>}
         {types.slice(0, compact ? 2 : 5).map((t) => <Badge key={t}>{t}</Badge>)}
       </div>
     </li>

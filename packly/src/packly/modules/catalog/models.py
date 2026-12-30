@@ -134,9 +134,9 @@ class Factory(Base, IdMixin, TimestampMixin):
     updated_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    # Phase 5 (M5.2, PD5-02/40): opt-in to the buyers' factory directory.
+    # In the buyers' factory directory. On from the start; the owner may hide it.
     rfq_listing: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default=text("false")
+        Boolean, nullable=False, default=True, server_default=text("true")
     )
     rfq_listing_changed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True

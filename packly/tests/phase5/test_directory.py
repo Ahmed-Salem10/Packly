@@ -1,9 +1,14 @@
-"""Step 5.2: factory directory (E12) and listing opt-in (E42; PD5-02, PD5-40)."""
+"""The factory directory (E12) and its switch (E42): every factory is shown,
+verified or not, unless its owner hid it (2026-12-30)."""
 
-from sqlalchemy import select
+import importlib
+
+from sqlalchemy import select, text
 
 from packly.core.audit import AuditEvents
+from packly.modules.catalog.models import Factory
 from tests.phase5.conftest import make_factory
+from tests.phase5.test_rfq_constraints import _run
 
 PUBLIC_FIELDS = {
     "organization_id",
@@ -18,7 +23,7 @@ PUBLIC_FIELDS = {
     "coverage",
     "services",
     "capabilities",
-    "verified",  # always true here (only verified factories are listed)
+    "verified",
 }
 
 
@@ -26,7 +31,39 @@ def directory(actors, org="b") -> str:
     return f"/v1/organizations/{actors.orgs[org]}/factory-directory"
 
 
-async def test_only_verified_listed_factories(client, db_session, actors, vocab):
+async def test_unverified_factories_are_shown_and_marked(
+    client, db_session, actors, vocab
+):
+    await make_factory(db_session, actors.orgs["f"], vocab)
+    await make_factory(db_session, actors.orgs["g"], vocab, verified=False)
+    f, g = str(actors.orgs["f"]), str(actors.orgs["g"])
+
+    async def seen(**params) -> dict[str, bool]:
+        r = await client.get(
+            directory(actors),
+            params={"q": "Factory", "limit": 50, **params},
+            headers=actors.h("b_member"),
+        )
+        assert r.status_code == 200
+        found = {e["organization_id"]: e["verified"] for e in r.json()["items"]}
+        return {k: v for k, v in found.items() if k in (f, g)}
+
+    assert await seen() == {f: True, g: False}
+    assert await seen(verified="true") == {f: True}  # the invitation picker
+    assert await seen(verified="false") == {g: False}
+
+
+async def test_a_new_profile_is_shown_from_the_start(db_session, actors):
+    factory = Factory(
+        org_id=actors.orgs["g"], name="New", wa_phone="+201000000001", kind="factory"
+    )
+    db_session.add(factory)
+    await db_session.flush()
+    await db_session.refresh(factory)
+    assert factory.rfq_listing is True and factory.rfq_listing_changed_at is None
+
+
+async def test_hidden_factories_are_not_shown(client, db_session, actors, vocab):
     await make_factory(db_session, actors.orgs["f"], vocab)
     await make_factory(db_session, actors.orgs["g"], vocab, listed=False)
     r = await client.get(
@@ -72,7 +109,7 @@ async def test_listing_toggle(client, db_session, actors, vocab):
     assert meta == {"listed": True}
 
 
-async def test_unverified_factory_cannot_list(client, db_session, actors, vocab):
+async def test_unverified_factory_can_be_shown_again(client, db_session, actors, vocab):
     await make_factory(
         db_session, actors.orgs["g"], vocab, verified=False, listed=False
     )
@@ -81,4 +118,29 @@ async def test_unverified_factory_cannot_list(client, db_session, actors, vocab)
         json={"listed": True, "version": 1},
         headers=actors.h("g_owner"),
     )
-    assert r.status_code == 409 and r.json()["code"] == "listing_requires_verification"
+    assert r.status_code == 200 and r.json() == {"listed": True, "version": 2}
+
+
+async def test_the_migration_shows_untouched_factories_only(db_session, actors, vocab):
+    """Who never touched the switch is shown; who hid the factory stays hidden."""
+    m = importlib.import_module(
+        "migrations.versions.d4f8b2a6e1c9_directory_shows_every_factory"
+    )
+    await make_factory(db_session, actors.orgs["f"], vocab, listed=False)
+    await make_factory(db_session, actors.orgs["g"], vocab, listed=False)
+    await db_session.execute(
+        text("UPDATE factories SET rfq_listing_changed_at = now() WHERE org_id = :o"),
+        {"o": actors.orgs["g"]},
+    )
+
+    async def listed(org: str) -> bool | None:
+        return await db_session.scalar(
+            text("SELECT rfq_listing FROM factories WHERE org_id = :o"),
+            {"o": actors.orgs[org]},
+        )
+
+    await _run(db_session, m.upgrade)
+    assert (await listed("f"), await listed("g")) == (True, False)
+    await _run(db_session, m.downgrade)
+    assert (await listed("f"), await listed("g")) == (False, False)
+    await _run(db_session, m.upgrade)
