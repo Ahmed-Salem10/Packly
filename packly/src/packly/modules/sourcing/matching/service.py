@@ -310,6 +310,10 @@ async def _build_entries(
                     packaging_type=_value(c.packaging_type_value),
                     product_type=_value(c.product_type_value),
                     materials=[r for v in c.values_in("material") if (r := _value(v))],
+                    printing_methods=[
+                        r for v in c.values_in("printing_method") if (r := _value(v))
+                    ],
+                    finishes=[r for v in c.values_in("finish") if (r := _value(v))],
                     moq=c.moq,
                     moq_unit=c.moq_unit,
                     lead_days=c.lead_days,

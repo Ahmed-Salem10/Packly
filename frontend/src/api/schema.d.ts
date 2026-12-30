@@ -1409,6 +1409,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{org_id}/factory-directory/{factory_org_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Directory Factory
+         * @description One factory of the directory: its public entry and its gallery. Never
+         *     its phone or its street address.
+         */
+        get: operations["read_directory_factory_v1_organizations__org_id__factory_directory__factory_org_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{org_id}/factory-directory/{factory_org_id}/logo/{file_id}/content": {
         parameters: {
             query?: never;
@@ -1421,6 +1442,26 @@ export interface paths {
          * @description The logo of a listed factory, or of one this buyer has invited.
          */
         get: operations["directory_logo_v1_organizations__org_id__factory_directory__factory_org_id__logo__file_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{org_id}/factory-directory/{factory_org_id}/photos/{file_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Directory Photo
+         * @description A picture of the gallery of a factory of the directory.
+         */
+        get: operations["directory_photo_v1_organizations__org_id__factory_directory__factory_org_id__photos__file_id__content_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3874,6 +3915,8 @@ export interface components {
         };
         /** DirectoryCapability */
         DirectoryCapability: {
+            /** Finishes */
+            finishes: components["schemas"]["ValueRead"][];
             /** Lead Days */
             lead_days: number;
             /** Materials */
@@ -3883,6 +3926,8 @@ export interface components {
             /** Moq Unit */
             moq_unit: string;
             packaging_type: components["schemas"]["ValueRead"] | null;
+            /** Printing Methods */
+            printing_methods: components["schemas"]["ValueRead"][];
             product_type: components["schemas"]["ValueRead"] | null;
             /** Size Max Mm */
             size_max_mm: number | null;
@@ -3924,6 +3969,41 @@ export interface components {
              * Format: uuid
              */
             organization_id: string;
+            /** Services */
+            services: components["schemas"]["ValueRead"][];
+            /** Verified */
+            verified: boolean;
+            /** Workforce Band */
+            workforce_band: string | null;
+        };
+        /**
+         * DirectoryFactory
+         * @description One factory's page: its public entry and its gallery, in its order.
+         */
+        DirectoryFactory: {
+            /** Capabilities */
+            capabilities: components["schemas"]["DirectoryCapability"][];
+            /** City */
+            city: string | null;
+            coverage: components["schemas"]["DirectoryCoverage"];
+            /** Description */
+            description: string | null;
+            /** Display Name */
+            display_name: string;
+            /** Established Year */
+            established_year: number | null;
+            governorate: components["schemas"]["ValueRead"] | null;
+            /** Logo File Id */
+            logo_file_id: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            /** Photos */
+            photos: string[];
             /** Services */
             services: components["schemas"]["ValueRead"][];
             /** Verified */
@@ -11802,6 +11882,66 @@ export interface operations {
             };
         };
     };
+    read_directory_factory_v1_organizations__org_id__factory_directory__factory_org_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                factory_org_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryFactory"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     directory_logo_v1_organizations__org_id__factory_directory__factory_org_id__logo__file_id__content_get: {
         parameters: {
             query?: never;
@@ -11816,6 +11956,68 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The logo, as an attachment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                    "image/png": unknown;
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description forbidden / owner_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description quota_exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    directory_photo_v1_organizations__org_id__factory_directory__factory_org_id__photos__file_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                factory_org_id: string;
+                file_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The photo without its metadata, as an attachment */
             200: {
                 headers: {
                     [name: string]: unknown;

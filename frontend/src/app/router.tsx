@@ -211,6 +211,12 @@ export const router = createBrowserRouter([
                 }),
               },
               {
+                path: "factories/:factoryId",
+                lazy: async () => ({
+                  Component: (await import("../pages/rfq/FactoryPage")).FactoryPage,
+                }),
+              },
+              {
                 path: "rfqs/new",
                 lazy: async () => ({
                   Component: (await import("../pages/rfq/RfqEditorPage")).RfqEditorPage,

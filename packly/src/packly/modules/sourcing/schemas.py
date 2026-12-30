@@ -351,6 +351,8 @@ class DirectoryCapability(BaseModel):
     packaging_type: ValueRead | None
     product_type: ValueRead | None
     materials: list[ValueRead]
+    printing_methods: list[ValueRead]
+    finishes: list[ValueRead]
     moq: int
     moq_unit: str
     lead_days: int
@@ -380,6 +382,12 @@ class DirectoryEntry(BaseModel):
     services: list[ValueRead]
     capabilities: list[DirectoryCapability]
     verified: bool
+
+
+class DirectoryFactory(DirectoryEntry):
+    """One factory's page: its public entry and its gallery, in its order."""
+
+    photos: list[uuid.UUID]
 
 
 class DirectoryPage(BaseModel):

@@ -196,6 +196,8 @@ invitations, so E07–E09 write no notifications; Step 5.2 adds the producers.
 | ID | Method and path | Actor | Request → response | Errors | Idem. | Audit / Notify |
 |---|---|---|---|---|---|---|
 | E12 | GET `/factory-directory?packaging_type_id=&governorate_id=&q=&after=&limit=` | Buyer(member) | → page of DirectoryEntry | 403, 429 | — | — |
+| E12b | GET `/factory-directory/{factory_org_id}` | Buyer(member) | → DirectoryEntry + `photos` (gallery file ids); the directory's visibility rule | 403, 404, 429 | — | — |
+| E12c | GET `/factory-directory/{factory_org_id}/photos/{file_id}/content` | Buyer(member) | → the gallery photo without EXIF, XMP, IPTC or its file name (`modules/files/photo_privacy.py`) | 403, 404, 429 | — | — |
 | E13 | GET `/rfqs/{rfq_id}/invitations` | Buyer(viewer) | → InvitationRead[] (buyer) | 404 | — | — |
 | E14 | POST `/rfqs/{rfq_id}/invitations` | Buyer(member) | {factory_org_ids[1..20]} → 201 InvitationRead[] | 409 `rfq_not_published`, `factory_not_eligible`, `conflict_of_interest`, `invitation_exists`, `invitation_limit`; 429 | key | `rfq.invitation_created` each / `rfq.invited` |
 | E15 | POST `/rfqs/{rfq_id}/invitations/{invitation_id}/revoke` | Buyer(member) | ReasonWrite → InvitationRead | 409 `invitation_has_quotation`, `invitation_not_active`, `rfq_not_published`; 422 `reason_required` | version | `rfq.invitation_revoked` (`reason`) / same (no reason) |

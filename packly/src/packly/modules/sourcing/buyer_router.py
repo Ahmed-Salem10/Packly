@@ -43,6 +43,7 @@ from packly.modules.sourcing.schemas import (
     CancelWrite,
     Comparison,
     DeadlineWrite,
+    DirectoryFactory,
     DirectoryPage,
     DuplicateWrite,
     InviteWrite,
@@ -300,6 +301,8 @@ RFQ_INVITE = (user_limits.Window("day", 100, 86400),)
 FACTORY_DIRECTORY = (user_limits.Window("hour", 120, 3600),)
 # A directory page asks for one logo per factory.
 FACTORY_LOGO = (user_limits.Window("hour", 3000, 3600),)
+FACTORY_PAGE = (user_limits.Window("hour", 300, 3600),)
+FACTORY_PHOTO = (user_limits.Window("hour", 3000, 3600),)
 
 _INVITE: Responses = {
     **_COMMON,
@@ -371,6 +374,39 @@ async def directory_logo(
     record = await directory_service.logo(db, ctx.org_id, factory_org_id, file_id)
     await files_router.ensure_downloadable(record)
     return files_router.attachment_response(record)
+
+
+@directory_router.get(
+    "/{factory_org_id}", response_model=DirectoryFactory, responses=_COMMON
+)
+async def read_directory_factory(
+    factory_org_id: uuid.UUID, ctx: BuyerMember, db: Db
+) -> DirectoryFactory:
+    """One factory of the directory: its public entry and its gallery. Never
+    its phone or its street address."""
+    await require_quota("factory_page", ctx.user_id, FACTORY_PAGE)
+    return await directory_service.read(db, factory_org_id)
+
+
+@directory_router.get(
+    "/{factory_org_id}/photos/{file_id}/content",
+    responses={
+        **_COMMON,
+        200: {
+            "description": "The photo without its metadata, as an attachment",
+            "content": {t: {} for t in sorted(files_router.IMAGE_TYPES)},
+        },
+    },
+    response_class=Response,
+)
+async def directory_photo(
+    factory_org_id: uuid.UUID, file_id: uuid.UUID, ctx: BuyerMember, db: Db
+) -> Response:
+    """A picture of the gallery of a factory of the directory."""
+    await require_quota("factory_photo", ctx.user_id, FACTORY_PHOTO)
+    record = await directory_service.photo(db, factory_org_id, file_id)
+    await files_router.ensure_downloadable(record)
+    return await files_router.public_photo_response(record, "photo")
 
 
 # ───────────── Phase 6A.5: factory suggestions (decision record A-9) ─────────────

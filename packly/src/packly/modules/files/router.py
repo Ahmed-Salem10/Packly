@@ -44,7 +44,7 @@ from packly.core.storage import (
     get_storage,
     object_key,
 )
-from packly.modules.files import scanning, validation
+from packly.modules.files import photo_privacy, scanning, validation
 from packly.modules.files.models import Files
 from packly.modules.files.scanning import get_scanner
 from packly.modules.identity.deps import OrgAccess, OrgContext
@@ -476,6 +476,17 @@ def _disposition(name: str) -> str:
     return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name, safe='')}"
 
 
+def _download_headers(filename: str, size: int) -> dict[str, str]:
+    return {
+        "Content-Disposition": _disposition(filename),
+        "Content-Length": str(size),
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Cache-Control": "private, no-store",
+        "Cross-Origin-Resource-Policy": "same-origin",
+    }
+
+
 def attachment_response(record: Files) -> StreamingResponse:
     """Stream an active file as an attachment with the safe download headers.
 
@@ -483,14 +494,7 @@ def attachment_response(record: Files) -> StreamingResponse:
     sourcing downloads); callers have already resolved access and the scan."""
     storage = get_storage()
     key = object_key(record.organization_id, record.id)
-    headers = {
-        "Content-Disposition": _disposition(record.filename),
-        "Content-Length": str(record.size_bytes),
-        "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "default-src 'none'; sandbox",
-        "Cache-Control": "private, no-store",
-        "Cross-Origin-Resource-Policy": "same-origin",
-    }
+    headers = _download_headers(record.filename, record.size_bytes)
 
     async def stream() -> AsyncIterator[bytes]:
         try:
@@ -501,6 +505,26 @@ def attachment_response(record: Files) -> StreamingResponse:
             raise
 
     return StreamingResponse(stream(), media_type=record.content_type, headers=headers)
+
+
+async def public_photo_response(record: Files, name: str) -> Response:
+    """An image for another organization: without its metadata (the place it
+    was taken) and under ``name``, not the uploader's file name."""
+    key = object_key(record.organization_id, record.id)
+    data = b"".join([chunk async for chunk in get_storage().open(key)])
+    try:
+        photo = await anyio.to_thread.run_sync(
+            photo_privacy.strip, record.content_type, data
+        )
+    except photo_privacy.UnreadablePhoto:
+        log.warning("photo_unreadable", file_id=str(record.id))
+        raise not_found() from None
+    extension = "png" if record.content_type == "image/png" else "jpg"
+    return Response(
+        photo,
+        media_type=record.content_type,
+        headers=_download_headers(f"{name}.{extension}", len(photo)),
+    )
 
 
 async def ensure_downloadable(record: Files) -> None:
