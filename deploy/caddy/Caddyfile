@@ -93,7 +93,11 @@ https://{$PACKLY_SITE_ADDRESS} {
 	handle {
 		root * /srv
 		header {
-			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'nonce-{http.request.uuid}'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'{$PACKLY_CSP_EXTRA:}"
+			# Google Tag Manager and Analytics 4 are the only outside code. The
+			# two scripts in index.html are allowed by exact hash: change one and
+			# the other must follow (tests/test_deploy_config.py). A tag of
+			# another company, or a Custom HTML tag, is still blocked.
+			Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-rleDrLP90TPjZXRAWRGYb1ctf7AWu554SVx4431p+jk=' 'sha256-bv4WpOhrwKFu0YXfNt4tgiYaSV4OuvyOBZXrZ+hws5Q=' https://*.googletagmanager.com; style-src 'self' 'nonce-{http.request.uuid}'; img-src 'self' blob: data: https://*.googletagmanager.com https://*.google-analytics.com; font-src 'self'; connect-src 'self' https://*.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com; frame-src 'self' https://www.googletagmanager.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'{$PACKLY_CSP_EXTRA:}"
 			X-Content-Type-Options nosniff
 			Referrer-Policy no-referrer
 			Cross-Origin-Opener-Policy same-origin

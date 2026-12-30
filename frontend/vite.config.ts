@@ -40,8 +40,27 @@ function precompress(): Plugin {
   };
 }
 
+/**
+ * Google Tag Manager is in index.html and in every build. The dev server leaves
+ * it out, so work on this computer and the browser tests are not counted as
+ * visitors; PACKLY_GTM=1 keeps it there.
+ */
+function gtmOnlyInBuilds(): Plugin {
+  return {
+    name: "packly-gtm-only-in-builds",
+    apply: "serve",
+    transformIndexHtml: {
+      order: "pre",
+      handler: (html) =>
+        process.env.PACKLY_GTM === "1"
+          ? html
+          : html.replace(/<!-- (Google Tag Manager(?: \(noscript\))?) -->[\s\S]*?<!-- End \1 -->/g, ""),
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), precompress()],
+  plugins: [gtmOnlyInBuilds(), react(), tailwindcss(), precompress()],
   server: {
     port,
     strictPort: true,

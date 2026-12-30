@@ -17,6 +17,7 @@ import { rememberOrg } from "../../features/organizations/labels";
 import { saveLogo } from "../../features/organizations/logo";
 import { orgKey } from "../../features/organizations/queries";
 import { useVocabulary, valuesOf } from "../../features/vocabulary/queries";
+import { track } from "../../lib/analytics";
 import { messageFor, organizationLimitMessage } from "../../lib/messages";
 import { MyInvitationsList } from "../invitations/MyInvitations";
 
@@ -112,6 +113,7 @@ function Steps({ me, created, onCreated }: { me: Me; created: string | null; onC
     if (opened.current !== step) title.current?.focus();
     opened.current = step;
   }, [step]);
+  useEffect(() => { track("onboarding_step", { step }); }, [step]);
 
   const steps: Step[] = values.type === "buyer" ? ["type", "details"] : ["type", "details", "contact"];
   const index = steps.indexOf(step);

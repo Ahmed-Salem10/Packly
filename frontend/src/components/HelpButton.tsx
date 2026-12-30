@@ -1,5 +1,6 @@
 import { Outlet } from "react-router";
 import { WHATSAPP_URL } from "../lib/contact";
+import { usePageTracking } from "../lib/usePageTracking";
 
 /**
  * Help on WhatsApp, in the bottom corner: an icon on phones, with its label on
@@ -53,6 +54,7 @@ function WhatsAppIcon() {
 
 /** The root of every route: the page, and the help button over it. */
 export function WithHelp() {
+  usePageTracking();
   return (
     <>
       <Outlet />

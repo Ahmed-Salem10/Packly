@@ -4,6 +4,7 @@
  */
 import type { RefreshResult } from "../auth/session";
 import { CSRF_HEADER, REQUEST_DEFAULTS, session } from "../auth/session";
+import { trackRequest } from "../lib/analytics";
 import type { components } from "./schema";
 
 export type Schemas = components["schemas"];
@@ -193,6 +194,18 @@ async function readJson<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** The answer of a request that changes something, also reported by name (lib/analytics.ts). */
+async function readAnswer<T>(method: string, path: string, body: unknown, response: Response): Promise<T> {
+  try {
+    const answer = await readJson<T>(response);
+    trackRequest(method, path, body);
+    return answer;
+  } catch (error) {
+    if (error instanceof ApiError) trackRequest(method, path, body, error.code);
+    throw error;
+  }
+}
+
 /** A request without a bearer token (sign-in endpoints). */
 export async function publicRequest<T>(
   method: "GET" | "POST",
@@ -205,7 +218,7 @@ export async function publicRequest<T>(
     headers: headersFor(path, method, body !== undefined),
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
-  return readJson<T>(response);
+  return readAnswer<T>(method, path, body, response);
 }
 
 /** A request with the access token; refreshes and retries once (design 8.3). */
@@ -228,7 +241,7 @@ export async function authRequest<T>(
     }),
   );
   if (!(result instanceof Response)) throw new SessionError(result);
-  return readJson<T>(result);
+  return readAnswer<T>(method, path, body, result);
 }
 
 /** A binary upload (files API): the raw bytes, the name and the purpose in headers. */
@@ -248,7 +261,7 @@ export async function authUpload<T>(path: string, file: File, purpose: FilePurpo
     }),
   );
   if (!(result instanceof Response)) throw new SessionError(result);
-  return readJson<T>(result);
+  return readAnswer<T>("POST", path, undefined, result);
 }
 
 /** A protected download as a Blob (the files API needs the bearer token). */

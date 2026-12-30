@@ -18,6 +18,10 @@ export default defineConfig({
   outputDir: "test-results-prod",
   use: {
     ...base.use,
+    // The build carries Google Tag Manager. Nothing but this computer is
+    // reachable from the tests: they are not counted as visitors, and a tag
+    // added to the container later cannot fail them.
+    proxy: { server: "http://127.0.0.1:9", bypass: "localhost,127.0.0.1" },
     // Failure traces WITHOUT DOM snapshots: the snapshotter fetch()es blob:
     // images from inside the page (the gallery's protected images), which the
     // production CSP rightly blocks with connect-src 'self' and reports, so
