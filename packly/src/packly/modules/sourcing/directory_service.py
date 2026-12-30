@@ -1,9 +1,10 @@
-"""The factory directory and the listing opt-in (Phase 5, Step 5.2).
+"""The factory directory and the listing switch (Phase 5, Step 5.2).
 
-PD5-02, PD5-40: only verified factories whose owner opted in are listed
-(default unlisted). Unlisting or losing verification blocks new invitations
-only. The response carries exactly the public fields of FR-DIR-03, built
-here field by field, so a later profile column cannot leak (S-09).
+Every factory with a profile is shown, verified or not, unless its owner hid
+it (2026-12-30; replaces the opt-in of PD5-02 and PD5-40). Only a verified one
+can be invited. Hiding or losing verification blocks new invitations only. The
+response carries exactly the public fields of FR-DIR-03, built here field by
+field, so a later profile column cannot leak (S-09).
 """
 
 import base64
@@ -49,16 +50,8 @@ async def set_listing(
     factory = await profile.get_for_org(db, ctx.org_id, lock=True)
     if factory is None:
         raise profile.profile_missing()
-    org = await db.get(Organizations, ctx.org_id)
-    assert org is not None
     if version != factory.version:
         raise profile.version_mismatch()
-    if listed and not org.verified:
-        raise AppError(
-            "listing_requires_verification",
-            "Only a verified factory can be listed.",
-            409,
-        )
     if factory.rfq_listing != listed:
         factory.rfq_listing = listed
         factory.rfq_listing_changed_at = await clock.db_clock(db)
@@ -102,6 +95,7 @@ async def search(
     *,
     packaging_type_id: uuid.UUID | None,
     governorate_id: uuid.UUID | None,
+    verified: bool | None = None,
     q: str | None,
     after: str | None,
     limit: int,
@@ -109,8 +103,10 @@ async def search(
     query = (
         select(Organizations, Factory)
         .join(Factory, Factory.org_id == Organizations.id)
-        .where(*eligibility.listed_conditions())
+        .where(*eligibility.visible_conditions())
     )
+    if verified is not None:
+        query = query.where(Organizations.verified.is_(verified))
     if packaging_type_id is not None:
         query = query.where(
             exists().where(
@@ -166,7 +162,7 @@ async def logo(
     factory_org_id: uuid.UUID,
     file_id: uuid.UUID,
 ) -> Files:
-    """The current logo of a factory this buyer sees: listed, or once invited
+    """The current logo of a factory this buyer sees: in the directory, or once invited
     by the buyer (its quotations and orders stay visible after it is unlisted).
     Anything else is the same 404."""
     invited = exists().where(
@@ -181,7 +177,7 @@ async def logo(
             Organizations.id == factory_org_id,
             Files.id == file_id,
             Files.status == "active",
-            or_(invited, and_(*eligibility.listed_conditions())),
+            or_(invited, and_(*eligibility.visible_conditions())),
         )
     )
     if found is None:
@@ -229,4 +225,5 @@ async def _entry(
             )
             for c in capabilities
         ],
+        verified=org.verified,
     )

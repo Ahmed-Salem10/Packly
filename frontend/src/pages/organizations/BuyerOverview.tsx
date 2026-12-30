@@ -338,7 +338,7 @@ function Factories({ orgId }: { orgId: string }) {
   const items = directory.data?.items.slice(0, 3) ?? [];
   return (
     <Panel
-      title="مصانع موثقة"
+      title="مصانع على Packly"
       Icon={FactoryIcon}
       action={items.length > 0 && <Link to={`/o/${orgId}/factories`} className="text-label font-semibold text-primary hover:underline">عرض الدليل كاملاً</Link>}
     >
@@ -347,7 +347,7 @@ function Factories({ orgId }: { orgId: string }) {
       ) : directory.isError ? (
         <LoadError error={directory.error} onRetry={() => void directory.refetch()} />
       ) : items.length === 0 ? (
-        <EmptyState icon={<FactoryIcon size={22} />} title="لا توجد مصانع في الدليل بعد" text="تظهر هنا المصانع بعد توثيق Packly لها." />
+        <EmptyState icon={<FactoryIcon size={22} />} title="لا توجد مصانع في الدليل بعد" text="تظهر هنا المصانع بعد أن تكمل ملفها." />
       ) : (
         <ul className="grid gap-3 sm:grid-cols-3">
           {items.map((f) => <FactoryCard key={f.organization_id} factory={f} compact />)}

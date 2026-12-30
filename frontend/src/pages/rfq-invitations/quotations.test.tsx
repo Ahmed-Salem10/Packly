@@ -252,6 +252,12 @@ function mountPicker(entries: DirectoryEntry[], invited = new Set<string>()) {
 }
 
 describe("F-03 factory picker", () => {
+  it("asks for verified factories only", async () => {
+    mountPicker([entry(1)]);
+    await screen.findByRole("list", { name: "نتائج الدليل" });
+    expect(api.directory).toHaveBeenCalledWith(BUYER, { verified: true });
+  });
+
   it("caps the selection and marks invited factories", async () => {
     const entries = Array.from({ length: PICK_LIMIT + 1 }, (_, i) => entry(i + 1));
     mountPicker(entries, new Set([entries[PICK_LIMIT]?.organization_id ?? ""]));
@@ -425,17 +431,17 @@ function mountListing(isOwner: boolean, verified: boolean, listed = false) {
 }
 
 describe("F-10 directory listing", () => {
-  it("the owner of a verified factory lists it with the profile version", async () => {
+  it("the owner lists the factory with the profile version", async () => {
     const set = vi.spyOn(api.rfqInvitations, "setListing").mockResolvedValue({ listed: true, version: 6 });
     mountListing(true, true);
     await userEvent.setup().click(screen.getByRole("button", { name: "إدراج المصنع في الدليل" }));
     expect(set).toHaveBeenCalledWith(ORG, true, 5);
   });
 
-  it("an unverified factory cannot be listed", () => {
-    mountListing(true, false);
-    expect(screen.getByRole("button", { name: "إدراج المصنع في الدليل" })).toBeDisabled();
-    expect(screen.getByText("يمكن إدراج المصنع بعد توثيقه.")).toBeInTheDocument();
+  it("an unverified factory is told how it appears, and can be hidden", () => {
+    mountListing(true, false, true);
+    expect(screen.getByRole("button", { name: "إلغاء الإدراج" })).toBeEnabled();
+    expect(screen.getByText(/يظهر مصنعك للمشترين بعلامة «غير موثق»/)).toBeInTheDocument();
   });
 
   it("members see the state and the owner-only hint", () => {

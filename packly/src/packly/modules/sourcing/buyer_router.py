@@ -333,16 +333,19 @@ async def search_directory(
     db: Db,
     packaging_type_id: uuid.UUID | None = None,
     governorate_id: uuid.UUID | None = None,
+    verified: bool | None = None,
     q: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
     after: str | None = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> DirectoryPage:
-    """E12: verified, opted-in factories (PD5-02, PD5-40); members only."""
+    """E12: the factories on Packly, verified or not, except the ones their
+    owner hid. Members only. Only verified ones can be invited."""
     await require_quota("factory_directory", ctx.user_id, FACTORY_DIRECTORY)
     return await directory_service.search(
         db,
         packaging_type_id=packaging_type_id,
         governorate_id=governorate_id,
+        verified=verified,
         q=q,
         after=after,
         limit=limit,

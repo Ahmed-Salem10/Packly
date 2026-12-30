@@ -319,6 +319,7 @@ async def _build_entries(
                 )
                 for c in capabilities[factory.id]
             ],
+            verified=org.verified,
         )
         for org, factory in pairs
     }

@@ -75,6 +75,24 @@ async def test_sql_conditions_and_python_predicates_agree(db_session, vocab):
     # Verified, listed and active; and the one with a current subscription.
     assert len(in_sql) == 2
 
+    visible = set(
+        await db_session.scalars(
+            select(Organizations.id)
+            .join(Factory, Factory.org_id == Organizations.id)
+            .where(Organizations.id.in_(ids), *eligibility.visible_conditions())
+        )
+    )
+    # The directory shows one more: listed and active, but not verified.
+    assert visible - in_sql == {
+        i
+        for i in ids
+        if i in profiles
+        and eligibility.refusal_reason(orgs[i], profiles[i]) == "not_verified"
+        and profiles[i].rfq_listing
+        and profiles[i].active
+    }
+    assert in_sql < visible and len(visible) == 3
+
 
 def test_rule_order_and_codes():
     assert [rule.code for rule in eligibility.RULES] == [

@@ -80,10 +80,11 @@ export function FactoryPickerDialog({
   const key = useRef(newKey());
 
   const search = useQuery({
-    queryKey: ["factory-directory", orgId, q.trim(), packagingTypeId, governorateId],
+    queryKey: ["factory-directory", orgId, "verified", q.trim(), packagingTypeId, governorateId],
     enabled: open,
     queryFn: () =>
       api.directory(orgId, {
+        verified: true, // only a verified factory can be invited
         ...(q.trim() ? { q: q.trim() } : {}),
         ...(packagingTypeId ? { packagingTypeId } : {}),
         ...(governorateId ? { governorateId } : {}),
@@ -141,7 +142,7 @@ export function FactoryPickerDialog({
         >
           <Dialog.Title className="text-title font-bold text-on-surface">دعوة مصانع</Dialog.Title>
           <Dialog.Description className="text-body text-on-surface-variant">
-            تظهر هنا المصانع الموثقة المُدرجة في الدليل فقط. اختر حتى {PICK_LIMIT} مصنعاً في المرة.
+            تظهر هنا المصانع الموثقة فقط، لأن الدعوة متاحة لها وحدها. اختر حتى {PICK_LIMIT} مصنعاً في المرة.
           </Dialog.Description>
           <div className="grid gap-3 md:grid-cols-3">
             <TextField

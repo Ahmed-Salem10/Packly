@@ -240,7 +240,7 @@ describe("answers", () => {
     await userEvent.setup().click(await within(region).findByRole("button", { name: "البحث في الدليل" }));
     const dialog = await screen.findByRole("dialog", { name: "دعوة مصانع" });
     await within(dialog).findByText("لا توجد مصانع مطابقة.");
-    expect(directory).toHaveBeenLastCalledWith(ORG, { packagingTypeId: BOX.id, governorateId: CAIRO.id });
+    expect(directory).toHaveBeenLastCalledWith(ORG, { verified: true, packagingTypeId: BOX.id, governorateId: CAIRO.id });
   });
 });
 

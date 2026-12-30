@@ -31,6 +31,9 @@ test("B-A (quotations): listing, invite, accept, draft by a member, submit by th
     await f.getByLabel("التوصيل لكل المحافظات").check();
     await f.getByRole("button", { name: "حفظ البيانات الأساسية" }).click();
     await expect(f.getByText("تم حفظ البيانات الأساسية.")).toBeVisible();
+    // In the buyers' directory from the start, before any review.
+    await expect(f.getByText("مُدرج", { exact: true })).toBeVisible();
+    await expect(f.getByText(/يظهر مصنعك للمشترين بعلامة «غير موثق»/)).toBeVisible();
     seedVerifiedFactory(factoryOrg);
     await f.reload();
     await expect(f.getByText("مُدرج", { exact: true })).toBeVisible();

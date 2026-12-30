@@ -3709,8 +3709,6 @@
             "type": "array"
           },
           "verified": {
-            "const": true,
-            "default": true,
             "title": "Verified",
             "type": "boolean"
           },
@@ -3738,7 +3736,8 @@
           "workforce_band",
           "coverage",
           "services",
-          "capabilities"
+          "capabilities",
+          "verified"
         ],
         "title": "DirectoryEntry",
         "type": "object"
@@ -19647,7 +19646,7 @@
     },
     "/v1/organizations/{org_id}/factory-directory": {
       "get": {
-        "description": "E12: verified, opted-in factories (PD5-02, PD5-40); members only.",
+        "description": "E12: the factories on Packly, verified or not, except the ones their\nowner hid. Members only. Only verified ones can be invited.",
         "operationId": "search_directory_v1_organizations__org_id__factory_directory_get",
         "parameters": [
           {
@@ -19692,6 +19691,22 @@
                 }
               ],
               "title": "Governorate Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "verified",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Verified"
             }
           },
           {
@@ -20331,7 +20346,7 @@
             "description": "not_found"
           },
           "409": {
-            "description": "invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification"
+            "description": "invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch"
           },
           "422": {
             "description": "validation_error / reason_required / currency_mismatch / moq_exceeds_quantity / unknown_item / deviation_required / vat_rate_invalid / charge_not_applicable / amount_too_large / file_purpose"
@@ -22925,7 +22940,7 @@
             "description": "not_found"
           },
           "409": {
-            "description": "invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification"
+            "description": "invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch"
           },
           "422": {
             "description": "validation_error / reason_required / currency_mismatch / moq_exceeds_quantity / unknown_item / deviation_required / vat_rate_invalid / charge_not_applicable / amount_too_large / file_purpose"
@@ -23083,7 +23098,7 @@
             "description": "not_found"
           },
           "409": {
-            "description": "invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification"
+            "description": "invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch"
           },
           "422": {
             "description": "validation_error / reason_required / currency_mismatch / moq_exceeds_quantity / unknown_item / deviation_required / vat_rate_invalid / charge_not_applicable / amount_too_large / file_purpose"
@@ -23222,7 +23237,7 @@
             "description": "not_found"
           },
           "409": {
-            "description": "invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification"
+            "description": "invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch"
           },
           "422": {
             "description": "validation_error / reason_required / currency_mismatch / moq_exceeds_quantity / unknown_item / deviation_required / vat_rate_invalid / charge_not_applicable / amount_too_large / file_purpose"
@@ -23296,7 +23311,7 @@
             "description": "not_found"
           },
           "409": {
-            "description": "invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification"
+            "description": "invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch"
           },
           "422": {
             "description": "validation_error / reason_required / currency_mismatch / moq_exceeds_quantity / unknown_item / deviation_required / vat_rate_invalid / charge_not_applicable / amount_too_large / file_purpose"
@@ -23372,7 +23387,7 @@
             "description": "not_found"
           },
           "409": {
-            "description": "invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification"
+            "description": "invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch"
           },
           "422": {
             "description": "validation_error / reason_required / currency_mismatch / moq_exceeds_quantity / unknown_item / deviation_required / vat_rate_invalid / charge_not_applicable / amount_too_large / file_purpose"
@@ -23529,7 +23544,7 @@
             "description": "not_found"
           },
           "409": {
-            "description": "invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification"
+            "description": "invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch"
           },
           "422": {
             "description": "validation_error / reason_required / currency_mismatch / moq_exceeds_quantity / unknown_item / deviation_required / vat_rate_invalid / charge_not_applicable / amount_too_large / file_purpose"
@@ -23606,7 +23621,7 @@
             "description": "not_found"
           },
           "409": {
-            "description": "invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch / listing_requires_verification"
+            "description": "invitation_not_pending / invitation_not_accepted / rfq_not_published / deadline_passed / quotation_no_draft / quotation_empty / quotation_not_submitted / quotation_draft_exists / validity_invalid / file_not_scanned / version_mismatch"
           },
           "422": {
             "description": "validation_error / reason_required / currency_mismatch / moq_exceeds_quantity / unknown_item / deviation_required / vat_rate_invalid / charge_not_applicable / amount_too_large / file_purpose"
