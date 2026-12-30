@@ -39,10 +39,10 @@ test("staff record a subscription, block RFQs, and suspend and restore a factory
 
   await s.getByRole("button", { name: "تفعيل اشتراك" }).click();
   await s.getByRole("dialog").getByRole("radio", { name: /3 شهور/ }).check();
-  await expect(s.getByRole("dialog").getByLabel("المبلغ المدفوع (جنيه)")).toHaveValue("2000");
+  await expect(s.getByRole("dialog").getByLabel("المبلغ المدفوع (جنيه)")).toHaveValue("1350");
   await expectAccessible(s, "subscription dialog");
   await s.getByRole("dialog").getByRole("button", { name: "تفعيل اشتراك" }).click();
-  await expect(s.getByRole("list", { name: "سجل الاشتراكات" })).toContainText("2,000 جنيه");
+  await expect(s.getByRole("list", { name: "سجل الاشتراكات" })).toContainText("1,350 جنيه");
   await f.reload();
   await expect(f.getByRole("region", { name: "الاشتراك" }).getByText("ساري", { exact: true })).toBeVisible();
 

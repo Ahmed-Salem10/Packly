@@ -3,9 +3,9 @@ import type { BadgeTone } from "../../components/ui";
 
 /** The offered periods and their list prices, in Egyptian pounds. */
 export const PLANS: readonly { period: SubscriptionPeriod; label: string; price: number }[] = [
-  { period: "month", label: "شهر", price: 750 },
-  { period: "quarter", label: "3 شهور", price: 2000 },
-  { period: "year", label: "سنة", price: 7500 },
+  { period: "month", label: "شهر", price: 500 },
+  { period: "quarter", label: "3 شهور", price: 1350 },
+  { period: "year", label: "سنة", price: 5000 },
 ];
 
 export function periodLabel(period: SubscriptionPeriod): string {

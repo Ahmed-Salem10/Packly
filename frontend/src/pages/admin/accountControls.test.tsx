@@ -80,7 +80,7 @@ describe("account controls", () => {
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("radio", { name: /سنة/ }));
     const amount = within(dialog).getByLabelText("المبلغ المدفوع (جنيه)");
-    expect(amount).toHaveValue("7500");
+    expect(amount).toHaveValue("5000");
     await user.clear(amount);
     expect(within(dialog).getByRole("button", { name: "إضافة فترة" })).toBeDisabled();
     await user.type(amount, "500");
