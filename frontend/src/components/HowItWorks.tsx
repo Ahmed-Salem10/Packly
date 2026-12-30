@@ -4,6 +4,7 @@ import buyerPoster from "../assets/videos/buyer-guide.jpg";
 import buyerVideo from "../assets/videos/buyer-guide.mp4";
 import factoryPoster from "../assets/videos/factory-guide.jpg";
 import factoryVideo from "../assets/videos/factory-guide.mp4";
+import { track } from "../lib/analytics";
 import { CloseIcon, PlayIcon } from "./icons";
 import { Button } from "./ui";
 
@@ -17,7 +18,7 @@ export function HowItWorks({ side, className }: { side: keyof typeof GUIDE; clas
   const [failed, setFailed] = useState(false);
   const { video, poster, text } = GUIDE[side];
   return (
-    <Dialog.Root onOpenChange={() => { setFailed(false); }}>
+    <Dialog.Root onOpenChange={(open) => { setFailed(false); if (open) track("guide_opened", { side }); }}>
       <Dialog.Trigger asChild>
         {className ? (
           <button type="button" className={className}><PlayIcon size={18} />كيف يعمل Packly</button>
@@ -44,6 +45,7 @@ export function HowItWorks({ side, className }: { side: keyof typeof GUIDE; clas
             poster={poster}
             src={video}
             aria-label="فيديو: كيف يعمل Packly"
+            onEnded={() => { track("guide_finished", { side }); }}
             onError={() => { setFailed(true); }}
             className="aspect-video w-full rounded-control bg-black"
           />

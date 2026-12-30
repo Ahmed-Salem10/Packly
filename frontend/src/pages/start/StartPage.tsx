@@ -27,6 +27,7 @@ import { saveFile } from "../../features/designs/exportDesign";
 import { drawSide } from "../../features/designs/draw";
 import { fontOf, loadFonts } from "../../features/designs/fonts";
 import { contrast } from "../../features/designs/model";
+import { track } from "../../lib/analytics";
 import { useDarkOnly } from "../../lib/theme";
 import { Picture, useArea } from "../tools/Picture";
 import { BrandStage } from "./BrandStage";
@@ -75,6 +76,7 @@ export function StartPage() {
     return () => { document.title = previous; };
   }, []);
   useEffect(() => { keepBrand(brand); }, [brand]);
+  useEffect(() => { track("brand_starter_step", { step: brand.step }); }, [brand.step]);
 
   // The four looks and the lettering choices use every font of the style.
   const script = facesOf(brand).join();
@@ -117,6 +119,7 @@ export function StartPage() {
       return;
     }
     keepBrand(ask ? brand : { ...brand, quantity: null });
+    track(ask ? "brand_starter_quote_click" : "brand_starter_save_click");
     void navigate(status === "signed_in" ? SAVE_PATH : `/register?type=buyer&next=${encodeURIComponent(SAVE_PATH)}`);
   };
 

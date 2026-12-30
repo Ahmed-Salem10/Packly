@@ -1,3 +1,4 @@
+import { track } from "../../lib/analytics";
 import type { Images } from "./draw";
 import { canvasOf, drawDieline, drawFinish, drawFlat, drawLayer, drawModel, drawSide, drawGround, layerBox, outlineText, renderFaces } from "./draw";
 import { loadFonts } from "./fonts";
@@ -291,6 +292,7 @@ export async function sideSvg(name: string, doc: Doc, side: Side, images: Images
 }
 
 export function saveFile(file: File): void {
+  track("design_downloaded", { file_type: file.type });
   const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url;

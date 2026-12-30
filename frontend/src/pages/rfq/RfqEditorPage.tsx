@@ -14,6 +14,7 @@ import { readHandoff } from "../../features/designs/handoff";
 import { OWNER_ONLY_HINT } from "../../features/rfq/labels";
 import { rfqKey, rfqsKey, useRfq } from "../../features/rfq/queries";
 import { useVocabulary, valuesOf } from "../../features/vocabulary/queries";
+import { track } from "../../lib/analytics";
 import { addDays } from "../../lib/dates";
 import { messageFor } from "../../lib/messages";
 import { LoadError, LoadingCard } from "../factory/common";
@@ -22,6 +23,9 @@ import { BuyerOnly, newKey } from "./common";
 import type { Errors, Form, ItemForm } from "./requestForm";
 import { fromDesign, fromRfq, LAST, STEPS, stepOf, titleOf, toWrite, validate } from "./requestForm";
 import { DeliveryStep, ProductStep, ReviewStep, SavedDesigns, SpecsStep } from "./RequestSteps";
+
+/** The steps in reports; what people read is `STEPS`. */
+const STEP_NAMES = ["product", "specs", "files_delivery", "review"];
 
 /** `/o/:orgId/rfqs/new` and `/o/:orgId/rfqs/:rfqId/edit` (FR-RFQ-02–04, 06). */
 export function RfqEditorPage() {
@@ -102,6 +106,9 @@ function EditorForm({ orgId, rfq, vocabulary }: { orgId: string; rfq: Rfq | unde
 
   useEffect(() => {
     if (moved.current) heading.current?.focus();
+  }, [step]);
+  useEffect(() => {
+    track("rfq_step", { step: STEP_NAMES[step] ?? String(step + 1) });
   }, [step]);
 
   const go = (to: number) => {

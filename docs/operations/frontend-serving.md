@@ -21,7 +21,7 @@ It is the only public entry point:
 | any other method | `405`, `Allow: GET, HEAD` |
 | plain HTTP | `308` to `https://<site>` with the same path and query |
 
-Static responses carry a strict policy: `script-src 'self'` with no
+Static responses carry a strict policy: `script-src 'self'`, plus Google Tag Manager (below), with no
 `unsafe-inline` and no `unsafe-eval`, `frame-ancestors 'none'`,
 `object-src 'none'`, nosniff, `Referrer-Policy: no-referrer`, COOP,
 `X-Frame-Options: DENY`, and HSTS with `max-age` from `PACKLY_HSTS_MAX_AGE`
@@ -69,6 +69,27 @@ The browser run's teardown (`e2e/web-container-teardown.mjs`) counts the
 `/csp-report` requests in Caddy's access log and requires them to equal the
 deliberate canaries; on a mismatch it lists the page (Referer) and time of
 each report. Caddy does not log the report body.
+
+### Google Tag Manager
+
+Container `GTM-MNS4HZL4`. The official snippet is in `frontend/index.html`, the
+one document of the single-page app, so it is on every page and loads once.
+
+- **Policy.** The inline snippet is allowed by its SHA-256 hash, not by
+  `unsafe-inline`; `test_deploy_config.py` fails when the two differ. Only
+  Google Tag Manager and Analytics 4 addresses are allowed. Tags of other
+  companies (Meta, TikTok), Google Ads, Custom HTML tags and Custom JavaScript
+  variables are blocked until the policy is changed on purpose.
+- **Events.** `src/lib/analytics.ts` pushes to `dataLayer`: `page_view` on each
+  route (`usePageTracking.ts`), one event per finished action of the API, and
+  the steps of the forms. `page_path` and `page_location` have ids replaced by
+  `:id` and keep only campaign parameters. No personal data is pushed.
+- **In the container.** Give the Google tag `send_page_view = false` and
+  `page_location = {{DLV - page_location}}`, and turn off "page changes based on
+  browser history" in GA4, or each page is counted twice and with its ids.
+- **Development.** The dev server leaves the snippet out; `PACKLY_GTM=1` keeps it.
+- The page's `Cross-Origin-Opener-Policy: same-origin` may stop GTM's Preview
+  window from connecting to the live site.
 
 ## Files
 
