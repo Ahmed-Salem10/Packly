@@ -181,3 +181,33 @@ table (pg_enc2icu_tbl in src/common/encnames.c), by the database's own
 encoding; x11-compound-text is not in it."""
 reviewed = 2026-12-28
 expires = 2027-03-22
+
+[[finding]]
+ids = ["CVE-2026-120664"]
+packages = ["libcrypto3", "libssl3"]
+images = ["clamav", "redis", "web"]
+status = "not_applicable"
+evidence = """
+Needs a certificate callback that accepts errors
+(openssl-library.org/news/secadv/20261222.txt). Every ELF file was searched
+for the functions that set one. Redis 7.4.12 (tls.c, cli_common.c), libapk
+and BusyBox's ssl_client pass no callback. Neither does libcurl 8.24.0 on
+Linux: its accepting one is compiled for Apple only (USE_APPLE_SECTRUST).
+libclamav verifies without one, and libfreshclam refers to none of these
+functions. Caddy is a Go program and does not use OpenSSL. Redis also asks
+for no client certificate (--tls-auth-clients no)."""
+reviewed = 2026-12-30
+expires = 2027-03-22
+
+[[finding]]
+ids = ["CVE-2026-157324"]
+packages = ["busybox", "busybox-binsh", "ssl_client"]
+images = ["clamav", "redis", "web"]
+status = "not_applicable"
+evidence = """
+A bug of BusyBox's web server, httpd, when it runs CGI scripts. Alpine builds
+it into another package, busybox-extras, which is not installed: `busybox
+--list` in the three images has no httpd, and /bin/busybox does not contain
+its CGI strings (QUERY_STRING, GATEWAY_INTERFACE)."""
+reviewed = 2026-12-30
+expires = 2027-03-22
