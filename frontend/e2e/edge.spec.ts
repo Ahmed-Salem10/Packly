@@ -30,7 +30,7 @@ test("Google Tag Manager runs under the production CSP and is told each page onc
     "https://localhost:5443/login?utm_source=facebook",
     "https://localhost:5443/register",
   ]);
-  expect(loads).toEqual(["https://www.googletagmanager.com/gtm.js?id=GTM-MNS4HZL4"]);
+  expect(loads).toEqual(["https://www.googletagmanager.com/gtm.js?id=GTM-WK2VT285"]);
   expect(await page.evaluate(() => (window as { __gtmRan?: number }).__gtmRan)).toBe(1);
 });
 

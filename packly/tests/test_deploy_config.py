@@ -222,12 +222,15 @@ def test_style_nonce_is_per_response_and_matches_the_page(caddyfile):
 
 def test_google_tag_manager_is_installed_once_and_allowed_by_its_hash(caddyfile):
     """The official snippet is in the head, its fallback first in the body, and
-    the policy names exactly that script: no other inline code can run."""
+    the policy names exactly those scripts: no other inline code can run."""
     page = INDEX_HTML.read_text(encoding="utf-8")
     head, body = page.split("</head>")
     inline = re.findall(r"<script>(.*?)</script>", page, re.DOTALL)
-    assert len(inline) == 1 and f"<script>{inline[0]}</script>" in head
-    assert set(re.findall(r"GTM-[A-Z0-9]+", page)) == {"GTM-MNS4HZL4"}
+    assert len(inline) == 2 and all(
+        f"<script>{code}</script>" in head for code in inline
+    )
+    assert "'send_page_view':false" in inline[0]  # or the first page counts twice
+    assert set(re.findall(r"GTM-[A-Z0-9]+", page)) == {"GTM-WK2VT285"}
     assert re.search(
         r"<body>\s*<!-- Google Tag Manager \(noscript\) -->\s*<noscript><iframe", body
     )
@@ -236,10 +239,13 @@ def test_google_tag_manager_is_installed_once_and_allowed_by_its_hash(caddyfile)
     policy = re.search(r'Content-Security-Policy "([^"]+)"', caddyfile)
     assert policy is not None
     rules = {rule.split()[0]: rule.split()[1:] for rule in policy.group(1).split(";")}
-    digest = base64.b64encode(hashlib.sha256(inline[0].encode()).digest()).decode()
+    digests = [
+        base64.b64encode(hashlib.sha256(code.encode()).digest()).decode()
+        for code in inline
+    ]
     assert rules["script-src"] == [
         "'self'",
-        f"'sha256-{digest}'",
+        *(f"'sha256-{digest}'" for digest in digests),
         "https://*.googletagmanager.com",
     ]
     assert rules["frame-src"] == ["'self'", "https://www.googletagmanager.com"]

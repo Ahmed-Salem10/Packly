@@ -72,11 +72,11 @@ each report. Caddy does not log the report body.
 
 ### Google Tag Manager
 
-Container `GTM-MNS4HZL4`. The official snippet is in `frontend/index.html`, the
+Container `GTM-WK2VT285`. The official snippet is in `frontend/index.html`, the
 one document of the single-page app, so it is on every page and loads once.
 
-- **Policy.** The inline snippet is allowed by its SHA-256 hash, not by
-  `unsafe-inline`; `test_deploy_config.py` fails when the two differ. Only
+- **Policy.** The two inline scripts are allowed by their SHA-256 hashes, not by
+  `unsafe-inline`; `test_deploy_config.py` fails when they differ. Only
   Google Tag Manager and Analytics 4 addresses are allowed. Tags of other
   companies (Meta, TikTok), Google Ads, Custom HTML tags and Custom JavaScript
   variables are blocked until the policy is changed on purpose.
@@ -84,9 +84,11 @@ one document of the single-page app, so it is on every page and loads once.
   route (`usePageTracking.ts`), one event per finished action of the API, and
   the steps of the forms. `page_path` and `page_location` have ids replaced by
   `:id` and keep only campaign parameters. No personal data is pushed.
-- **In the container.** Give the Google tag `send_page_view = false` and
-  `page_location = {{DLV - page_location}}`, and turn off "page changes based on
-  browser history" in GA4, or each page is counted twice and with its ids.
+- **Page views.** The container holds the Analytics 4 tag itself, which would
+  send its own first page view with the full address. The line before the
+  snippet, `gtag('set', {send_page_view: false})`, stops it. Keep "Enhanced
+  measurement" off in the GA4 stream, or each page is counted twice, and keep
+  "Allow user-provided data capabilities" off: it collects emails and phones.
 - **Development.** The dev server leaves the snippet out; `PACKLY_GTM=1` keeps it.
 - The page's `Cross-Origin-Opener-Policy: same-origin` may stop GTM's Preview
   window from connecting to the live site.
