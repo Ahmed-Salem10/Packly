@@ -39,7 +39,7 @@ function subscription(data: FactorySubscription) {
 describe("factory subscription", () => {
   it("shows the prices and a WhatsApp link, and no warning without a subscription", async () => {
     subscription(none);
-    expect(await screen.findByText("2,000 جنيه")).toBeInTheDocument();
+    expect(await screen.findByText("1,350 جنيه")).toBeInTheDocument();
     const link = screen.getByRole("link", { name: "الاشتراك على واتساب" });
     expect(decodeURIComponent(link.getAttribute("href") ?? "")).toContain("مصنع النيل");
     expect(screen.queryByRole("alert")).toBeNull();
